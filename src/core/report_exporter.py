@@ -545,21 +545,24 @@ def _vapt_points(text):
 
 # ── Descriptions as points ───────────────────────────────────────────────────
 # A finding's description is shown as points too, in both reports and on the
-# card. Burp's HTML and XML imports appended the issue type's general background
-# to the finding's own detail ("...\n\n[Background]\n..."), the same essay on
-# every finding of that type; the parser no longer does, and findings saved
-# before that are shown without it, as their PDF import shows them.
-_DESC_BACKGROUND_RE = re.compile(r"\n\s*\[(?:Background|Issue Background)\]\s*\n.*\Z", re.S)
+# card. A Burp finding's description is its own detail, then the issue type's
+# general background after "[Background]" (burp_parser._join_detail_background;
+# older XML imports wrote "[Issue Background]"): the detail is shown first, the
+# background under its own label.
+# On its own line as stored, or inline where line breaks were collapsed.
+_DESC_BACKGROUND_SPLIT_RE = re.compile(r"(?:^|\s)\[(?:Background|Issue Background)\]\s+")
 # A list line the scanner wrote itself ("- SSL 2.0", "* item", "• item", "1. ...").
 _DESC_LIST_ITEM_RE = re.compile(r"^(?:[-*•▪]|\d{1,2}[.)])\s+(?=\S)")
 
 
-def _vapt_description(text):
-    """The description without an appended Burp background; unchanged when the
-    background is all there is."""
+def _vapt_desc_parts(text):
+    """(the finding's own detail, the issue type's background) of a description;
+    a description without the mark is all detail."""
     t = str(text or "")
-    head = _DESC_BACKGROUND_RE.sub("", t).rstrip()
-    return head if head.strip() else t
+    m = _DESC_BACKGROUND_SPLIT_RE.search(t)
+    if not m:
+        return t.strip(), ""
+    return t[:m.start()].strip(), t[m.end():].strip()
 
 
 def _vapt_desc_points(text):
@@ -612,14 +615,30 @@ def _pdf_point_list(pdf, items, numbered, clean, color=(51, 65, 85)):
 
 
 def _pdf_desc_points(pdf, text, clean):
-    """A finding's description in the PDF: bullets, or one paragraph."""
+    """A finding's description in the PDF: its own detail as points (or one
+    paragraph), then the issue type's background under "Background:"."""
     from fpdf.enums import XPos, YPos
-    items = _vapt_desc_points(_vapt_description(text))
-    if len(items) <= 1:
-        pdf.multi_cell(0, 4.5, clean(items[0] if items else str(text or "-")), align="L",
-                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        return
-    _pdf_point_list(pdf, items, False, clean)
+
+    def _block(part):
+        items = _vapt_desc_points(part)
+        if len(items) <= 1:
+            pdf.multi_cell(0, 4.5, clean(items[0] if items else part), align="L",
+                           new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        else:
+            _pdf_point_list(pdf, items, False, clean)
+
+    detail, background = _vapt_desc_parts(text)
+    if detail:
+        _block(detail)
+    if background:
+        if detail:
+            pdf.ln(1)
+            pdf.set_font("Helvetica", "BI", 8.5)
+            pdf.cell(0, 4.5, "Background:", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.set_font("Helvetica", "", 8.5)
+        _block(background)
+    if not detail and not background:
+        pdf.multi_cell(0, 4.5, clean(str(text or "-")), align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
 
 def _docx_point_list(doc, items, numbered):
@@ -635,11 +654,24 @@ def _docx_point_list(doc, items, numbered):
 
 def _docx_desc_points(doc, text):
     """A finding's description in the Word report, as _pdf_desc_points."""
-    items = _vapt_desc_points(_vapt_description(text))
-    if len(items) <= 1:
-        doc.add_paragraph(items[0] if items else str(text or "-"))
-        return
-    _docx_point_list(doc, items, False)
+    def _block(part):
+        items = _vapt_desc_points(part)
+        if len(items) <= 1:
+            doc.add_paragraph(items[0] if items else part)
+        else:
+            _docx_point_list(doc, items, False)
+
+    detail, background = _vapt_desc_parts(text)
+    if detail:
+        _block(detail)
+    if background:
+        if detail:
+            r = doc.add_paragraph().add_run("Background:")
+            r.bold = True
+            r.italic = True
+        _block(background)
+    if not detail and not background:
+        doc.add_paragraph(str(text or "-"))
 
 
 def _pdf_points(pdf, text, clean, color=(51, 65, 85)):
