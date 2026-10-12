@@ -5645,6 +5645,45 @@ function formatVaptRecommendation(text, color) {
     return `<ul style="margin:0; padding-left:18px; list-style:disc; color:${c};">${items}</ul>`;
 }
 
+// A VAPT finding's description as points, as both reports show it
+// (report_exporter._vapt_desc_points): the scanner's own list lines one point
+// each, the prose one point per sentence, its line breaks joined first (a PDF
+// import breaks lines anywhere). The general background an older Burp HTML / XML
+// import appended to the finding's own detail ("\n\n[Background]\n...") is left
+// out, as the PDF import never had it.
+function vaptDescriptionText(text) {
+    const t = String(text || "");
+    const head = t.replace(/\n\s*\[(?:Background|Issue Background)\]\s*\n[\s\S]*$/, "").trimEnd();
+    return head.trim() ? head : t;
+}
+
+function vaptDescriptionPoints(text) {
+    const items = [], para = [];
+    let inList = false;
+    const flush = () => { if (para.length) { items.push(...splitSentences(para.join(" "))); para.length = 0; } };
+    for (const line of String(text || "").split(/\r?\n/)) {
+        const s = line.trim();
+        if (!s) { flush(); inList = false; continue; }
+        const m = s.match(/^(?:[-*•▪]|\d{1,2}[.)])\s+(?=\S)/);
+        if (m) { flush(); items.push(s.slice(m[0].length).trim()); inList = true; }
+        else if (inList) { items[items.length - 1] += " " + s; }
+        else { para.push(s); }
+    }
+    flush();
+    return items.filter(Boolean);
+}
+
+function formatVaptDescription(text) {
+    const items = vaptDescriptionPoints(vaptDescriptionText(text));
+    if (items.length <= 1) {
+        return `<p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(items[0] || String(text || "").trim())}</p>`;
+    }
+    const li = items.map(s =>
+        `<li style="margin-bottom:5px; line-height:1.55; font-size:0.86rem; color:var(--text-primary);">${escapeHtml(s)}</li>`
+    ).join("");
+    return `<ul class="vapt-desc-points" style="margin:0; padding-left:18px; list-style:disc;">${li}</ul>`;
+}
+
 // The text for a VAPT card's copy button, as the argument of its inline
 // onclick. A quoted '...' literal broke on a line break or an apostrophe
 // (escapeHtml's &#39; is decoded back to ' before the handler runs), and the
@@ -7190,7 +7229,7 @@ function renderFindingsList() {
 
                     <div class="finding-detail-row" style="margin-bottom: 12px;">
                         <label style="font-weight:700; font-size:0.78rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">📄 Vulnerability Description</label>
-                        <p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(_desc)}</p>
+                        ${isVaptOnlySession() ? formatVaptDescription(_desc) : `<p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(_desc)}</p>`}
                     </div>
 
                     ${_cleanPoc ? `

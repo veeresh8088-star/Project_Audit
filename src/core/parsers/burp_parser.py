@@ -559,10 +559,17 @@ class BurpParser(BaseParser):
                 else:
                     title = cat_title
 
-                full_desc = f"{issue_detail}\n\n[Background]\n{cat_bg}".strip()
+                # The finding's own detail, as the PDF import reads it -- the issue
+                # type's background only when there is no detail. This appended
+                # the background, Burp's general essay on the issue type (the
+                # same eleven sentences on every reflected XSS), so the same
+                # report read as a three-line description from its PDF and a
+                # page-long one from its HTML. CVE ids are still read from both.
+                full_desc = (issue_detail or cat_bg).strip()
                 full_remed = f"{remed_detail}\n\n[Remediation]\n{cat_remed}".strip()
 
-                cves = sorted(list(set(c.upper() for c in re.findall(r'CVE-\d{4}-\d{4,7}', full_desc + evidence, re.IGNORECASE))))
+                cves = sorted(list(set(c.upper() for c in re.findall(
+                    r'CVE-\d{4}-\d{4,7}', f"{issue_detail}\n{cat_bg}\n{evidence}", re.IGNORECASE))))
                 # The issue's CWE classifications were collected above and then
                 # never used, so every finding from an HTML export had none.
                 cves += [c.upper() for c in dict.fromkeys(cat_cwes) if c.upper() not in cves]
@@ -637,10 +644,10 @@ class BurpParser(BaseParser):
             desc_detail = _get_child_text(issue, 'issuedetail')
             desc_bg = _get_child_text(issue, 'issuebackground')
             
-            if desc_detail and desc_bg:
-                full_desc = f"{desc_detail}\n\n[Issue Background]\n{desc_bg}"
-            else:
-                full_desc = desc_detail or desc_bg
+            # The finding's own detail, as the PDF and HTML imports read it; the
+            # issue type's general background only when there is no detail.
+            # CVE ids are still read from both (below).
+            full_desc = desc_detail or desc_bg
 
             r_bg_str = _get_child_text(issue, 'remediationbackground')
             r_dt_str = _get_child_text(issue, 'remediationdetail')
@@ -676,7 +683,8 @@ class BurpParser(BaseParser):
                     if resp_text and "[HTTP Response]" not in evidence:
                         evidence += f"[HTTP Response]\n{resp_text}\n\n"
 
-            cves = sorted(list(set(c.upper() for c in re.findall(r'CVE-\d{4}-\d{4,7}', full_desc + evidence, re.IGNORECASE))))
+            cves = sorted(list(set(c.upper() for c in re.findall(
+                r'CVE-\d{4}-\d{4,7}', f"{desc_detail}\n{desc_bg}\n{evidence}", re.IGNORECASE))))
             # <vulnerabilityClassifications> lists the issue's CWEs; unread, so
             # every finding from a Burp XML export went out with none.
             _cls = _get_child_text(issue, 'vulnerabilityClassifications')
