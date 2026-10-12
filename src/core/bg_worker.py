@@ -2619,6 +2619,54 @@ def _vapt_retest_plan(bg_key, current):
     return _plan, _round_no, _rounds, _state
 
 
+def _save_report_narrative(bg_key, narrative, round_no):
+    """Record the executive summary written for this version, or that it has none.
+
+    The report row kept one summary, rewritten by each AI run: v1 exported as
+    it stood after a retest printed v2's summary ("no high-severity issues ...
+    TLS 1.0" on a report whose High was SWEET32), and a run without AI
+    recommendations left the previous run's summary on a report it no longer
+    described. Each version's summary is kept under "by_round" (the latest run's
+    also at the top level, as before); version 1 -- a first scan or a start-over
+    -- begins the record afresh. Read by audit._load_report_narrative.
+    """
+    if not bg_key:
+        return
+    entry = None
+    if narrative:
+        entry = {"overview": narrative.get("overview", ""), "recommendations": narrative.get("recommendations", "")}
+    try:
+        with force_master():
+            db = SessionLocal()
+            try:
+                rep = db.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
+                by_round = {}
+                if rep is not None and int(round_no) > 1:
+                    try:
+                        old = json.loads(rep.report_narrative_json or "{}")
+                        if isinstance(old, dict) and isinstance(old.get("by_round"), dict):
+                            by_round = dict(old["by_round"])
+                    except Exception:
+                        by_round = {}
+                by_round.pop(str(round_no), None)
+                if entry:
+                    by_round[str(round_no)] = entry
+                record = (dict(entry, by_round=by_round) if entry else
+                          ({"overview": "", "recommendations": "", "by_round": by_round} if by_round else None))
+                with _bg_lock:
+                    if record:
+                        _bg_store.setdefault("report_narrative", {})[bg_key] = record
+                    else:
+                        (_bg_store.get("report_narrative") or {}).pop(bg_key, None)
+                if rep is not None:
+                    rep.report_narrative_json = json.dumps(record) if record else None
+                    db.commit()
+            finally:
+                db.close()
+    except Exception as _persist_err:
+        print(f"[VAPT/PQC] Executive summary not recorded for version {round_no}: {_persist_err}", flush=True)
+
+
 def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=None,
                                 framework="", ai_recommendations=False, ai_model=None,
                                 retest=False, evidence_files=None):
@@ -3068,6 +3116,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # A retest's summary describes the session as it now stands -- what is
         # still open as well as what is new -- not only this version's new rows.
         _narrative_source = _retest_state if _retest else all_findings
+        # The version this run records (a retest's number, else 1) and whether
+        # it gets a summary: a run without one records that it has none, so the
+        # report does not print an earlier run's (_save_report_narrative).
+        _narr_round = int(_retest_round) if (_retest and _retest_round) else 1
+        if not (_narrative_source and ai_recommendations):
+            _save_report_narrative(bg_key, None, _narr_round)
         if _narrative_source and ai_recommendations:
             _model = _resolve_llm_model(ai_model) if ai_model else "gemma4:e4b"
             _vapt_progress(90, "Writing executive summary and tactical recommendations...")
@@ -3091,23 +3145,11 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                     model=_model, session_id=bg_key
                 )
                 if _narrative:
-                    _bg_store.setdefault("report_narrative", {})[bg_key] = _narrative
                     # Persisted as well as cached: _bg_store is in-memory, so without
                     # this the same report exported after a restart -- or simply a week
                     # later -- would silently fall back to the static boilerplate and
                     # not match the document the auditor already sent the client.
-                    try:
-                        with force_master():
-                            _db_n = SessionLocal()
-                            _rep_n = _db_n.query(AuditReport).filter(
-                                AuditReport.session_id == bg_key).first()
-                            if _rep_n:
-                                _rep_n.report_narrative_json = json.dumps(_narrative)
-                                _db_n.commit()
-                            _db_n.close()
-                    except Exception as _persist_err:
-                        print(f"[VAPT/PQC] Executive summary generated but not persisted "
-                              f"(kept in memory for this export): {_persist_err}", flush=True)
+                    _save_report_narrative(bg_key, _narrative, _narr_round)
                     print(f"[VAPT/PQC] Executive summary generated "
                           f"({len(_narrative.get('overview',''))} chars).", flush=True)
             except Exception as _narr_err:

@@ -205,7 +205,7 @@ def _vapt_unscanned_files(db, report, ev_files):
     return [ev for ev in ev_files if ev.id not in ids and (ev.filename or "") not in names]
 
 
-def _load_report_narrative(report):
+def _load_report_narrative(report, version=None, latest_version=None):
     """The scan's own executive summary / tactical recommendations, or None.
 
     Persisted on the report row by the VAPT/PQC worker when the auditor opted into
@@ -213,23 +213,45 @@ def _load_report_narrative(report):
     worker running right now whose row has not been updated yet. None means the
     exporters keep their standard wording, which is a complete report on its own --
     so a missing or malformed narrative can never blank a section.
+
+    A VAPT session keeps each version's summary under "by_round" (bg_worker.
+    _save_report_narrative): `version` -- the one exported, or the latest --
+    gets its own, or none. One summary was kept and rewritten by each AI run,
+    so v1 exported as it stood after a retest printed v2's summary.
     """
+    data = None
     try:
         raw = getattr(report, "report_narrative_json", None)
         if raw:
             data = json.loads(raw)
-            if isinstance(data, dict) and data.get("overview"):
-                return data
     except Exception:
-        pass
+        data = None
+    if not isinstance(data, dict) or not (data.get("overview") or data.get("by_round")):
+        try:
+            from src.core.bg_state import _bg_store
+            data = (_bg_store.get("report_narrative") or {}).get(getattr(report, "session_id", None))
+        except Exception:
+            data = None
+    if not isinstance(data, dict):
+        return None
+    by_round = data.get("by_round")
+    want = version if version is not None else latest_version
+    if isinstance(by_round, dict) and want is not None:
+        own = by_round.get(str(want))
+        return own if isinstance(own, dict) and own.get("overview") else None
+    # One summary, written for the version that was then the latest: not an
+    # earlier version's.
+    if version is not None and latest_version is not None and int(version) < int(latest_version):
+        return None
+    return data if data.get("overview") else None
+
+
+def _vapt_latest_round(db, report):
+    """The newest scan version of a VAPT session (1 when it has none recorded)."""
     try:
-        from src.core.bg_state import _bg_store
-        cached = (_bg_store.get("report_narrative") or {}).get(getattr(report, "session_id", None))
-        if isinstance(cached, dict) and cached.get("overview"):
-            return cached
+        return max((int(r["round"]) for r in _vapt_rounds(db, report)), default=1)
     except Exception:
-        pass
-    return None
+        return None
 
 # --- Request Schemas ---
 class StartAuditRequest(BaseModel):
@@ -3960,7 +3982,10 @@ def api_export_docx(
                 # Scan-specific executive summary / tactical recommendations, when the
                 # auditor opted into AI recommendations. Absent -> the exporters keep
                 # their standard wording, so this can only ever add specificity.
-                "report_narrative": _load_report_narrative(report),
+                # (VAPT: the exported version's own summary, or none -- see
+                # _load_report_narrative.)
+                "report_narrative": _load_report_narrative(
+                    report, _vr_version, _vapt_latest_round(db, report) if _vapt_only_docx else None),
                 # VAPT retest: the versions for the report's Retest summary (none
                 # for a session scanned once) and the version this report is.
                 "vapt_rounds": _vr_rounds,
@@ -4457,7 +4482,9 @@ def api_export_pdf(
                 # Scan-specific executive summary / tactical recommendations, when the
                 # auditor opted into AI recommendations. Absent -> the exporters keep
                 # their standard wording, so this can only ever add specificity.
-                "report_narrative": _load_report_narrative(report),
+                # (VAPT: the exported version's own summary, or none.)
+                "report_narrative": _load_report_narrative(
+                    report, _vr_version, _vapt_latest_round(db, report) if _vapt_only_pdf else None),
                 # VAPT retest: the versions for the report's Retest summary (none
                 # for a session scanned once) and the version this report is.
                 "vapt_rounds": _vr_rounds,
