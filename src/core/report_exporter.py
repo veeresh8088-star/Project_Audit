@@ -2908,6 +2908,9 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
     doc.add_page_break()
 
     # ── 4. CRYPTOGRAPHIC ASSET REGISTER (CBOM) ────────────────────────────────
+    # The algorithm is the finding's name after its "...Detected: " prefix. The
+    # Word export gives that as control_name (no "title", which only the PDF
+    # export sets), so these tables printed "-" for every algorithm.
     _heading("4. Cryptographic Asset Register (CBOM)", level=1)
     _para("Inventory of all cryptographic assets discovered, classified by asset category, algorithm, and quantum readiness status.", size=10, space_after=6)
     cbom_tbl = doc.add_table(rows=1, cols=7)
@@ -2917,7 +2920,7 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
         _table_row(cbom_tbl, [
             f.get("asset_category") or "-",
             f.get("asset_name") or f.get("target") or "-",
-            (f.get("title") or "").replace("Quantum-Vulnerable Algorithm Detected: ", "").replace("Classically Weak / Deprecated Algorithm Detected: ", "").replace("Quantum-Safe Algorithm Confirmed: ", "").replace("PQC Readiness Gap: ", ""),
+            (f.get("title") or f.get("control_name") or "").replace("Quantum-Vulnerable Algorithm Detected: ", "").replace("Classically Weak / Deprecated Algorithm Detected: ", "").replace("Quantum-Safe Algorithm Confirmed: ", "").replace("PQC Readiness Gap: ", ""),
             f.get("quantum_status") or "-",
             f.get("protocol_version") or f.get("ca_algorithm") or f.get("key_algorithm") or "-",
             f.get("severity") or "-",
@@ -2940,7 +2943,7 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
                       else "No action required — monitor NIST guidance")
             _table_row(qbom_tbl, [
                 f.get("asset_name") or f.get("target") or "-",
-                (f.get("title") or "").split(":")[-1].strip(),
+                (f.get("title") or f.get("control_name") or "").split(":")[-1].strip(),
                 qs,
                 f.get("business_priority") or "-",
                 action,
@@ -3033,7 +3036,7 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
         for f in dep_findings:
             _table_row(dep_tbl, [
                 f.get("asset_name") or f.get("target") or "-",
-                (f.get("title") or "").split(":")[-1].strip(),
+                (f.get("title") or f.get("control_name") or "").split(":")[-1].strip(),
                 f.get("dependency_chain") or "-",
             ])
     else:
