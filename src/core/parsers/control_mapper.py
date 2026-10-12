@@ -258,48 +258,91 @@ def map_finding_to_owasp(cwe_id: Optional[str], title: str, desc: str) -> str:
 
     return "A05:2021 Security Misconfiguration"
 
+# ── VAPT control: which of VAPT-1..15 a finding belongs under ────────────────
+# Decided on the finding's title, then its description -- never on its proof.
+# The proof is raw scanner output (HTTP requests and responses, page source),
+# and the mapper used to read title, description and proof as one text and
+# match keywords inside words: "rce" (meant for remote code execution) matched
+# "resources", "source", "brute-force" and "enforced", and put 80 of 83
+# findings on a 60-format test under VAPT-5 Internal Network Penetration Test
+# -- XSS, SQL injection, CORS, cookie flags, exposed paths. The same SQL
+# injection landed under VAPT-5, VAPT-4 or VAPT-3 depending on the words in its
+# response page, and "SQL injection" and "Cross-site scripting" were not
+# keywords at all ("sqli" and "xss" were), so Burp XML findings fell to VAPT-3.
+# Keywords now match whole words, and the first control in this order wins.
+_CONTROL_RULES = tuple((ctrl, re.compile(pat, re.IGNORECASE)) for ctrl, pat in (
+    ("VAPT-7", r"privilege escalation|\bprivesc\b|uac bypass|\bsudo\b|\bsuid\b"),
+    ("VAPT-5", r"remote code execution|\brce\b|buffer overflow|\bbackdoor\b|directory traversal|\bwinrar\b"
+               r"|valid credentials|credentials recovered|\bms17-010\b|eternalblue"),
+    ("VAPT-12", r"\boutdated\b|out of date|end[- ]of[- ]life|\beol\b|\bunpatched\b|\bobsolete\b|unsupported version"
+                r"|insecure version|\(insecure\b|update required|\bpatch(?:es)?\b|installed version|fixed version"
+                r"|\bprior to\b|vulnerable (?:javascript |js )?(?:dependency|component|library|package)"
+                r"|wordpress vulnerability|\s<=?\s?v?\d"),
+    # A cookie's flags are a web finding even when the name says TLS ("TLS
+    # cookie without secure flag set").
+    ("VAPT-4", r"\bcookies?\b"),
+    ("VAPT-14", r"weak cipher|\bciphers?\b|\bssl(?:v[23])?\b|\btls(?:v?1\.[0-3])?\b|\brc4\b|\b3des\b|\bcbc\b|sweet32"
+                r"|\bpoodle\b|\bbeast\b|lucky13|\bcertificates?\b|\bplaintext\b|\bunencrypted\b"
+                r"|default (?:credentials|passwords?|accounts?)|\bsecrets?\b|access key|private key"
+                r"|hard-?coded (?:password|credential|key|secret)|debug mode"),
+    ("VAPT-4", r"\bweb\b|\bhttps?\b|\bxss\b|cross[- ]site|\bsqli\b|sql injection|\bcsrf\b|\bhsts\b"
+               r"|strict transport security|\bapache\b|\bnginx\b|\biis\b|\bowasp\b|clickjacking|frameable"
+               r"|x-frame-options|x-content-type-options|security headers?|\bcors\b|cross-origin|open redirect"
+               r"|xml external entit|\bxxe\b|template injection|\bssrf\b|server-side request forgery"
+               r"|external service interaction|path traversal|directory listing|exposed path|discovered path"
+               r"|phpmyadmin|wordpress|autocomplete|javascript|prototype pollution|input returned"
+               r"|request url override|cacheable|content security policy|\burl\b"),
+    ("VAPT-10", r"\bapi\b|rest api|\brestful\b|graphql|\bjwt\b|swagger|openapi"),
+    ("VAPT-9", r"wireless|\bwi-?fi\b|\bwpa[23]?\b|802\.11|bluetooth"),
+    ("VAPT-8", r"phishing|\bspf\b|\bdkim\b|\bdmarc\b|social engineering"),
+    ("VAPT-2", r"reconnaissance|\bosint\b|\bwhois\b|dns zone|zone transfer"),
+    ("VAPT-13", r"firewall|segmentation|filtered port"),
+))
+
+# A package scanner's finding is fixed by updating the package, whatever its
+# text says the flaw allows.
+_DEPENDENCY_TOOLS = ("trivy", "grype", "npm audit", "dependency-check", "pip-audit", "snyk", "osv-scanner",
+                     "retire.js", "yarn audit")
+# A proof's structured version lines (Nessus plugin output).
+_PATCH_PROOF_RE = re.compile(r"installed version|fixed version", re.IGNORECASE)
+# When neither title nor description names the issue: by the tool that found it.
+_TOOL_CONTROLS = (
+    (("burp", "zap", "nikto", "sqlmap", "wpscan", "dirb", "gobuster", "ffuf", "feroxbuster", "wfuzz",
+      "acunetix", "netsparker", "nuclei", "bandit", "semgrep", "codeql", "sonarqube", "brakeman", "gosec"), "VAPT-4"),
+    (("testssl", "sslscan", "sslyze"), "VAPT-14"),
+    (("gitleaks", "trufflehog"), "VAPT-14"),
+    (("hydra", "medusa", "ncrack", "crackmapexec", "patator"), "VAPT-5"),
+)
+
+
+def _first_control(text) -> Optional[str]:
+    t = str(text or "")
+    if not t.strip():
+        return None
+    for ctrl, rx in _CONTROL_RULES:
+        if rx.search(t):
+            return ctrl
+    return None
+
+
 def map_finding_to_control(finding: Finding) -> str:
     """
     Centralized 100% Deterministic VAPT control mapper.
-    Assigns a VAPT control ID (VAPT-1 .. VAPT-15) based on finding metadata,
-    title, CVEs, and description. ZERO LLM dependency for category mapping.
+    Assigns a VAPT control ID (VAPT-1 .. VAPT-15) from the finding's title, then
+    its description, then the tool that found it. ZERO LLM dependency.
     """
-    title_lower = (finding.title or "").lower()
-    desc_lower = (finding.description or "").lower()
-    ev_lower = (finding.evidence or "").lower()
-    combined = f"{title_lower} {desc_lower} {ev_lower}"
-
-    # 1. Specific technical vulnerability classifications
-    if any(k in combined for k in ("rce", "remote code execution", "directory traversal", "winrar", "buffer overflow")):
-        return "VAPT-5"
-
-    if any(k in combined for k in ("privilege escalation", "privesc", "uac bypass", "sudo")):
-        return "VAPT-7"
-
-    if any(k in combined for k in ("weak cipher", "ssl", "tls", "rc4", "3des", "cbc", "plaintext", "unencrypted", "default credentials", "default password")):
-        return "VAPT-14"
-
-    if any(k in combined for k in ("web", "http", "https", "xss", "sqli", "csrf", "hsts", "cookie", "apache", "nginx", "iis", "owasp")):
-        return "VAPT-4"
-
-    if any(k in combined for k in ("patch", "outdated", "update required", "installed version", "fixed version", "end of life", "eol")):
+    tool = (finding.source_tool or "").lower()
+    if any(t in tool for t in _DEPENDENCY_TOOLS):
         return "VAPT-12"
-
-    if any(k in combined for k in ("api", "rest", "graphql", "jwt", "swagger", "openapi")):
-        return "VAPT-10"
-
-    if any(k in combined for k in ("wireless", "wifi", "wpa", "802.11", "bluetooth")):
-        return "VAPT-9"
-
-    if any(k in combined for k in ("phishing", "spf", "dkim", "dmarc", "social engineering")):
-        return "VAPT-8"
-
-    if any(k in combined for k in ("reconnaissance", "osint", "whois", "dns zone")):
-        return "VAPT-2"
-
-    if any(k in combined for k in ("firewall", "segmentation", "filtered port")):
-        return "VAPT-13"
-
+    for text in (finding.title, finding.description):
+        ctrl = _first_control(text)
+        if ctrl:
+            return ctrl
+    if _PATCH_PROOF_RE.search(finding.evidence or ""):
+        return "VAPT-12"
+    for tools, ctrl in _TOOL_CONTROLS:
+        if any(t in tool for t in tools):
+            return ctrl
     # Default fallback for network scanner findings
     return "VAPT-3"
 
