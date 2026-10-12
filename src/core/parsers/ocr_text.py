@@ -78,6 +78,11 @@ def _repair_line(line, known_ports):
     # A dash between words read as "i", "l" or "|" ("blind i WHERE or HAVING").
     # Only before a capital: a lone lower-case "i" is not English there.
     l = re.sub(r'(?<=\S) [il|] (?=[A-Z])', ' - ', l)
+    # In sqlmap's "Title:" lines also "F" and "I", and before a digit: "blind F
+    # WHERE or HAVING clause", "(NULL) I 3 columns". Its technique names never
+    # have a one-letter word; WPScan's "[!] Title:" lines are names, left alone.
+    if re.match(r'^\s*Title:', l):
+        l = re.sub(r'(?<=[\w)]) [FIil|!] (?=[A-Z0-9(])', ' - ', l)
     # Percent-encoding in a path: "%" read as "8" ("/.%2e/" -> "/.82e/").
     l = re.sub(r'(?<=[./])8(2[eEfF]|5[cC])(?=[./])', r'%\1', l)
     # feroxbuster: "200 GET 21 2w 23c http://..." (the "l" of 2l read as 1).
@@ -85,8 +90,9 @@ def _repair_line(line, known_ports):
     if m:
         l = f"{m.group(1)} {m.group(2)}l {m.group(3)}w {m.group(4)}c {m.group(5)}"
     # A URL's "://" split or short of a slash ("http: //", "https : //", "http: /shop"),
-    # and gobuster's "Url" read "Ur1".
-    l = re.sub(r'\b(https?)\s*:\s*/\s*/?\s*(?=[A-Za-z0-9\[])', r'\1://', l)
+    # its first "/" read as "7" ("http: 7/shop.test", "https : 7/172.201.152.88" --
+    # every gobuster finding then lost its target), and gobuster's "Url" read "Ur1".
+    l = re.sub(r'\b(https?)\s*:\s*(?:/\s*/?|7\s*/)\s*(?=[A-Za-z0-9\[])', r'\1://', l)
     l = re.sub(r'\bUr[1lI|](?=/Domain\b|\s*:)', 'Url', l)
     # enum4linux: "7/10.0.0.8/public  Mapping: OK" -- the "//" of a share path.
     l = re.sub(r'^(\s*)(?:[71lI|]/|/[71lI|]|/)(?=[\w.-]+/\S+\s+Mapping:)', r'\1//', l)
@@ -97,7 +103,9 @@ def _repair_line(line, known_ports):
     # "[2211ssh] host:" (both brackets read as "1"). A damaged bracket is
     # repaired only to a port the run itself names (its "attacking" line) or the
     # service's default port.
-    l = re.sub(r'^(\s*\[\d+\])\s+(\[[\w-]+\]\s+host:)', r'\1\2', l, flags=re.I)
+    # ... and a stray stroke between the two ("[22] a [ssh] host:", a CRITICAL
+    # credential lost from a JPEG).
+    l = re.sub(r'^(\s*\[\d+\])\s+(?:[a-z|!.,:;\'`]\s+)?(\[[\w-]+\]\s+host:)', r'\1\2', l, flags=re.I)
     m = re.match(r'^(\s*)\[(\d+?)[1lI|\]]{1,2}\[?([a-z][\w-]*)\](\s*host:.*)$', l, re.I)
     if m and not re.match(r'^\s*\[\d+\]\[', l):
         port = int(m.group(2))
@@ -111,8 +119,11 @@ def _repair_line(line, known_ports):
         tid = re.sub(r'\s*:[\s:]*', ':', m.group(1).strip())
         tid = re.sub(r'\s+', '-', tid)
         l = f"[{tid}] [{m.group(2).lower()}] [{m.group(3).lower()}] {m.group(4)}"
-    # gobuster: a path that lost its leading "/".
+    # gobuster: "(Status: : 301)" -- a stray colon -- and a path that lost its leading "/".
+    l = re.sub(r'\(Status:\s*[:;.]\s*(\d{3})\)', r'(Status: \1)', l)
     l = re.sub(r'^(\s*)(?![/\[+=])([\w.~-][^\s]*)(\s+\(Status:\s*\d{3}\))', r'\1/\2\3', l)
+    # ffuf: "git/HEAD Status: 200, Size: 23, ..." -- the "[" before Status lost.
+    l = re.sub(r'^(\s*\S+\s+)Status:\s*(\d{3}),\s*Size:', r'\1[Status: \2, Size:', l)
     # Dot-files that lost their dot: ".git/HEAD" read as "git/HEAD".
     l = re.sub(r'(?<![\w.])(git/(?:HEAD|config|index)\b|svn/(?:entries|wc\.db)\b|ht(?:access|passwd)\b|DS_Store\b)',
                r'.\1', l)
@@ -164,6 +175,12 @@ def _repair_enum4linux_null_session(lines):
     return out
 
 
+def _debian_digits(version):
+    """A Debian revision's digits that OCR read as "l" or "I" ("deb1lu4" -> "deb11u4")."""
+    return re.sub(r'(?<=deb)[0-9lI]+u[0-9lI]+\b',
+                  lambda m: m.group(0).replace("l", "1").replace("I", "1"), version or "")
+
+
 def _repair_trivy_table(lines):
     """A Trivy table without its borders: rebuild the "│"-ruled rows (and the
     "=====" under the target name) the Trivy parser reads."""
@@ -176,9 +193,12 @@ def _repair_trivy_table(lines):
                        lines[hdr_i])
     has_status = "Status" in names
     out = list(lines[:hdr_i])
-    # The target line ("shop:1.0 (debian 11.6)") lost its "=====" underline.
+    # The target line ("shop:1.0 (debian 11.6)") lost its "=====" underline,
+    # or kept a piece of it at its end ("shop:1.0 (debian 11.6)  ==").
     for j in range(len(out) - 1, -1, -1):
         if out[j].strip() and not out[j].strip().startswith("Total:"):
+            if set(out[j].strip()) != {"="}:
+                out[j] = re.sub(r'\s+=+\s*$', '', out[j])
             if j + 1 < len(out) and set(out[j + 1].strip()) == {"="}:
                 break
             out.insert(j + 1, "=" * max(len(out[j].strip()), 5))
@@ -198,7 +218,13 @@ def _repair_trivy_table(lines):
                 status = rest.pop(0)
             inst = rest.pop(0) if rest else ""
             fixed = rest.pop(0) if rest and re.search(r'\d', rest[0]) and not rest[0].endswith(":") else ""
-            title = " ".join(rest)
+            # "1" read as "l" or "I": Debian's "deb11u4" as "deb1lu4" / "debllul",
+            # and a package's "1g" ("zlib1g" as "zliblg"). The report then told the
+            # client to install a version that does not exist.
+            inst, fixed = _debian_digits(inst), _debian_digits(fixed)
+            lib = re.sub(r'(?<=[a-z])[lI]g$', '1g', lib)
+            # The advisory link under the title, read onto the title's line.
+            title = re.sub(r'\s*https?\s*:\s*\S*\s*avd\.aquasec.*$', '', " ".join(rest))
             cells = {"Library": lib, "Vulnerability": vid, "Vulnerability ID": vid, "Severity": sev,
                      "Status": status, "Installed Version": inst, "Fixed Version": fixed, "Title": title}
             out.append("│ " + " │ ".join(cells.get(n, "") for n in names) + " │")
