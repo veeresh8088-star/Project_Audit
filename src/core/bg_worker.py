@@ -2761,7 +2761,10 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             # try/except and surfaced only as a generic "failed" status with no
             # findings extracted at all).
             info_findings = info if isinstance(info, list) else []
-            combined_tool_findings = actionable + info_findings
+            # In the report's own order: the informational findings were all
+            # put after the actionable ones (finding_schema.raw_order).
+            from src.core.parsers.finding_schema import raw_order
+            combined_tool_findings = raw_order(actionable + info_findings)
 
             # An HTML report whose pages are pictures (a PDF put through
             # pdf2htmlEX): no text for any parser, so the scan found nothing in
