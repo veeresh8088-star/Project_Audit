@@ -577,17 +577,59 @@ def _vapt_points(text):
     return "", _vapt_sentences(flat), False
 
 
-def _pdf_points(pdf, text, clean, color=(51, 65, 85)):
-    """A recommendation in the PDF: a numbered list, bullets, or one paragraph."""
+# ── Descriptions as points ───────────────────────────────────────────────────
+# A finding's description is shown as points too, in both reports and on the
+# card. Burp's HTML and XML imports appended the issue type's general background
+# to the finding's own detail ("...\n\n[Background]\n..."), the same essay on
+# every finding of that type; the parser no longer does, and findings saved
+# before that are shown without it, as their PDF import shows them.
+_DESC_BACKGROUND_RE = re.compile(r"\n\s*\[(?:Background|Issue Background)\]\s*\n.*\Z", re.S)
+# A list line the scanner wrote itself ("- SSL 2.0", "* item", "• item", "1. ...").
+_DESC_LIST_ITEM_RE = re.compile(r"^(?:[-*•▪]|\d{1,2}[.)])\s+(?=\S)")
+
+
+def _vapt_description(text):
+    """The description without an appended Burp background; unchanged when the
+    background is all there is."""
+    t = str(text or "")
+    head = _DESC_BACKGROUND_RE.sub("", t).rstrip()
+    return head if head.strip() else t
+
+
+def _vapt_desc_points(text):
+    """A description as points: the scanner's own list lines one point each, the
+    prose one point per sentence. Prose lines are joined first -- a PDF import
+    breaks them anywhere, mid-sentence included. A line straight after a list
+    line, with no blank between, carries that point on."""
+    items, para, in_list = [], [], False
+
+    def _flush():
+        if para:
+            items.extend(_vapt_sentences(" ".join(para)))
+            para.clear()
+
+    for line in str(text or "").splitlines():
+        s = line.strip()
+        if not s:
+            _flush()
+            in_list = False
+            continue
+        m = _DESC_LIST_ITEM_RE.match(s)
+        if m:
+            _flush()
+            items.append(s[m.end():].strip())
+            in_list = True
+        elif in_list:
+            items[-1] = f"{items[-1]} {s}"
+        else:
+            para.append(s)
+    _flush()
+    return [i for i in items if i]
+
+
+def _pdf_point_list(pdf, items, numbered, clean, color=(51, 65, 85)):
+    """Draw items as a numbered list or bullets (_pdf_points, _pdf_desc_points)."""
     from fpdf.enums import XPos, YPos
-    pre, items, numbered = _vapt_points(text)
-    if pre:
-        pdf.multi_cell(0, 4.5, clean(pre), align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-    if len(items) <= 1:
-        if items or not pre:
-            pdf.multi_cell(0, 4.5, clean(items[0] if items else text), align="L",
-                           new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        return
     for i, item in enumerate(items, 1):
         if pdf.will_page_break(4.5):           # the marker never sits alone at a page foot
             pdf.add_page()
@@ -603,12 +645,56 @@ def _pdf_points(pdf, text, clean, color=(51, 65, 85)):
         pdf.ln(0.6)
 
 
+def _pdf_desc_points(pdf, text, clean):
+    """A finding's description in the PDF: bullets, or one paragraph."""
+    from fpdf.enums import XPos, YPos
+    items = _vapt_desc_points(_vapt_description(text))
+    if len(items) <= 1:
+        pdf.multi_cell(0, 4.5, clean(items[0] if items else str(text or "-")), align="L",
+                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        return
+    _pdf_point_list(pdf, items, False, clean)
+
+
+def _docx_point_list(doc, items, numbered):
+    """Write items as numbers or bullets with a hanging indent (_docx_points)."""
+    from docx.shared import Cm
+    for i, item in enumerate(items, 1):
+        p = doc.add_paragraph(f"{i}.\t{item}" if numbered else f"•\t{item}")
+        pf = p.paragraph_format
+        pf.left_indent = Cm(0.6)
+        pf.first_line_indent = Cm(-0.5)
+        pf.tab_stops.add_tab_stop(Cm(0.6))
+
+
+def _docx_desc_points(doc, text):
+    """A finding's description in the Word report, as _pdf_desc_points."""
+    items = _vapt_desc_points(_vapt_description(text))
+    if len(items) <= 1:
+        doc.add_paragraph(items[0] if items else str(text or "-"))
+        return
+    _docx_point_list(doc, items, False)
+
+
+def _pdf_points(pdf, text, clean, color=(51, 65, 85)):
+    """A recommendation in the PDF: a numbered list, bullets, or one paragraph."""
+    from fpdf.enums import XPos, YPos
+    pre, items, numbered = _vapt_points(text)
+    if pre:
+        pdf.multi_cell(0, 4.5, clean(pre), align="L", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    if len(items) <= 1:
+        if items or not pre:
+            pdf.multi_cell(0, 4.5, clean(items[0] if items else text), align="L",
+                           new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        return
+    _pdf_point_list(pdf, items, numbered, clean, color)
+
+
 def _docx_points(doc, text):
     """A recommendation in the Word report, as _pdf_points. Bullets and numbers
     are written out with a hanging indent rather than Word's list styles: every
     "List Number" paragraph shares one numbering, so the second finding's steps
     would start at 4."""
-    from docx.shared import Cm
     pre, items, numbered = _vapt_points(text)
     if pre:
         doc.add_paragraph(pre)
@@ -616,12 +702,7 @@ def _docx_points(doc, text):
         if items or not pre:
             doc.add_paragraph(items[0] if items else str(text or ""))
         return
-    for i, item in enumerate(items, 1):
-        p = doc.add_paragraph(f"{i}.\t{item}" if numbered else f"•\t{item}")
-        pf = p.paragraph_format
-        pf.left_indent = Cm(0.6)
-        pf.first_line_indent = Cm(-0.5)
-        pf.tab_stops.add_tab_stop(Cm(0.6))
+    _docx_point_list(doc, items, numbered)
 
 
 def _vapt_severity(f):
@@ -1548,7 +1629,8 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
         pdf.cell(0, 5, "Issue Description:", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.set_font("Helvetica", "", 8.5)
         pdf.set_text_color(51, 65, 85)
-        pdf.multi_cell(0, 4.5, clean_text(desc), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        # As points, the card's way (_vapt_desc_points).
+        _pdf_desc_points(pdf, desc, clean_text)
         pdf.ln(3)
 
         # Proof of Vulnerability Section
@@ -3573,7 +3655,7 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
         r_dh = p_desc_hdr.add_run("Issue Description:")
         r_dh.bold = True
         r_dh.font.color.rgb = _rgb(217, 119, 6)
-        doc.add_paragraph(desc_val)
+        _docx_desc_points(doc, desc_val)
 
         # Proof of Vulnerability
         p_poc_hdr = doc.add_paragraph()
