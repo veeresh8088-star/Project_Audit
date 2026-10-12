@@ -349,8 +349,11 @@ def test_a_report_pdf_still_has_its_findings_table_read(run, table_reads):
 
 
 def _everything(res):
+    # Every attribute but _seq, the order a finding was read in (it numbers
+    # findings across parses, so two parses of one file differ only there).
     a, i = res
-    return [sorted(vars(f).items()) for f in list(a) + list(i if isinstance(i, list) else [])]
+    return [sorted((k, v) for k, v in vars(f).items() if k != "_seq")
+            for f in list(a) + list(i if isinstance(i, list) else [])]
 
 
 @pytest.mark.parametrize("body", [
