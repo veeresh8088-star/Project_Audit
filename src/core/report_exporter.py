@@ -510,8 +510,20 @@ def _vapt_owasp(f, title, desc):
     return map_finding_to_owasp(None, title, desc)
 
 
+# Burp HTML and XML imports wrote "[Remediation]" / "[Remediation Background]"
+# between a finding's own advice and its issue type's, and the reports and the
+# card printed it (burp_parser._join_remediation no longer writes it). Findings
+# saved before are cleaned when shown: the mark becomes the blank line between.
+_REMEDIATION_MARK_RE = re.compile(r"\s*\[Remediation(?: Background)?\]\s*")
+
+
+def _vapt_strip_remediation_mark(text):
+    t = str(text or "")
+    return _REMEDIATION_MARK_RE.sub("\n\n", t).strip() if "[Remediation" in t else t
+
+
 def _vapt_remediation(f):
-    r = str(f.get("recommendation") or f.get("remediation") or "").strip()
+    r = _vapt_strip_remediation_mark(f.get("recommendation") or f.get("remediation") or "").strip()
     if r and r != "NIL":
         return r
     a = str(f.get("remediation_actionable") or "").strip()
@@ -535,7 +547,7 @@ def _vapt_remediation_parts(f):
     for reference, and has no developer steps. An open finding is as before.
     """
     if _vapt_is_closed(f):
-        own = str(f.get("recommendation") or f.get("remediation") or "").strip()
+        own = _vapt_strip_remediation_mark(f.get("recommendation") or f.get("remediation") or "").strip()
         own = "" if own.upper() == "NIL" else own
         return ("Remediation Status:",
                 _VAPT_CLOSED_NOTE + (f"\n\nOriginal recommendation (for reference): {own}" if own else ""), "")

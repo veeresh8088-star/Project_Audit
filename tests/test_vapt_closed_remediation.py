@@ -178,4 +178,5 @@ def test_the_api_sends_a_vapt_findings_own_recommendation():
     src = io.open(os.path.join(ROOT, "src", "api", "endpoints", "audit.py"), encoding="utf-8").read()
     block = src[src.index("if _vapt_only_api:"):]
     block = block[:block.index("except Exception as _ow_err")]
-    assert 'result[-1]["recommendation"] = f.recommendation or ""' in block
+    # without an older Burp import's "[Remediation]" mark (test_burp_remediation_mark.py)
+    assert 'result[-1]["recommendation"] = _vapt_strip_remediation_mark(f.recommendation or "")' in block
