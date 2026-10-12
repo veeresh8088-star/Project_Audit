@@ -46,7 +46,7 @@ from typing import Any, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from .base_parser import BaseParser, is_image_file
-from .finding_schema import Finding, full_poc
+from .finding_schema import Finding, full_poc, short_title
 
 
 # ── Signatures: banner/structure unique to each tool ────────────────────────
@@ -268,7 +268,7 @@ def _nikto_finding(body: str, target: str, evidence: str) -> Optional[Finding]:
     else:
         sev = "LOW"
     return Finding(
-        title=f"Nikto: {body[:110]}",
+        title=f"Nikto: {short_title(body, 110)}",
         severity=sev,
         target=target,
         description=f"Nikto web server scan finding against {target}: {body}",
@@ -289,12 +289,15 @@ def _nikto_body(uri: str, msg: str) -> str:
 def _sqli_finding(param: str, method: str, detail: str, techniques: List[str], target: str,
                   dbms: str = "", evidence: str = "") -> Finding:
     return Finding(
-        title=f"SQL Injection confirmed in {method} parameter '{param}' ({detail[:60]})",
+        title=f"SQL Injection confirmed in {method} parameter '{param}' ({short_title(detail, 60)})",
         severity="CRITICAL",
         target=target,
+        # "on Target Host" read as a host's name: a log with no target URL in it
+        # (sqlmap prints the injection point, not the URL) says nothing of where.
         description=(
             f"sqlmap confirmed an exploitable SQL injection in the {method} parameter "
-            f"'{param}' on {target}. Technique: {', '.join(techniques) or detail}."
+            f"'{param}'" + (f" on {target}" if target and target != "Target Host" else "")
+            + f". Technique: {', '.join(techniques) or detail}."
             + (f" Back-end DBMS: {dbms}." if dbms else "")
         ),
         remediation=(
@@ -387,7 +390,7 @@ def _cred_finding(svc: str, host: str, port: str, user: str, tool: str) -> Findi
 def _wp_core(version: str, note: str, target: str, evidence: str) -> Finding:
     insecure = "insecure" in note.lower() or "outdated" in note.lower()
     return Finding(
-        title=f"WordPress {version} identified ({note.strip()[:60]})",
+        title=f"WordPress {version} identified ({short_title(note, 60)})",
         severity="HIGH" if insecure else "INFO",
         # Running a release with published vulnerabilities is A06; the title
         # names no vulnerability class, so the keyword pass said Misconfiguration.
@@ -427,7 +430,7 @@ def _wp_vuln(title: str, cves: List[str], fixed: str, target: str, kind: str = "
                           r'authentication bypass|privilege escalation', title, re.IGNORECASE)
     fixed = (fixed or "").strip()
     return Finding(
-        title=f"WordPress vulnerability: {title[:100]}",
+        title=f"WordPress vulnerability: {short_title(title, 100)}",
         severity="HIGH" if (cves or dangerous) else "MEDIUM",
         cve_list=list(cves),
         target=target,
