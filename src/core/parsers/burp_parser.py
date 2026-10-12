@@ -179,6 +179,52 @@ _POC_CLASSES = (
 )
 
 
+# A finding's description: its own detail first, then the issue type's general
+# background after this mark -- the same for a PDF, HTML or XML export of the
+# same report (the reports and the card show the two parts apart, as points).
+# The PDF import kept the detail only and the HTML and XML imports both, so one
+# PortSwigger report read three lines long from its PDF and a page from its HTML.
+_BACKGROUND_MARK = "[Background]"
+
+
+def _join_detail_background(detail, background):
+    detail, background = str(detail or "").strip(), str(background or "").strip()
+    if detail and background and background != detail:
+        return f"{detail}\n\n{_BACKGROUND_MARK}\n{background}"
+    return detail or background
+
+
+# Burp's XML export stores its prose fields -- issueDetail, issueBackground,
+# remediationDetail, remediationBackground -- as HTML, and they were published as
+# it: "The <b>category</b> parameter appears to be vulnerable...". Converted to
+# text only when the field holds formatting tags. A field without them is plain
+# text and is left exactly as it is: a payload in it ("<!DOCTYPE foo [<!ENTITY
+# ...", "<script>alert(1)</script>") is the proof and must survive. In Burp's
+# HTML a payload is escaped (&lt;script&gt;), so converting gives it back
+# literally.
+_HTML_FORMATTING_RE = re.compile(
+    r"</?(?:p|br|b|i|u|em|strong|ul|ol|li|div|span|a|h[1-6]|table|tr|td|th|code|pre|sup|sub)\b[^>]*>",
+    re.IGNORECASE)
+
+
+def _burp_html_text(text):
+    s = str(text or "")
+    if not _HTML_FORMATTING_RE.search(s):
+        return s.strip()
+    frag = BeautifulSoup(s, "html.parser")
+    for br in frag.find_all("br"):
+        br.replace_with("\n")
+    for li in frag.find_all("li"):
+        li.insert_before("\n- ")
+        li.insert_after("\n")
+    for blk in frag.find_all(["p", "div", "ul", "ol", "table", "tr", "pre",
+                              "h1", "h2", "h3", "h4", "h5", "h6"]):
+        blk.insert_before("\n\n")
+        blk.insert_after("\n\n")
+    lines = [re.sub(r"[ \t\xa0]+", " ", ln).strip() for ln in frag.get_text().splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def _detail_poc(detail):
     """The proof when a report carries no request/response text: Burp's own
     issue detail (the payload sent and what came back), whole and labelled."""
@@ -559,13 +605,9 @@ class BurpParser(BaseParser):
                 else:
                     title = cat_title
 
-                # The finding's own detail, as the PDF import reads it -- the issue
-                # type's background only when there is no detail. This appended
-                # the background, Burp's general essay on the issue type (the
-                # same eleven sentences on every reflected XSS), so the same
-                # report read as a three-line description from its PDF and a
-                # page-long one from its HTML. CVE ids are still read from both.
-                full_desc = (issue_detail or cat_bg).strip()
+                # The finding's own detail, then its issue type's background
+                # (_join_detail_background), as the PDF and XML imports read it.
+                full_desc = _join_detail_background(issue_detail, cat_bg)
                 full_remed = f"{remed_detail}\n\n[Remediation]\n{cat_remed}".strip()
 
                 cves = sorted(list(set(c.upper() for c in re.findall(
@@ -641,16 +683,16 @@ class BurpParser(BaseParser):
             loc_str = _get_child_text(issue, 'location')
             target_str = f"{h_str}{p_str} ({loc_str})".strip() if loc_str else f"{h_str}{p_str}".strip()
 
-            desc_detail = _get_child_text(issue, 'issuedetail')
-            desc_bg = _get_child_text(issue, 'issuebackground')
-            
-            # The finding's own detail, as the PDF and HTML imports read it; the
-            # issue type's general background only when there is no detail.
-            # CVE ids are still read from both (below).
-            full_desc = desc_detail or desc_bg
+            # HTML in the XML's prose fields becomes text (_burp_html_text).
+            desc_detail = _burp_html_text(_get_child_text(issue, 'issuedetail'))
+            desc_bg = _burp_html_text(_get_child_text(issue, 'issuebackground'))
 
-            r_bg_str = _get_child_text(issue, 'remediationbackground')
-            r_dt_str = _get_child_text(issue, 'remediationdetail')
+            # The finding's own detail, then its issue type's background, as the
+            # PDF and HTML imports read it. CVE ids are read from both (below).
+            full_desc = _join_detail_background(desc_detail, desc_bg)
+
+            r_bg_str = _burp_html_text(_get_child_text(issue, 'remediationbackground'))
+            r_dt_str = _burp_html_text(_get_child_text(issue, 'remediationdetail'))
             if r_dt_str and r_bg_str:
                 full_remed = f"{r_dt_str}\n\n[Remediation Background]\n{r_bg_str}"
             else:
@@ -924,18 +966,33 @@ class BurpParser(BaseParser):
                 )
                 if m_desc:
                     desc = m_desc.group(1).strip()
-                if not desc:
-                    m_bg = re.search(
-                        _ISSUE_BACKGROUND_RE, body_text, re.DOTALL | re.IGNORECASE
-                    )
-                    desc = m_bg.group(1).strip() if m_bg else body_text[:500]
+                # The issue type's general background, from the issue's own section
+                # above its first instance, where Burp prints it once for all of
+                # them (as it does the remediation and the CWE list, below). It
+                # follows the detail (_join_detail_background), as in the HTML and
+                # XML imports; this import kept the detail only. Not from
+                # body_text when the section is known: for an issue's last
+                # instance that runs on into the NEXT issue's section, and on a
+                # real report the last DNS interaction took the background of
+                # "Input returned in response".
+                background = ""
+                _bg_scope = content[_sec[0]:_sec[2]] if _sec is not None else body_text
+                m_bg = re.search(_ISSUE_BACKGROUND_RE, _bg_scope, re.DOTALL | re.IGNORECASE)
+                if m_bg:
+                    background = m_bg.group(1).strip()
+                if not desc and not background:
+                    desc = body_text[:500]
+
                 # Backstop: if every terminator still misses on some unseen export
                 # shape, degrade to a truncated description rather than emitting the
                 # whole block. A description is a summary field; nothing legitimate
                 # needs 20KB of it.
-                if len(desc) > _MAX_DESC_CHARS:
-                    _cut = desc.rfind(" ", 0, _MAX_DESC_CHARS)
-                    desc = desc[:_cut if _cut > 0 else _MAX_DESC_CHARS].rstrip() + " [...]"
+                def _cap(t):
+                    if len(t) > _MAX_DESC_CHARS:
+                        _cut = t.rfind(" ", 0, _MAX_DESC_CHARS)
+                        t = t[:_cut if _cut > 0 else _MAX_DESC_CHARS].rstrip() + " [...]"
+                    return t
+                desc = _join_detail_background(_cap(desc), _cap(background))
 
                 # Extract Remediation
                 remed = ""
@@ -1076,7 +1133,11 @@ class BurpParser(BaseParser):
                     target=_NO_TARGET if target == 'Web Application Endpoint' else target,
                     description=desc,
                     remediation=remed,
-                    evidence=full_poc(evidence) or (_detail_poc(desc) if _sec is not None else full_poc(desc)),
+                    # The detail alone stands in for a missing proof, never the
+                    # issue type's background after it.
+                    evidence=full_poc(evidence) or (
+                        _detail_poc(desc.split(f"\n\n{_BACKGROUND_MARK}\n")[0]) if _sec is not None
+                        else full_poc(desc.split(f"\n\n{_BACKGROUND_MARK}\n")[0])),
                     plugin_id=_section_number(sm.start(), _sec) if _sec is not None else "burp-pdf",
                     source_tool=_tool_name,
                 )

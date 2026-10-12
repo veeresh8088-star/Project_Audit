@@ -5934,13 +5934,17 @@ function formatVaptRecommendation(text, color) {
 // A VAPT finding's description as points, as both reports show it
 // (report_exporter._vapt_desc_points): the scanner's own list lines one point
 // each, the prose one point per sentence, its line breaks joined first (a PDF
-// import breaks lines anywhere). The general background an older Burp HTML / XML
-// import appended to the finding's own detail ("\n\n[Background]\n...") is left
-// out, as the PDF import never had it.
-function vaptDescriptionText(text) {
+// import breaks lines anywhere). A Burp finding's description is its own
+// detail, then the issue type's general background after "[Background]"
+// (older XML imports: "[Issue Background]"); the detail is shown first and the
+// background under its own label.
+function vaptDescriptionParts(text) {
     const t = String(text || "");
-    const head = t.replace(/\n\s*\[(?:Background|Issue Background)\]\s*\n[\s\S]*$/, "").trimEnd();
-    return head.trim() ? head : t;
+    // On its own line as stored, or inline in a text whose line breaks were
+    // collapsed on the way.
+    const m = /(?:^|\s)\[(?:Background|Issue Background)\]\s+/.exec(t);
+    if (!m) return { detail: t.trim(), background: "" };
+    return { detail: t.slice(0, m.index).trim(), background: t.slice(m.index + m[0].length).trim() };
 }
 
 function vaptDescriptionPoints(text) {
@@ -5960,14 +5964,24 @@ function vaptDescriptionPoints(text) {
 }
 
 function formatVaptDescription(text) {
-    const items = vaptDescriptionPoints(vaptDescriptionText(text));
-    if (items.length <= 1) {
-        return `<p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(items[0] || String(text || "").trim())}</p>`;
+    const block = part => {
+        const items = vaptDescriptionPoints(part);
+        if (items.length <= 1) {
+            return `<p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(items[0] || part)}</p>`;
+        }
+        const li = items.map(s =>
+            `<li style="margin-bottom:5px; line-height:1.55; font-size:0.86rem; color:var(--text-primary);">${escapeHtml(s)}</li>`
+        ).join("");
+        return `<ul class="vapt-desc-points" style="margin:0; padding-left:18px; list-style:disc;">${li}</ul>`;
+    };
+    const { detail, background } = vaptDescriptionParts(text);
+    if (!detail && !background) return block(String(text || "").trim());
+    let html = detail ? block(detail) : "";
+    if (background) {
+        if (detail) html += `<div class="vapt-desc-background-label" style="margin:8px 0 4px; font-size:0.74rem; font-weight:700; font-style:italic; color:#94a3b8;">Background</div>`;
+        html += block(background);
     }
-    const li = items.map(s =>
-        `<li style="margin-bottom:5px; line-height:1.55; font-size:0.86rem; color:var(--text-primary);">${escapeHtml(s)}</li>`
-    ).join("");
-    return `<ul class="vapt-desc-points" style="margin:0; padding-left:18px; list-style:disc;">${li}</ul>`;
+    return html;
 }
 
 // The text for a VAPT card's copy button, as the argument of its inline
@@ -7521,7 +7535,13 @@ function renderFindingsList() {
 
                     <div class="finding-detail-row" style="margin-bottom: 12px;">
                         <label style="font-weight:700; font-size:0.78rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">📄 Vulnerability Description</label>
-                        ${isVaptOnlySession() ? formatVaptDescription(_desc) : `<p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(_desc)}</p>`}
+                        ${isVaptOnlySession()
+                            // The scanner's description as stored -- what both reports print. _desc
+                            // has been through stripReasoningNarrative, written for ISO reasoning,
+                            // which collapses every line break: a scanner's list lines and the
+                            // [Background] mark were lost on the card.
+                            ? formatVaptDescription(String(f.description || "").trim() || _desc)
+                            : `<p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(_desc)}</p>`}
                     </div>
 
                     ${_cleanPoc ? `
