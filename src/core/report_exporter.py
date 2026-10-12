@@ -424,6 +424,24 @@ def _vapt_plain_severities(findings):
             for f in (findings or [])]
 
 
+def _vapt_severity_order(findings):
+    """Critical first, down to Informational; findings of one severity in the
+    order they came -- the raw reports' own order (the export reads them in
+    the order they were saved).
+
+    The PDF ordered one severity by control id, then by CVSS score with web
+    findings first, and listed section 3 with every Burp finding before every
+    network one -- so summary row 3 and FN-03 could be different findings --
+    and the Word report did not sort at all. Both now use this one order."""
+    def _rank(f):
+        s = str((f.get("severity") if isinstance(f, dict) else getattr(f, "severity", "")) or "").upper()
+        for i, k in enumerate(("CRIT", "HIGH", "MED", "LOW", "INFO")):
+            if k in s:
+                return i
+        return 5
+    return sorted(findings or [], key=_rank)
+
+
 # The labels the parsers put over each part of a proof of concept:
 # "[HTTP Request 1]", "[HTTP Response 1]", "[Issue detail]", "[Request 2]".
 _POC_LABEL_RE = re.compile(r"^[ \t]*\[((?:HTTP[ \t]+)?(?:Request|Response)(?:[ \t]+Snippet)?(?:[ \t]+\d+)?"
@@ -808,7 +826,7 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     import io as _io
     import os
 
-    findings = sorted(_vapt_plain_severities(findings), key=severity_sort_key)
+    findings = _vapt_severity_order(_vapt_plain_severities(findings))
 
     def clean_text(val):
         if not val:
@@ -1102,15 +1120,9 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     medium_cnt = sum(1 for f in active_findings if f.get("severity") == "MEDIUM")
     low_cnt = sum(1 for f in active_findings if f.get("severity") == "LOW")
 
-    _SEV_RANK = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 0}
-
-    def sort_key(f):
-        sc = float(f.get("severity_score") or f.get("score") or 0.0)
-        is_web = 1.0 if (str(f.get("source_tool", "")).lower() in ("burp suite", "burp") or "http" in str(f.get("target", "")).lower()) else 0.0
-        return (_SEV_RANK.get(f.get("severity"), 0), sc, is_web)
-
-    if active_findings:
-        active_findings = sorted(active_findings, key=sort_key, reverse=True)
+    # Severity first, the raw reports' order within it (_vapt_severity_order);
+    # the summary table and section 3 both follow this list.
+    active_findings = _vapt_severity_order(active_findings)
 
     import math
     list_to_show = active_findings if active_findings else []
@@ -1551,23 +1563,11 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     _toc_mark("3.3")
     pdf.ln(1.5)
 
-    # ── ALL findings: Burp Suite (web pentest) first, then Nessus network findings ──
-    def _sev_order(f):
-        s = str(f.get("severity", "LOW")).upper()
-        if "CRITICAL" in s: return 0
-        if "HIGH" in s: return 1
-        if "MEDIUM" in s: return 2
-        return 3
-
-    # Burp Suite web pentest findings first, then all Nessus/network findings
-    burp_findings    = [f for f in active_findings if "burp" in str(f.get("source_tool", "")).lower()]
-    network_findings = [f for f in active_findings if "burp" not in str(f.get("source_tool", "")).lower()]
-
-    burp_sorted    = sorted(burp_findings,    key=_sev_order)
-    network_sorted = sorted(network_findings, key=_sev_order)
-
-    # NO CAP — every single vulnerability gets a full detail card
-    list_to_render = burp_sorted + network_sorted
+    # ── ALL findings, in the summary table's order: FN-03 is row 3 ──
+    # (Burp findings were listed before every network finding here, so a
+    # CRITICAL Nessus finding came after a LOW Burp one, and its FN number was
+    # not its row in 2.3.4.) NO CAP — every vulnerability gets a full card.
+    list_to_render = list(active_findings)
 
     if not list_to_render:
         pdf.set_font("Helvetica", "", 9.5)
@@ -3250,7 +3250,8 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     from datetime import datetime
     import io as _io
     import os
-    findings = _vapt_plain_severities(findings)
+    # Severity first, the raw reports' order within it, as the PDF lists them.
+    findings = _vapt_severity_order(_vapt_plain_severities(findings))
 
     doc = Document()
     for section in doc.sections:

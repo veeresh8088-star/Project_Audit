@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import itertools
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -99,6 +100,15 @@ def _calculate_cvss_score(vector_str: str) -> Optional[float]:
     return None
 
 
+# Numbers every Finding in the order it is created (Finding.__post_init__).
+_FINDING_SEQ = itertools.count()
+
+
+def raw_order(findings):
+    """Findings in the order their parser read them (see Finding.__post_init__)."""
+    return sorted(findings, key=lambda f: getattr(f, "_seq", 0))
+
+
 @dataclass
 class Finding:
     title: str
@@ -148,6 +158,12 @@ class Finding:
     nist_80053_controls: str = ""
 
     def __post_init__(self):
+        # The order the parser read it in (raw_order). A parser returns its
+        # actionable and its informational findings as two lists, and the
+        # worker joined them one after the other, so every informational
+        # finding moved to the end; sorting by this puts each back where the
+        # report has it. Not a field: it is not part of the finding's data.
+        self._seq = next(_FINDING_SEQ)
         # Normalize severity to uppercase standard string
         sev_upper = str(self.severity or "INFO").strip().upper()
         if "CRIT" in sev_upper:

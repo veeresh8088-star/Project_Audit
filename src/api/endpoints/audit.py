@@ -2355,8 +2355,17 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                     ~Finding.status.ilike("%INFO%")
                 )
                 
-            findings = query.order_by(Finding.control_id).all()
-            
+            # A VAPT session's findings in the order they were saved: the raw
+            # reports' own order (raw_order in the worker). Ordered by the
+            # control id as text, VAPT-10 came before VAPT-3 and the cards
+            # followed neither the report nor the severity. Other frameworks
+            # keep the control order.
+            _fw_order = (report.framework or "").upper()
+            if "VAPT" in _fw_order and "PQC" not in _fw_order:
+                findings = query.order_by(Finding.id).all()
+            else:
+                findings = query.order_by(Finding.control_id).all()
+
             # Query evidence file names as fallback source document location
             fallback_source = None
             try:
@@ -3760,6 +3769,11 @@ def api_export_docx(
             query = db.query(Finding).filter(Finding.report_id == report.id)
             if saved_only or report.status == "Reviewed & Finalized":
                 query = query.filter((Finding.is_saved_to_shakthi == True) | (Finding.human_verified == True))
+            # VAPT: in the raw reports' order, which the report keeps within
+            # each severity (no order here was the database's choice).
+            _fw_q_docx = (report.framework or "").upper()
+            if "VAPT" in _fw_q_docx and "PQC" not in _fw_q_docx:
+                query = query.order_by(Finding.id)
             db_findings = query.all()
 
             # Build a fast filename→full_path lookup from EvidenceFile for VAPT POC embedding
@@ -4242,6 +4256,10 @@ def api_export_pdf(
                 )
             if saved_only or report.status == "Reviewed & Finalized":
                 query = query.filter((Finding.is_saved_to_shakthi == True) | (Finding.human_verified == True))
+            # VAPT: in the raw reports' order, which the report keeps within
+            # each severity (no order here was the database's choice).
+            if _vapt_only_pdf:
+                query = query.order_by(Finding.id)
             db_findings = query.all()
 
             # Build a fast filename→full_path lookup from EvidenceFile for VAPT POC screenshot embedding
