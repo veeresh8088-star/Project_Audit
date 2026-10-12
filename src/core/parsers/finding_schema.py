@@ -21,6 +21,25 @@ def full_poc(text, limit=POC_MAX_CHARS):
         cut = limit
     return text[:cut].rstrip() + f"\n[... {len(text) - cut} more characters in the source file]"
 
+
+def short_title(text, limit):
+    """A finding title made from a scanner's message, at most `limit`
+    characters: the whole message when it fits, else its first sentence when
+    that fits, else cut at a word with "...". A fixed slice ended titles
+    mid-word -- "... vsFTPd version 2.3.4 b", "... Apache 2.2.34 is the EOL
+    for the" -- in every report from Nmap and Nikto. A sentence ends at . ! ?
+    followed by a space and a capital, digit, bracket or quote, so "2.4.29"
+    and "e.g." inside a sentence do not end it."""
+    import re as _re
+    t = _re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(t) <= limit:
+        return t
+    m = _re.match(r"(.+?[.!?])(?=\s+[A-Z0-9(\"'\[])", t)
+    if m and len(m.group(1)) <= limit and not _re.search(r"\b(?:e\.g|i\.e|etc|vs)\.$", m.group(1)):
+        return m.group(1)
+    cut = t.rfind(" ", 0, limit - 3)
+    return t[:cut if cut > 0 else limit - 3].rstrip(" ,;:-") + "..."
+
 def _calculate_cvss_score(vector_str: str) -> Optional[float]:
     """
     Standards-based CVSS v2 & v3 vector calculation using the `cvss` library.
