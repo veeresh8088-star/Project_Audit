@@ -251,6 +251,11 @@ def reopened_status(severity):
 
 # ── the comparison ───────────────────────────────────────────────────────────
 
+# Titles some parsers used to cut at a fixed length (see compare(), step 2b).
+_CUT_TITLE_PREFIXES = ("nmap: vuln script finding:", "nmap: vuln finding:", "nikto:",
+                       "sql injection confirmed in", "wordpress vulnerability:", "wordpress ")
+
+
 def _loose_keys(identity, cves):
     name, _host, loc = identity
     if not loc:
@@ -322,6 +327,42 @@ def compare(previous, current, round_no, date=None):
                 used_prev.add(m)
                 matches[pid].add(cur_inst[free[0]][0])
                 break
+
+    # 2b. A title a parser used to cut at a fixed length and now writes whole
+    # (finding_schema.short_title): Nmap's "Vuln Script Finding: <script>:
+    # VULNERABLE: <first 60 characters>", Nikto's "Nikto: <first 110>", and the
+    # sqlmap and WPScan ones. A finding saved before that change is the same
+    # finding when, at the same location, one title begins the other (the
+    # scanner's "VULNERABLE:", a port and a "..." left out) and the pair is the
+    # only one of its kind on both sides -- else the saved one read as fixed and
+    # its rescan as new.
+    def _cut_stem(name):
+        t = norm_title(name)
+        if not t.startswith(_CUT_TITLE_PREFIXES):
+            return ""
+        t = re.sub(r"\bvulnerable:\s*", "", t)
+        t = re.sub(r"\s*\(\d+/(?:tcp|udp)\)$", "", t)
+        return re.sub(r"(?:\.\.\.|…)$", "", t).rstrip(" .")
+
+    cut_pairs = {}
+    for n, (i, (name, host, loc), _c) in enumerate(cur_inst):
+        stem_c = _cut_stem(name) if n not in used_cur else ""
+        if not stem_c:
+            continue
+        for m, (pid, (pname, phost, ploc), _p) in enumerate(prev_inst):
+            stem_p = _cut_stem(pname) if m not in used_prev else ""
+            if (stem_p and ploc == loc and stem_p != stem_c and min(len(stem_c), len(stem_p)) >= 20
+                    and (stem_c.startswith(stem_p) or stem_p.startswith(stem_c))):
+                cut_pairs.setdefault(("cur", n), []).append(m)
+                cut_pairs.setdefault(("prev", m), []).append(n)
+    for (side, n), ms in list(cut_pairs.items()):
+        if side != "cur" or len(ms) != 1:
+            continue
+        m = ms[0]
+        if cut_pairs.get(("prev", m)) == [n] and n not in used_cur and m not in used_prev:
+            used_cur.add(n)
+            used_prev.add(m)
+            matches[prev_inst[m][0]].add(cur_inst[n][0])
 
     # 3. Last: the same issue on the same host, when one side does not say where
     # on the host (no path, no parameter) and the pair is the only one of its
