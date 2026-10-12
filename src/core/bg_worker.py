@@ -2568,6 +2568,32 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
             _bg_store["progress"].pop(bg_key, None)
             _bg_stop_flags.pop(bg_key, None)  # Clear stop flag on thread exit
 
+
+def _clear_report_narrative(bg_key):
+    """Forget the AI executive summary of an earlier run of this session.
+
+    A scan without AI recommendations writes none, and the report row kept the
+    previous AI run's: rescanned without AI, the report printed a summary of
+    findings it no longer had. The report now keeps its standard text.
+    """
+    if not bg_key:
+        return
+    try:
+        with _bg_lock:
+            (_bg_store.get("report_narrative") or {}).pop(bg_key, None)
+        with force_master():
+            db = SessionLocal()
+            try:
+                rep = db.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
+                if rep is not None and rep.report_narrative_json:
+                    rep.report_narrative_json = None
+                    db.commit()
+            finally:
+                db.close()
+    except Exception as _clear_err:
+        print(f"[VAPT/PQC] Earlier executive summary not cleared: {_clear_err}", flush=True)
+
+
 def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=None,
                                 framework="", ai_recommendations=False, ai_model=None):
     # `framework` decides which parser family parse_tool_file() is allowed to use.
@@ -2984,7 +3010,9 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # seconds; it briefly also asked a running model for this summary, and
         # waited on it for minutes -- up to 15 when an ISO audit held the model
         # (5 queued for a slot, 10 writing). Without the tick the report keeps
-        # its standard summary text.
+        # its standard summary text -- not an earlier run's (_clear_report_narrative).
+        if not (all_findings and ai_recommendations):
+            _clear_report_narrative(bg_key)
         if all_findings and ai_recommendations:
             _model = _resolve_llm_model(ai_model) if ai_model else "gemma4:e4b"
             _vapt_progress(90, "Writing executive summary and tactical recommendations...")
