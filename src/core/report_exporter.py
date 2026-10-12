@@ -1343,7 +1343,10 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     # so Open + Closed = Total Findings.
     open_all_cnt = len(_open_f)
 
-    total_cnt = len(active_findings) if active_findings else 2
+    # The findings counted, none included. This fell back to a fixed 2, so a
+    # scan with nothing to report printed "Total Findings 2" beside seven zeros
+    # (a clean sqlmap run); Open + Closed = Total held only with findings.
+    total_cnt = len(active_findings)
 
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
