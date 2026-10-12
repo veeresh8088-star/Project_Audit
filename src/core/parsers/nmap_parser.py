@@ -4,7 +4,7 @@ from datetime import datetime
 import xml.etree.ElementTree as ET
 from typing import List, Tuple, Dict, Any
 from .base_parser import BaseParser, is_image_file
-from .finding_schema import Finding
+from .finding_schema import Finding, short_title
 from .control_mapper import map_findings_list
 
 class AssetInventory:
@@ -278,7 +278,13 @@ class NmapParser(BaseParser):
             cves = re.findall(r'CVE-\d{4}-\d{4,7}', output, re.IGNORECASE)
             combined = f"{script_id}: {output}".strip()
             if '-vuln' in script_id.lower() or cves:
-                _add_finding(f"Vuln Script Finding: {combined[:60]}", "HIGH" if cves else "MEDIUM", cves, combined, port_label)
+                # The vulnerability's own name -- the line after "VULNERABLE:" --
+                # not the output's first 60 characters, which cut "vsFTPd version
+                # 2.3.4 backdoor" to "VULNERABLE: vsFTPd version 2.3.4 b".
+                _vname = re.search(r"VULNERABLE:\s*([^\n]+)", output)
+                _name = _vname.group(1).strip() if _vname else output
+                _add_finding(f"Vuln Script Finding: {script_id}: {short_title(_name, 90)}",
+                             "HIGH" if cves else "MEDIUM", cves, combined, port_label)
             for pattern, severity, label in _RISK_KEYWORDS:
                 if pattern.search(output):
                     _add_finding(label, severity, [], output.strip(), port_label)
@@ -505,7 +511,7 @@ class NmapParser(BaseParser):
                     named = re.search(r'vulnerable to\s+([A-Za-z0-9_-]+)', clean, re.IGNORECASE)
                     cves_u = sorted({c.upper() for c in cves})
                     title = (f"Vuln Finding: {named.group(1)} ({', '.join(cves_u)})" if named
-                             else f"Vuln Finding: {clean[:90]}")
+                             else f"Vuln Finding: {short_title(clean, 90)}")
                     f = _add_finding(target, title, _severity_for_cve_line(clean, cves), cves_u,
                                      clean, port_label)
                     if named and f is not None:

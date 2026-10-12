@@ -5931,6 +5931,14 @@ function formatVaptRecommendation(text, color) {
     return `<ul style="margin:0; padding-left:18px; list-style:disc; color:${c};">${items}</ul>`;
 }
 
+// What a parser writes when a scan names no target ("Target Host": Nmap,
+// sqlmap, the TLS scanners; "Not recorded": Burp) -- shown as such, as the
+// reports do (report_exporter._vapt_target_shown), not as a host's name.
+function vaptIsPlaceholderTarget(t) {
+    return /^(?:|target host|web application endpoint|not recorded|not recorded in the scan file|n\/a|na|none|unknown|-|—|target|host|scoped target systems|target scope evaluated)$/i
+        .test(String(t || "").replace(/\s+/g, " ").trim());
+}
+
 // A VAPT finding's description as points, as both reports show it
 // (report_exporter._vapt_desc_points): the scanner's own list lines one point
 // each, the prose one point per sentence, its line breaks joined first (a PDF
@@ -7441,7 +7449,8 @@ function renderFindingsList() {
                     <div class="finding-detail-row" style="border-left: 3px solid #f87171; padding-left: 10px; margin-bottom: 10px;">
                         <label style="color:#f87171; font-weight:700; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:2px;">🎯 Target Host & Scope</label>
                         <p style="font-family: monospace; font-size: 0.92rem; color: var(--text-primary); font-weight: 700; margin: 2px 0;">
-                            ${escapeHtml(_target || "Target Scope Evaluated")}
+                            ${escapeHtml(isVaptOnlySession() && vaptIsPlaceholderTarget(_target)
+                                ? "Not recorded in the scan file" : (_target || "Target Scope Evaluated"))}
                             ${_pluginId ? `<span style="font-size:0.78rem; color:var(--text-muted); font-weight:400; margin-left:10px;">Plugin ID: ${escapeHtml(_pluginId)} · ${escapeHtml(_tool)}</span>` : ""}
                         </p>
                     </div>

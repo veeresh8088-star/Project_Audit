@@ -208,10 +208,37 @@ def _vapt_tools(findings):
 
 # A scanner's note on where in a target it found the issue: Burp's
 # "[Referer HTTP header]" / "[term parameter]", Nessus's service "(www)",
-# Burp's path "(/api/user)" -- or one cut short with no closing bracket. Only
-# after a space, so an IPv6 address in brackets ("https://[2001:db8::1]/")
-# stays part of its URL.
-_TARGET_NOTE_RE = re.compile(r"\s+(?:\[[^\]]*\]|\([^)]*\)|[\[(][^\])]*$)")
+# Burp's path "(/api/user)" -- or one cut short with no closing bracket. A
+# bracketed ADDRESS is not a note but part of the target: Nikto's, OpenVAS's,
+# sslscan's and Nmap's "shop.test (10.0.0.5):80". Only after a space, so an
+# IPv6 address in brackets ("https://[2001:db8::1]/") stays part of its URL.
+_TARGET_BRACKET_NOTE_RE = re.compile(r"\s+\[[^\]]*\]")
+_TARGET_PAREN_RE = re.compile(r"\s+\(([^)]*)\)")
+_TARGET_CUT_NOTE_RE = re.compile(r"\s+[\[(][^\])]*$")
+# What the parsers write when a scan names no target ("Target Host": Nmap,
+# sqlmap, the TLS scanners; "Not recorded": Burp).
+_PLACEHOLDER_TARGETS = frozenset((
+    "", "target host", "web application endpoint", "not recorded", "not recorded in the scan file",
+    "n/a", "na", "none", "unknown", "-", "—", "target", "host", "scoped target systems",
+    "target scope evaluated"))
+_NO_TARGET_SHOWN = "Not recorded in the scan file"
+
+
+def _is_address(s):
+    """An IP address or a host name -- what "host (address)" brackets."""
+    s = str(s or "").strip()
+    return bool(re.fullmatch(r"[0-9a-fA-F:.]+", s) and ("." in s or ":" in s)) \
+        or bool(re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", s))
+
+
+def _is_placeholder_target(t):
+    return re.sub(r"\s+", " ", str(t or "")).strip().lower() in _PLACEHOLDER_TARGETS
+
+
+def _vapt_target_shown(t):
+    """A finding's target as the report states it: a parser's placeholder for
+    "the scan named none" ("Target Host") says so instead of reading as a host."""
+    return _NO_TARGET_SHOWN if _is_placeholder_target(t) else str(t)
 
 
 def _vapt_scope_targets(findings):
@@ -220,7 +247,10 @@ def _vapt_scope_targets(findings):
     Each finding's target used to be split at every space, so Burp's
     "https://shop.test/catalog [Referer HTTP header]" became three scope
     entries -- "[Referer", "HTTP", "header]" -- sorted in among the real ones,
-    with "parameter]" left alone in the last row.
+    with "parameter]" left alone in the last row; and "shop.test (10.0.0.5):80"
+    became "shop.test" and "(10.0.0.5):80". A target is split only at commas,
+    semicolons and line breaks (a list of hosts), or at spaces when every part
+    is itself an address. A placeholder ("Target Host") is no target.
     """
     out = set()
     for f in findings or []:
@@ -228,13 +258,18 @@ def _vapt_scope_targets(findings):
         val = f.get("host") or f.get("target") or f.get("ip")
         if not val:
             continue
-        for t in re.split(r"[,;\s]+", _TARGET_NOTE_RE.sub(" ", str(val))):
-            t = t.strip()
-            # a note cut short, with no closing bracket, is not a target either
-            if (not t or t.lower() in ("n/a", "none", "unknown", "—", "-")
-                    or t[0] in "[(" or t[-1] in "])"):
+        for part in re.split(r"[,;\n]+", str(val)):
+            t = _TARGET_BRACKET_NOTE_RE.sub("", part)
+            t = _TARGET_PAREN_RE.sub(lambda m: f" ({m.group(1).strip()})" if _is_address(m.group(1)) else "", t)
+            t = _TARGET_CUT_NOTE_RE.sub("", t)
+            t = re.sub(r"\s+", " ", t).strip()
+            if not t or _is_placeholder_target(t):
                 continue
-            out.add(t)
+            words = t.split(" ")
+            if len(words) > 1 and all(_is_address(w) or re.match(r"[a-z][a-z0-9+.-]*://", w, re.I) for w in words):
+                out.update(words)
+            else:
+                out.add(t)
     return sorted(out)
 
 
@@ -256,7 +291,11 @@ def _vapt_poc_ids(text):
         if cwes:
             lines.append("CWE(s):      " + ", ".join(cwes))
         return "\n".join(lines)
-    return re.sub(r"(?m)^CVE\(s\):[ \t]*(.+?)[ \t]*$", _split, str(text or ""))
+    text = re.sub(r"(?m)^CVE\(s\):[ \t]*(.+?)[ \t]*$", _split, str(text or ""))
+    # "Target Host: Target Host" -- a parser's placeholder for a scan that named
+    # no target -- says so (_vapt_target_shown).
+    return re.sub(r"(?m)^(Target Host:[ \t]*)(.+?)[ \t]*$",
+                  lambda m: m.group(1) + _vapt_target_shown(m.group(2)), text)
 
 
 def _vapt_scanner(f):
@@ -1260,7 +1299,9 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     except Exception:
         dynamic_ips = None
 
-    ip_list = dynamic_ips if dynamic_ips else ["Target Systems Ingested from Scan File"]
+    # No target named anywhere (a sqlmap log without its URL): said so. "Target
+    # Systems Ingested from Scan File" read as if targets had been found.
+    ip_list = dynamic_ips if dynamic_ips else [_NO_TARGET_SHOWN]
     pdf.set_font("Helvetica", "", 8)
     with pdf.table(col_widths=(60, 60, 60), text_align="C") as table:
         for i in range(0, len(ip_list), 3):
@@ -1534,7 +1575,7 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
         # VAPT reports: redact email/phone (incidental PII) but keep IPs -- the
         # vulnerable host's IP address is the report's actual content, not PII.
         desc = html.unescape(redact_pii(str(f.get("description") or f.get("gap_description") or f.get("finding") or "-"), redact_ip=False))
-        target = html.unescape(str(f.get("target") or "Not recorded"))
+        target = _vapt_target_shown(html.unescape(str(f.get("target") or "Not recorded")))
         conf_val = str(f.get("confidence") or "").strip()
         status_str = f"Detected ({conf_val.capitalize()})" if conf_val and conf_val.lower() in ("certain", "firm", "tentative") else "Detected"
         if _vapt_is_closed(f):
@@ -3586,7 +3627,7 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
         vuln_title = custom_h or f.get("title") or f.get("control") or f.get("finding") or f"Finding {idx}"
         _sc = _vapt_score(f)
         sev_label = _vapt_severity(f)
-        target_val = html.unescape(str(f.get("target") or "Not recorded"))
+        target_val = _vapt_target_shown(html.unescape(str(f.get("target") or "Not recorded")))
         # VAPT reports: redact email/phone (incidental PII) but keep IPs -- the
         # vulnerable host's IP address is the report's actual content, not PII.
         desc_val = html.unescape(redact_pii(str(f.get("description") or f.get("gap_description") or f.get("finding") or "-"), redact_ip=False))
