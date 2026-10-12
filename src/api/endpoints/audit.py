@@ -4083,11 +4083,15 @@ def api_export_pdf(
             # A VAPT report keeps the scanner's informational findings: a client
             # found all 18 of Burp's dropped from a delivered report, among them
             # prototype pollution and request URL override, both worth reporting.
-            # ISO and PQC reports keep excluding them, as before.
+            # A PQC report keeps them too: its quantum-safe findings are filed
+            # INFO, and without them the summary told a client running
+            # X25519MLKEM768 and ML-DSA-65 it had "0 quantum-safe" algorithms
+            # while the Word report listed them. ISO reports keep excluding
+            # them, as before.
             _fw_up = (report.framework or "").upper()
             _vapt_only_pdf = "VAPT" in _fw_up and "PQC" not in _fw_up
             query = db.query(Finding).filter(Finding.report_id == report.id)
-            if not _vapt_only_pdf:
+            if not (_vapt_only_pdf or "PQC" in _fw_up):
                 query = query.filter(
                     ~Finding.severity.ilike("%INFO%"),
                     ~Finding.status.ilike("%INFO%")
