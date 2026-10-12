@@ -5306,14 +5306,19 @@ function renderVaptExportVersion() {
         sel.innerHTML = "";
         return;
     }
+    // An earlier version the auditor picked stays picked; the latest moves on
+    // to the new latest when a retest adds a version. The latest was kept as
+    // its number, so after v3 the export still gave v2's report.
     const keep = sel.value;
+    const keptLatest = Number(keep) === Number(sel.dataset.latest || 0);
     const latest = vaptLatestRound();
     sel.innerHTML = vaptRounds.slice().reverse().map(r => {
         const n = Number(r.round);
         return `<option value="${n}">v${n} · ${n === 1 ? "first scan" : "retest"}${n === latest ? " (latest)" : ""}`
             + ` · ${escapeHtml(vaptRetestDate(r.date))} · ${Number(r.found) || 0} found</option>`;
     }).join("");
-    if (keep && sel.querySelector(`option[value="${keep}"]`)) sel.value = keep;
+    if (keep && !keptLatest && sel.querySelector(`option[value="${keep}"]`)) sel.value = keep;
+    sel.dataset.latest = String(latest);
     box.style.display = "flex";
 }
 
