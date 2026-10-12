@@ -687,6 +687,7 @@ class BurpParser(BaseParser):
             return node.get_text().strip() if node else ""
 
         issues = soup.find_all(re.compile(r'^issue$', re.IGNORECASE))
+        _instances = {}        # (issue type, location) -> how many so far
         for issue in issues:
             title = _get_child_text(issue, 'name') or "Burp Suite Finding"
             raw_sev = _get_child_text(issue, 'severity').upper() or "INFO"
@@ -758,6 +759,16 @@ class BurpParser(BaseParser):
 
             type_elem = issue.find('type')
             plugin_id = type_elem.get_text().strip() if type_elem else "burp-issue"
+            # Burp lists one issue per instance: a cookie without HttpOnly is
+            # one issue for AWSALB and another for AWSALBCORS, both of one type
+            # at one location ("/"). With the type alone as their id the two
+            # shared a key, and the scan kept one of them -- 24 of a file's 25
+            # findings -- and a retest marked the other "Fixed" although the
+            # retest still listed it. A type repeated at one location is
+            # numbered, as the PDF and HTML imports number their instances.
+            _n = _instances[(plugin_id, target_str)] = _instances.get((plugin_id, target_str), 0) + 1
+            if _n > 1:
+                plugin_id = f"{plugin_id}#{_n}"
 
             finding = Finding(
                 title=title,
