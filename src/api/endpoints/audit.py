@@ -2448,7 +2448,7 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 # (a DNS interaction came out A01 on screen, A10 in the report);
                 # this is the report's own answer, from the finding's CWE.
                 try:
-                    from src.core.report_exporter import _vapt_owasp
+                    from src.core.report_exporter import _vapt_owasp, _vapt_strip_remediation_mark
                     _sf = _vapt_scanner_fields(f)
                     result[-1]["owasp_category"] = _vapt_owasp(
                         {"cve_list": _sf["cve_list"], "category": f.category or ""},
@@ -2465,8 +2465,9 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                     # the VAPT control's generic text, or ISO wording ("Establish,
                     # document, and implement procedures to satisfy VAPT-5"), on a
                     # card whose report said something else; the card now shows
-                    # what the report shows (see vaptRemediationView in app.js).
-                    result[-1]["recommendation"] = f.recommendation or ""
+                    # what the report shows (see vaptRemediationView in app.js),
+                    # without the "[Remediation]" mark of an older Burp import.
+                    result[-1]["recommendation"] = _vapt_strip_remediation_mark(f.recommendation or "")
                     # CVEs known to be exploited in the wild (CISA KEV), looked
                     # up from the saved CVEs so earlier scans are marked too.
                     from src.core.parsers.control_mapper import known_exploited

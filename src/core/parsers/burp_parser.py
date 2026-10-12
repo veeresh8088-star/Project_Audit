@@ -194,6 +194,19 @@ def _join_detail_background(detail, background):
     return detail or background
 
 
+# A finding's remediation: its own remediation detail, then the issue type's
+# general remediation, a blank line between -- as the PDF import joins them.
+# The HTML import put "[Remediation]" between the two, and in front of the
+# general text when there was no detail (32 of 35 findings of a real report);
+# the XML import put "[Remediation Background]". Both reports and the card
+# printed the mark as text.
+def _join_remediation(detail, general):
+    detail, general = str(detail or "").strip(), str(general or "").strip()
+    if detail and general and general != detail:
+        return f"{detail}\n\n{general}"
+    return detail or general
+
+
 # Burp's XML export stores its prose fields -- issueDetail, issueBackground,
 # remediationDetail, remediationBackground -- as HTML, and they were published as
 # it: "The <b>category</b> parameter appears to be vulnerable...". Converted to
@@ -608,7 +621,7 @@ class BurpParser(BaseParser):
                 # The finding's own detail, then its issue type's background
                 # (_join_detail_background), as the PDF and XML imports read it.
                 full_desc = _join_detail_background(issue_detail, cat_bg)
-                full_remed = f"{remed_detail}\n\n[Remediation]\n{cat_remed}".strip()
+                full_remed = _join_remediation(remed_detail, cat_remed)
 
                 cves = sorted(list(set(c.upper() for c in re.findall(
                     r'CVE-\d{4}-\d{4,7}', f"{issue_detail}\n{cat_bg}\n{evidence}", re.IGNORECASE))))
@@ -693,10 +706,7 @@ class BurpParser(BaseParser):
 
             r_bg_str = _burp_html_text(_get_child_text(issue, 'remediationbackground'))
             r_dt_str = _burp_html_text(_get_child_text(issue, 'remediationdetail'))
-            if r_dt_str and r_bg_str:
-                full_remed = f"{r_dt_str}\n\n[Remediation Background]\n{r_bg_str}"
-            else:
-                full_remed = r_dt_str or r_bg_str
+            full_remed = _join_remediation(r_dt_str, r_bg_str)
 
 
             # Parse HTTP Request / Response evidence proof
