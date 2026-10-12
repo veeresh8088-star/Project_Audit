@@ -2311,17 +2311,32 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
 
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
+    # The assessment's own overview and migration actions, when AI
+    # recommendations wrote them -- as the Word report prints them. The PDF
+    # never read them: with AI on, its summary was the standard text.
+    _pqc_narr_pdf = (metadata or {}).get("report_narrative") or {}
+    _pqc_overview_pdf = str(_pqc_narr_pdf.get("overview") or "").strip()
+    _pqc_recs_pdf = str(_pqc_narr_pdf.get("recommendations") or "").strip()
     pdf.multi_cell(0, 4.5, clean_text(
         f"The AI Cyber Audit Box performed a comprehensive Post-Quantum Cryptography (PQC) Readiness "
         f"Assessment on the cryptographic infrastructure of {target_client}. "
         f"The assessment identified {len(vuln_findings)} quantum-vulnerable, {len(weak_findings)} "
         f"classically-weak, and {len(safe_findings)} quantum-safe algorithm instances across "
         f"{len(pqc_findings)} cryptographic assets.\n\n"
-        "Quantum-vulnerable algorithms (RSA, ECC/ECDSA/ECDH, Diffie-Hellman) are susceptible to "
-        "Shor's algorithm on a sufficiently large quantum computer. Assets using these algorithms "
-        "are exposed to the 'Harvest Now, Decrypt Later' (HNDL) threat where adversaries capture "
-        "encrypted data today to decrypt it once quantum computers become available."
+        + (_pqc_overview_pdf if _pqc_overview_pdf else (
+            "Quantum-vulnerable algorithms (RSA, ECC/ECDSA/ECDH, Diffie-Hellman) are susceptible to "
+            "Shor's algorithm on a sufficiently large quantum computer. Assets using these algorithms "
+            "are exposed to the 'Harvest Now, Decrypt Later' (HNDL) threat where adversaries capture "
+            "encrypted data today to decrypt it once quantum computers become available."))
     ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    if _pqc_recs_pdf:
+        pdf.ln(2)
+        pdf.set_font("Helvetica", "B", 9)
+        pdf.set_text_color(*DARK_TEXT)
+        pdf.cell(0, 5, "Priority Migration Actions", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.set_font("Helvetica", "", 8.5)
+        pdf.set_text_color(*BODY_TEXT)
+        pdf.multi_cell(0, 4.5, clean_text(_pqc_recs_pdf), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(4)
 
     # Quantum Status Summary Boxes
@@ -2954,9 +2969,6 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
         size=10, space_after=8
     )
     _pqc_recs = str(_pqc_narr.get("recommendations") or "").strip()
-    if _pqc_recs:
-        _heading("3.2 Priority Migration Actions", level=2)
-        _para(_pqc_recs, size=10, space_after=8)
     _heading("3.1 Risk Summary", level=2)
     sum_tbl = doc.add_table(rows=1, cols=4)
     sum_tbl.style = "Table Grid"
@@ -2967,6 +2979,10 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
     _table_row(sum_tbl, ["Critical Severity Findings", str(crit_cnt), "P1", "Remediate within 30 days"])
     _table_row(sum_tbl, ["High Severity Findings", str(high_cnt), "P2", "Remediate within 90 days"])
     doc.add_paragraph()
+    # After 3.1, not before it (it printed 3.2 above 3.1).
+    if _pqc_recs:
+        _heading("3.2 Priority Migration Actions", level=2)
+        _para(_pqc_recs, size=10, space_after=8)
     doc.add_page_break()
 
     # ── 4. CRYPTOGRAPHIC ASSET REGISTER (CBOM) ────────────────────────────────
