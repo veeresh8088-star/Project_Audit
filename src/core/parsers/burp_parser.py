@@ -207,6 +207,17 @@ def _join_remediation(detail, general):
     return detail or general
 
 
+# A Burp PDF breaks a line at a word's own hyphen ("client-\nside", "DOM-\nXSS");
+# the reports and the card join a text's lines with a space, so they read
+# "client- side". The PDF import joins such a break; the HTML and XML imports
+# have none.
+_HYPHEN_WRAP_RE = re.compile(r"(?<=[A-Za-z])-[ \t]*\r?\n[ \t]*(?=[A-Za-z0-9])")
+
+
+def _join_hyphen_wraps(text):
+    return _HYPHEN_WRAP_RE.sub("-", str(text or ""))
+
+
 # Burp's XML export stores its prose fields -- issueDetail, issueBackground,
 # remediationDetail, remediationBackground -- as HTML, and they were published as
 # it: "The <b>category</b> parameter appears to be vulnerable...". Converted to
@@ -487,9 +498,11 @@ class BurpParser(BaseParser):
         # of an issue detail ran together the same way.
         for _br in soup.find_all("br"):
             _br.replace_with("\n")
-        # ...and so is the end of a list item: "does not have the secure flag
-        # set: AWSALB" read "set:AWSALBThe cookie does not...".
+        # ...and so is each end of a list item: "does not have the secure flag
+        # set: AWSALB" read "set:AWSALBThe cookie does not...", and with only
+        # the item's end marked still "set:AWSALB" (and "action URL:https://").
         for _li in soup.find_all(["li", "p"]):      # and of a paragraph
+            _li.insert(0, "\n")
             _li.append("\n")
 
         _order = {id(t): i for i, t in enumerate(soup.find_all(True))}
@@ -1002,6 +1015,7 @@ class BurpParser(BaseParser):
                         _cut = t.rfind(" ", 0, _MAX_DESC_CHARS)
                         t = t[:_cut if _cut > 0 else _MAX_DESC_CHARS].rstrip() + " [...]"
                     return t
+                desc, background = _join_hyphen_wraps(desc), _join_hyphen_wraps(background)
                 desc = _join_detail_background(_cap(desc), _cap(background))
 
                 # Extract Remediation
@@ -1035,6 +1049,7 @@ class BurpParser(BaseParser):
                                   body_text, re.DOTALL | re.IGNORECASE)
                 if _m_rd and _m_rd.group(1).strip():
                     remed = (_m_rd.group(1).strip() + ("\n\n" + remed if remed else "")).strip()
+                remed = _join_hyphen_wraps(remed)
 
                 # Evidence: the finding's own request/response exchanges, each
                 # under its own heading. Burp numbers them ("Request 1",
