@@ -426,9 +426,15 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     # ── QUANTUM-VULNERABLE: asymmetric / key-exchange (broken by Shor's algorithm) ──
     # rsa-sized: matches 'RSA 2048', 'RSA-2048', 'RSA2048', and also
     # OpenSSL key config style 'default_bits = 4096' without the RSA keyword.
+    # ... and a certificate's key as openssl x509 -text prints it: "RSA
+    # Public-Key: (2048 bit)" (OpenSSL 1.1), or "Public Key Algorithm:
+    # rsaEncryption" over "Public-Key: (2048 bit)" (OpenSSL 3). Both were read
+    # as "RSA (unspecified key size)" or not at all.
     ("rsa-sized", re.compile(
         r'(?:\bRSA[\s\-_]?(?:512|1024|2048|3072|4096)\b'
-        r'|\bdefault[_\-]bits\s*=\s*(?:512|1024|2048|3072|4096)\b)',
+        r'|\bdefault[_\-]bits\s*=\s*(?:512|1024|2048|3072|4096)\b'
+        r'|\bRSA\s+Public[\s\-]Key:\s*\(\s*(?:512|1024|2048|3072|4096)\s*bit\s*\)'
+        r'|\brsaEncryption\b[^\n]*\n[ \t]*Public[\s\-]Key:\s*\(\s*(?:512|1024|2048|3072|4096)\s*bit\s*\))',
         re.IGNORECASE),
      _rsa_sized_namer, "VULNERABLE", "Asymmetric Encryption (RSA)", _rsa_sized_severity),
     ("rsa-generic", re.compile(r'\bRSA\b(?!\s*[\d])', re.IGNORECASE),
@@ -482,6 +488,12 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     # sha1: matches 'SHA-1', 'SHA1', 'SHA 1' (including fused forms like SHA1withRSA)
     ("sha1", re.compile(r'\bSHA[\s\-_]?1(?!\d)', re.IGNORECASE),
      "SHA-1", "WEAK", "Hash Function", "HIGH"),
+    # ... and a cipher suite's bare "SHA" -- its HMAC-SHA1: "DHE-RSA-AES128-SHA",
+    # "AES256-SHA", "TLS_RSA_WITH_AES_128_CBC_SHA". Not "SHA256"/"SHA-384" (a
+    # digit follows), nor a path ("-sha/", "-sha."). Same rule id as above, so
+    # one line gives one SHA-1 finding.
+    ("sha1", re.compile(r'(?<=[A-Za-z0-9][\-_])SHA(?![A-Za-z0-9/.]|[\-_\s]?\d)', re.IGNORECASE),
+     "SHA-1", "WEAK", "Hash Function", "HIGH"),
     ("3des", re.compile(r'\b(?:3DES|Triple[\s\-]?DES|TripleDES)\b', re.IGNORECASE),
      "3DES / Triple DES", "WEAK", "Symmetric Cipher", "CRITICAL"),
     ("des", re.compile(r'\bDES\b', re.IGNORECASE),
@@ -498,6 +510,16 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     ("tls11", re.compile(r'\bTLS\s?v?1\.1\b', re.IGNORECASE),
      "TLS 1.1", "WEAK", "Protocol Version", "CRITICAL"),
     ("cbc-mode", re.compile(r'\bCBC\b', re.IGNORECASE),
+     "CBC-mode cipher (non-AEAD)", "WEAK", "Cipher Mode", "MEDIUM"),
+    # ... and the OpenSSL names that do not say it: a block cipher followed
+    # directly by its MAC ("AES128-SHA", "ECDHE-RSA-AES256-SHA384") is CBC; the
+    # AEAD suites name GCM, CCM or CHACHA20 there. Only the "-" between the two
+    # is claimed, so the cipher, the key exchange and the MAC keep their findings.
+    ("cbc-mode", re.compile(
+        r'(?:(?<=\bAES)|(?<=\bAES128)|(?<=\bAES256)|(?<=-AES)|(?<=-AES128)|(?<=-AES256)'
+        r'|(?<=CAMELLIA128)|(?<=CAMELLIA256)|(?<=ARIA128)|(?<=ARIA256)|(?<=\bSEED)|(?<=-SEED))'
+        r'-(?=SHA(?:256|384)?(?![\w-]))',
+        re.IGNORECASE),
      "CBC-mode cipher (non-AEAD)", "WEAK", "Cipher Mode", "MEDIUM"),
 
     # ── QUANTUM-SAFE / NIST PQC-SELECTED ──
@@ -1752,8 +1774,16 @@ class PQCParser(BaseParser):
                     return True
             return False
 
+        # IANA cipher-suite names ("TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        # "TLS_AES_256_GCM_SHA384") are read with "-" for "_": "_" is a word
+        # character, so "\bRSA\b" and the rest found nothing inside them and a
+        # standard-named suite gave no finding at all. Same length, so every
+        # position -- and every evidence line quoted -- is the original's. Only
+        # suite names: "SSL_OP_NO_TLSv1" (TLS 1.0 turned off) stays as it is.
+        _scan = re.sub(r'\b(?:TLS|SSL)_[A-Z0-9_]*?_WITH_[A-Z0-9_]+|\bTLS_(?:AES|CHACHA20|SM4)_[A-Z0-9_]+',
+                       lambda mm: mm.group(0).replace("_", "-"), content)
         for rule_id, pattern, namer, quantum_status, crypto_category, severity_rule in ALGORITHM_RULES:
-            for m in pattern.finditer(content):
+            for m in pattern.finditer(_scan):
                 start, end = m.start(), m.end()
                 if _overlaps(start, end):
                     continue
@@ -2138,6 +2168,15 @@ class PQCParser(BaseParser):
                 continue
             hint = f"liboqs/OQS algorithm keyword detected: {kw} = {algo_name}"
             db_f = _make_db_finding(algo_name, meta, hint, f"oqs")
+            # The named parameter set ("ML-DSA-65 (Dilithium3)") replaces the
+            # family finding the rules above made of the same words ("CRYSTALS-
+            # Dilithium / ML-DSA"): one algorithm on one line was two findings.
+            _family = next((fam for fam in ("ML-DSA", "ML-KEM", "SLH-DSA", "FN-DSA")
+                            if fam in kw.upper().replace("_", "-")), None)
+            if _family:
+                for _lst in (actionable_findings, info_findings):
+                    _lst[:] = [f for f in _lst
+                               if not (f.title.endswith(f" / {_family}") and kw.lower() in (f.evidence or "").lower())]
             if db_f.severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
                 actionable_findings.append(db_f)
             else:
