@@ -60,12 +60,20 @@ def summarise_findings(findings: List[Dict]) -> Dict:
             h = h.strip()
             if h and h.lower() not in ("n/a", "none", "unknown"):
                 hosts.add(h)
-        for c in (f.get("cve_list") or []):
-            cves.add(str(c))
+        # A finding's references (CVE and CWE) go on its own line, and the
+        # scan-wide list is CVEs only. All of them used to be one list labelled
+        # "CVEs identified", apart from the findings: the model had to guess whose
+        # they were, and a live report told the client to review "all database
+        # interaction points" for CWE-1004 and CWE-16 -- the cookie finding's.
+        refs = [str(c) for c in (f.get("cve_list") or []) if str(c).strip()]
+        for c in refs:
+            if c.upper().startswith("CVE-"):
+                cves.add(c)
         if f.get("source_tool"):
             tools.add(str(f["source_tool"]))
         if len(titles) < _MAX_TITLES and f.get("title"):
-            titles.append(f"{sev or 'UNKNOWN'}: {_clip(f['title'], _MAX_TITLE_CHARS)}")
+            titles.append(f"{sev or 'UNKNOWN'}: {_clip(f['title'], _MAX_TITLE_CHARS)}"
+                          + (f" [{', '.join(refs[:6])}]" if refs else ""))
 
         qs = str(f.get("quantum_status") or "").strip().upper()
         if qs in quantum_counts:
@@ -144,7 +152,7 @@ Hosts in scope: {hosts}
 Tools used: {tools}
 CVEs identified: {cves}
 
-Findings observed:
+Findings observed (each with its own CVE/CWE references in brackets):
 {titles}
 
 Write TWO things about THIS scan:
@@ -161,6 +169,7 @@ Write TWO things about THIS scan:
 
 RULES, followed exactly:
   - Do not invent a host, CVE, tool, count or vulnerability that is not listed above.
+  - A CVE or CWE belongs only to the finding it is listed with; never cite it for another.
   - Do not restate the severity counts as a list; write prose.
   - No filler ("It is important to note", "In conclusion"), no closing offer of help.
   - Output ONLY a JSON object, no other text, in exactly this shape:
