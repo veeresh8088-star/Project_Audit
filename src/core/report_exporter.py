@@ -3451,7 +3451,14 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
         f"critical service interfaces, web applications, and network routing configurations. Target assets: "
         f"{', '.join(_scope_targets) if _scope_targets else session_title}."
     )
-    
+    # The scan's own overview, when AI recommendations wrote one -- as the PDF's
+    # 2.2 prints it. The Word report never read it, so with AI on its summary
+    # and recommendations were the standard text while the PDF's were the scan's.
+    _narr_docx = meta.get("report_narrative") or {}
+    _overview_docx = str(_narr_docx.get("overview") or "").strip()
+    if _overview_docx:
+        doc.add_paragraph(_overview_docx)
+
     p = doc.add_paragraph()
     p.add_run("2.2 Assessment Date").bold = True
     doc.add_paragraph(f"Testing Dates: {testing_dates}")
@@ -3540,11 +3547,13 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     doc.add_paragraph()
     p = doc.add_paragraph()
     p.add_run("2.4 Tactical Recommendations").bold = True
-    doc.add_paragraph(
+    # The scan's own prioritised actions when written, as the PDF's 2.4.
+    _recs_docx = str(_narr_docx.get("recommendations") or "").strip()
+    doc.add_paragraph(_recs_docx if _recs_docx else (
         "It is recommended to follow the guidelines suggested by OWASP, OSSTMM and NIST. It is recommended to implement secure "
         "SDLC while developing the applications, disable weak cipher suites like CBC cipher algorithms, and implement "
         "Strict-Transport-Security configurations across all application headers."
-    )
+    ))
     
     doc.add_page_break()
 
