@@ -12,9 +12,17 @@ pkill -f uvicorn >/dev/null 2>&1
 LLAMA_SERVER_EXE="llama-server"
 if [ -f "$HOME/Desktop/llama/llama-server" ]; then
     LLAMA_SERVER_EXE="$HOME/Desktop/llama/llama-server"
+elif [ -f "./engines/llama/llama-server" ]; then
+    LLAMA_SERVER_EXE="./engines/llama/llama-server"
 elif [ -f "./llama-server" ]; then
     LLAMA_SERVER_EXE="./llama-server"
 fi
+
+# engines/models first; the top folder is where an older setup keeps them.
+LLM_MODEL="./engines/models/google_gemma-4-E4B-it-Q4_K_M.gguf"
+[ -f "$LLM_MODEL" ] || LLM_MODEL="./google_gemma-4-E4B-it-Q4_K_M.gguf"
+EMBED_MODEL="./engines/models/nomic-embed-text-v1.5.f16.gguf"
+[ -f "$EMBED_MODEL" ] || EMBED_MODEL="./nomic-embed-text-v1.5.f16.gguf"
 
 echo ""
 echo "[2/5] Starting llama.cpp LLM Server (Port 11434, 128k fluid shared pool, 8-bit KV cache, $CPU_CORES slots)..."
@@ -22,7 +30,7 @@ CPU_CORES=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 # -c 131072       : 128k fluid shared token pool (PagedAttention via --cont-batching)
 # -np $CPU_CORES  : one slot per physical core — full CPU utilisation, no thrashing
 # -ctk/ctv q8_0   : 8-bit KV-cache compression (~9 GB vs ~18 GB FP16, 0% accuracy loss)
-nohup "$LLAMA_SERVER_EXE" --port 11434 -m "./google_gemma-4-E4B-it-Q4_K_M.gguf" \
+nohup "$LLAMA_SERVER_EXE" --port 11434 -m "$LLM_MODEL" \
   -c 131072 -np $CPU_CORES -t $CPU_CORES \
   -b 2048 -ub 512 \
   --flash-attn on --cont-batching \
@@ -31,7 +39,7 @@ nohup "$LLAMA_SERVER_EXE" --port 11434 -m "./google_gemma-4-E4B-it-Q4_K_M.gguf" 
 
 echo ""
 echo "[3/5] Starting llama.cpp Embedding Server (Port 11435)..."
-nohup "$LLAMA_SERVER_EXE" --port 11435 -m "./nomic-embed-text-v1.5.f16.gguf" -t 2 --embedding > /dev/null 2>&1 &
+nohup "$LLAMA_SERVER_EXE" --port 11435 -m "$EMBED_MODEL" -t 2 --embedding > /dev/null 2>&1 &
 
 echo ""
 echo "[4/5] Starting Docker Database Service (ShaktiDB)..."
@@ -50,4 +58,4 @@ export OLLAMA_NUM_PARALLEL=4
 export OLLAMA_MAX_LOADED_MODELS=3
 
 open http://127.0.0.1:8000/
-python3 -m uvicorn src.api.main:app --host 127.0.0.1 --port 8000
+python3 -m uvicorn src.backend.main:app --host 127.0.0.1 --port 8000

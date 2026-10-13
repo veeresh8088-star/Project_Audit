@@ -54,8 +54,8 @@ jobs:
           pip install --force-reinstall --no-deps $(grep -E '^opencv-python-headless==' requirements.txt)
           python -c "import cv2; print('cv2', cv2.__version__)"
 
-      # tests/ mixes pytest files with runnable scripts that sys.exit at import.
-      # tests/conftest.py excludes the scripts; without it `pytest` dies during
+      # dev_only/tests/ mixes pytest files with runnable scripts that sys.exit at import.
+      # dev_only/tests/conftest.py excludes the scripts; without it `pytest` dies during
       # collection with INTERNALERROR: SystemExit and no test ever runs, which is
       # why this job did not exist and 29 test files sat unused while CI linted.
       #
@@ -82,4 +82,4 @@ jobs:
       - name: Reminder
         run: |
           echo "Manual gate: run '/code-review' locally before merging this PR."
-          echo "See qa/README.md for the full pipeline and how to re-run any single stage."
+          echo "See dev_only/qa/README.md for the full pipeline and how to re-run any single stage."

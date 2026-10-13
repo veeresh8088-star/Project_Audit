@@ -12,7 +12,7 @@
 ### 🔍 AI-Powered Auditing
 - **ISO 27001**, **VAPT** (Nessus, Nmap, Burp Suite, Qualys, Trivy, Kali), and **PQC** (Post-Quantum Cryptography) audit modes
 - **Dual evaluation**: Policy vs Evidence assessed independently — `FOUND`/`NOT_FOUND` + `COMPLIANT`/`NON_COMPLIANT`
-- **Deterministic validator** (`src/core/validator.py`) overrides LLM self-reported status — no hallucinated compliance
+- **Deterministic validator** (`src/backend/iso/checker.py`) overrides LLM self-reported status — no hallucinated compliance
 - False positive / false negative prevention built into every prompt chain
 - **Applicability scoping** — controls automatically excluded if not relevant to the uploaded documents
 
@@ -64,7 +64,7 @@ run_all.bat
 
 ### 3. Or run just the API (with llama.cpp already running externally)
 ```bat
-run_api_llamacpp.bat
+dev_only\scripts\launchers\run_api_llamacpp.bat
 ```
 
 Then open your browser at: **`http://localhost:8000`**
@@ -74,55 +74,38 @@ Then open your browser at: **`http://localhost:8000`**
 ## Architecture
 
 ```
-src/
-├── ai/
-│   ├── audit_chains.py       — LLM prompt chains (Policy + Evidence evaluation)
-│   ├── audit_graph.py        — LangGraph orchestration (per-control audit pipeline)
-│   ├── audit_models.py       — Pydantic models for audit findings
-│   ├── scoping_engine.py     — Automatic document scope detection
-│   ├── keyword_generator.py  — Keyword extraction for RAG retrieval
-│   └── knowledge_loop.py     — Knowledge base query loop
-├── api/
-│   ├── main.py               — FastAPI app entry point (port 8000)
-│   ├── endpoints/
-│   │   ├── audit.py          — Audit job submission, status polling, results
-│   │   ├── auth.py           — Login / JWT authentication
-│   │   ├── controls.py       — ISO 27001 control definitions API
-│   │   ├── license.py        — Hardware node license validation
-│   │   └── logs.py           — Audit run log streaming
-│   └── static/               — Vanilla HTML/JS/CSS frontend
-│       ├── index.html
-│       ├── app.js
-│       └── style.css
-├── core/
-│   ├── bg_worker.py          — Background audit job executor
-│   ├── validator.py          — Deterministic compliance rule engine
-│   ├── retrieval.py          — RAG vector retrieval (Nomic embeddings)
-│   ├── report_exporter.py    — PDF / DOCX report generation
-│   ├── llm_client.py         — llama.cpp HTTP client (port 11434)
-│   ├── controls_data.py      — ISO 27001 / VAPT / PQC control definitions
-│   ├── excel_scoping_parser.py — Excel checklist scoping parser
-│   ├── parsers/              — Document + scanner output parsers
-│   │   ├── doc_parsers.py
-│   │   ├── burp_parser.py
-│   │   ├── nessus_parser.py
-│   │   ├── nmap_parser.py
-│   │   ├── qualys_parser.py
-│   │   ├── trivy_parser.py
-│   │   ├── kali_parser.py
-│   │   └── pqc_parser.py
-│   └── knowledge/            — Embedded knowledge JSON files per standard
-└── db/
-    └── database.py           — SQLAlchemy ORM (ShaktiDB PostgreSQL + SQLite fallback)
+src/                         <- the app
+├── frontend/                — the web page: index.html, app.js, style.css
+├── backend/
+│   ├── main.py              — starts the app (FastAPI, port 8000)
+│   ├── api/                 — the URLs the page calls: audit, controls, license, logs, login
+│   ├── iso/                 — ISO 27001 / NIST / SOC 2 / DPDP / BCMS audits
+│   │   ├── steps.py         — the per-control pipeline (LangGraph)
+│   │   ├── prompts.py       — LLM prompts and reply parsing
+│   │   ├── checker.py       — deterministic compliance rules (the validator)
+│   │   ├── search.py        — evidence retrieval (Nomic embeddings)
+│   │   ├── controls.py      — the control definitions
+│   │   └── excel.py         — Excel scope / checklist reader
+│   ├── vapt/                — VAPT and PQC: parsers/ (Burp, Nessus, Nmap, Trivy, PQC ...), AI fixes, AI summary
+│   ├── ai/                  — talks to the model server (llama.cpp, port 11434)
+│   ├── jobs/                — runs audits in the background
+│   ├── reports/             — PDF / Word / CSV exports
+│   ├── security/            — passwords, licence, upload and personal-data checks
+│   ├── shared/              — settings, the file reader, paths
+│   └── knowledge/           — knowledge files per standard (.json)
+└── database/
+    └── db.py                — SQLAlchemy models (ShaktiDB PostgreSQL + SQLite fallback)
 
-init.sql                      — DB schema bootstrap
-config/retrieval_config.json  — RAG retrieval tuning parameters
+release/                     <- Dockerfiles, what customers receive, the bundle builders
+dev_only/                    <- tests, QA, scripts, docs, old code (not needed to run the app)
+engines/                     <- models, llama.cpp, Redis for Windows (local, not in git)
+config/retrieval_config.json — RAG retrieval tuning parameters
 requirements.txt
 ```
 
 ---
 
-## Models Required (place in project root)
+## Models Required (place in `engines/models/`)
 
 | Model file | Purpose | Size |
 |---|---|---|
@@ -136,7 +119,7 @@ requirements.txt
 
 > **UI model selector:** Choose between `Gemma 4 (12B) - Champion` and `Gemma 4 (e4b) - Standard` in the web UI before starting an audit.
 
-> Models are **not** included in this repository. Download GGUF files from HuggingFace and place them in the project root.
+> Models are **not** included in this repository. Download GGUF files from HuggingFace and place them in `engines/models/` (the project root also works).
 
 ---
 

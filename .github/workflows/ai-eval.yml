@@ -2,7 +2,7 @@ name: AI Evaluation
 
 on:
   workflow_dispatch: {}
-  # Manual trigger only, same reason as e2e.yml: tests/run_evals.py needs the real
+  # Manual trigger only, same reason as e2e.yml: dev_only/tests/run_evals.py needs the real
   # llama-server.exe + GGUF models + Postgres stack, which requires a self-hosted
   # runner. This workflow is provided so the run is at least scripted and its
   # output archived — trigger it manually on a runner that has the models.
@@ -21,7 +21,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run AI evaluation suite
-        run: python tests/run_evals.py
+        run: python dev_only/tests/run_evals.py
 
       - name: Upload eval report
         if: always()
