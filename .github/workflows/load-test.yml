@@ -31,7 +31,7 @@ jobs:
           LOAD_TEST_PASSWORD: ${{ secrets.LOAD_TEST_PASSWORD }}
           LOAD_TEST_TOTP_SECRET: ${{ secrets.LOAD_TEST_TOTP_SECRET }}
         run: |
-          locust -f qa/load/locustfile.py --host https://localhost:8000 \
+          locust -f dev_only/qa/load/locustfile.py --host https://localhost:8000 \
             --users ${{ github.event.inputs.users }} --spawn-rate 2 \
             --run-time ${{ github.event.inputs.run_time }} --headless \
             --html locust-report.html

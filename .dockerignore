@@ -24,16 +24,22 @@ documents/
 node_modules/
 test-results/
 playwright-report/
-qa/
+dev_only/
+engines/llama/
+engines/redis/
+release/docker/cache/
 scratch/
 .claude/
 .vscode/
 *.exe
 *.pem
 gemma-2-2b-it-Q4_K_M.gguf
+engines/models/gemma-2-2b-it-Q4_K_M.gguf
+engines/models/gemma-2-9b-it-Q8_0.gguf
 # Dropped from Dockerfile.llm when the bundle went 12B-only. Leaving it here
 # unexcluded shipped 5 GB to the daemon on every build for nothing.
 google_gemma-4-E4B-it-Q4_K_M.gguf
+engines/models/google_gemma-4-E4B-it-Q4_K_M.gguf
 *.tar
 *.zip
 # A git worktree of this same repo, created by a local tool. No Dockerfile

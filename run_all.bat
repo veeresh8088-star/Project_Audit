@@ -69,9 +69,9 @@ echo [v] Ports 8000, 11434 ^& 11435 cleared safely without stopping Docker.
 
 
 :: Ensure SSL Certificate Exists
-if not exist cert.pem (
+if not exist cert.pem if exist "%~dp0dev_only\scripts\launchers\generate_self_ssl.py" (
     echo [SSL] Generating local SSL Certificate...
-    python generate_self_ssl.py
+    python "%~dp0dev_only\scripts\launchers\generate_self_ssl.py"
 )
 
 :: Locate llama-server.exe — MUST be in a folder with ALL companion DLLs:
@@ -96,6 +96,9 @@ if exist "C:\Users\veeresh988V\Desktop\all tesing audit box\audit_loacl_shakthi_
 ) else if exist "C:\Users\HP\Downloads\llama,,ccppp mode\llama-server.exe" (
     set "LLAMA_DIR=C:\Users\HP\Downloads\llama,,ccppp mode"
     set "LLAMA_SERVER_EXE=C:\Users\HP\Downloads\llama,,ccppp mode\llama-server.exe"
+) else if exist "%~dp0engines\llama\llama-server.exe" (
+    set "LLAMA_DIR=%~dp0engines\llama"
+    set "LLAMA_SERVER_EXE=%~dp0engines\llama\llama-server.exe"
 ) else (
     set "LLAMA_DIR=%~dp0"
     set "LLAMA_SERVER_EXE=%~dp0llama-server.exe"
@@ -128,15 +131,22 @@ if %EMBED_THREADS% LSS 1 set EMBED_THREADS=4
 :: matter how many cores are present.
 ::
 :: Slots are capped by RAM as well as cores, using the same arithmetic as
-:: docker/llm-entrypoint.sh (keep the two in sync): each slot costs
+:: release/docker/llm-entrypoint.sh (keep the two in sync): each slot costs
 :: (ctx/1024) x 0.12 x 0.5 GB with 8-bit KV, on top of ~4.5GB of model and OS.
 if "%MIN_CTX_PER_REQUEST%"=="" set MIN_CTX_PER_REQUEST=32768
 
 :: Model chosen BEFORE the slot maths below, which needs its real size on disk.
-set "MODEL_FILE=%~dp0gemma-4-12B-it-Q8_0.gguf"
+:: engines\models first; the top folder is where an older setup keeps them.
+set "MODEL_FILE=%~dp0engines\models\gemma-4-12B-it-Q8_0.gguf"
+if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0engines\models\gemma-4-12b-it-Q8_0.gguf"
+if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0gemma-4-12B-it-Q8_0.gguf"
 if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0gemma-4-12b-it-Q8_0.gguf"
+if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0engines\models\gemma-2-9b-it-Q8_0.gguf"
 if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0gemma-2-9b-it-Q8_0.gguf"
+if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0engines\models\google_gemma-4-E4B-it-Q4_K_M.gguf"
 if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0google_gemma-4-E4B-it-Q4_K_M.gguf"
+set "EMBED_FILE=%~dp0engines\models\nomic-embed-text-v1.5.f16.gguf"
+if not exist "%EMBED_FILE%" set "EMBED_FILE=%~dp0nomic-embed-text-v1.5.f16.gguf"
 
 :: The model size is MEASURED, not assumed. This reserved a flat 4.5GB for
 :: "model and OS", which is about right for E4B (5.1GB) and badly wrong for
@@ -144,7 +154,7 @@ if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0google_gemma-4-E4B-it-Q4_K_M.gg
 :: than existed and handed out slots against it. Measured on a 4-core/34GB
 :: host running 12B at -np 4: free RAM fell to 1.7GB and prompt processing
 :: dropped to 1.82 tok/s, SLOWER than generation, which only happens when the
-:: KV cache is being paged to disk. src/core/llm_client.py already sizes its
+:: KV cache is being paged to disk. src/backend/ai/client.py already sizes its
 :: auto-start this way (os.path.getsize on the chosen .gguf); this is the same
 :: arithmetic, so the launcher and the auto-start agree.
 :: The budget also honours what is actually FREE, not just total RAM, so a
@@ -186,12 +196,15 @@ start "Llama LLM Server" /d "%LLAMA_DIR%" /min "%LLAMA_SERVER_EXE%" --port 11434
 
 echo.
 echo [4/6] Starting llama.cpp Embedding Server (Port 11435 with %EMBED_THREADS% threads)...
-start "Llama Embedding Server" /d "%LLAMA_DIR%" /min "%LLAMA_SERVER_EXE%" --port 11435 -m "%~dp0nomic-embed-text-v1.5.f16.gguf" -t %EMBED_THREADS% --embedding
+start "Llama Embedding Server" /d "%LLAMA_DIR%" /min "%LLAMA_SERVER_EXE%" --port 11435 -m "%EMBED_FILE%" -t %EMBED_THREADS% --embedding
 
 echo.
 echo [5/6] Starting Database ^& Live Telemetry (SQLite / PostgreSQL ^& Redis Port 6380)...
-if exist "%~dp0tools\redis\redis-server.exe" (
-    start "Windows Redis Server" /d "%~dp0tools\redis" /min "%~dp0tools\redis\redis-server.exe" --port 6380
+:: engines\redis first; tools\redis is where an older setup keeps it.
+set "REDIS_DIR=%~dp0engines\redis"
+if not exist "%REDIS_DIR%\redis-server.exe" set "REDIS_DIR=%~dp0tools\redis"
+if exist "%REDIS_DIR%\redis-server.exe" (
+    start "Windows Redis Server" /d "%REDIS_DIR%" /min "%REDIS_DIR%\redis-server.exe" --port 6380
 )
 docker ps > nul 2>&1
 if %errorlevel% equ 0 (
@@ -236,7 +249,7 @@ set RESOURCE_GUARD_CRITICAL_FLOOR_GB=0.5
 set RESOURCE_GUARD_WARN_PERCENT=5
 :: JWT_SECRET intentionally not set here -- that hardcoded value was a real,
 :: exploitable credential (forge any session, including admin) once committed
-:: to source control. src/api/endpoints/auth.py generates and persists a
+:: to source control. src/backend/api/login.py generates and persists a
 :: random secret to data/.jwt_secret on first run if JWT_SECRET isn't set;
 :: set it explicitly here only for a production/multi-instance deployment.
 
@@ -277,7 +290,7 @@ start http://localhost:8000/
 :: window (or a native crash with no Python traceback) still leaves a full
 :: record to read afterward, instead of vanishing with the window.
 set PYTHONUNBUFFERED=1
-python -u -m uvicorn src.api.main:app --host 0.0.0.0 --port 8000 2>&1 | powershell -NoProfile -Command "$input | Tee-Object -FilePath '%RUN_LOG%'"
+python -u -m uvicorn src.backend.main:app --host 0.0.0.0 --port 8000 2>&1 | powershell -NoProfile -Command "$input | Tee-Object -FilePath '%RUN_LOG%'"
 echo.
 echo [i] Server process stopped. Press any key to close this window...
 pause
