@@ -1,0 +1,26 @@
+# Build context for Dockerfile.app.rebase ONLY (BuildKit prefers
+# "<dockerfile-name>.dockerignore" over the shared .dockerignore).
+#
+# A patch build copies src/ and config/ onto an app image that already exists
+# and needs nothing else -- least of all the 13 GB of model weights the shared
+# .dockerignore lets through for Dockerfile.llm.
+*.gguf
+.git
+**/__pycache__/
+**/*.pyc
+engines/
+dev_only/
+release/docker/cache/
+backups/
+logs/
+data/
+samples/
+VAPT/
+dist/
+build/
+*.tar
+*.zip
+
+# The embedding cache of the documents scanned on the build machine -- client
+# document names included. The app rebuilds it from the customer's own files.
+src/backend/iso/.embeddings_cache.pkl

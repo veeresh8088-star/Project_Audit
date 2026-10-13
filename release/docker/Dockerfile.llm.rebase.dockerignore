@@ -1,0 +1,11 @@
+# Build context for Dockerfile.llm.rebase ONLY (BuildKit prefers
+# "<dockerfile-name>.dockerignore" over the shared .dockerignore).
+#
+# The context is release/ -- the build copies one shell script,
+# docker/llm-entrypoint.sh, onto an existing image and needs nothing else.
+# Without these lines it would also send the 1.6 GB of OCR caches beside it.
+docker/cache/
+bundle/
+customer/
+**/__pycache__/
+**/*.pyc
