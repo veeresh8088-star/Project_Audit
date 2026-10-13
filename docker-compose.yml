@@ -1,6 +1,8 @@
 ﻿services:
   shakthidb:
-    build: .
+    build:
+      context: .
+      dockerfile: release/docker/Dockerfile.db
     image: aicyberauditbox-shakthidb:3.10
     container_name: shakthidb_service
     environment:
@@ -23,7 +25,7 @@
     # mapping), because the app container shares this container's network
     # namespace (see the `app` service's network_mode below) so it can reach
     # Postgres at the exact "localhost:15234" the application code already
-    # has hardcoded, with zero changes to src/db/database.py.
+    # has hardcoded, with zero changes to src/database/db.py.
     command: postgres -p 15234 -c shared_buffers=512MB -c work_mem=32MB -c max_connections=200
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -46,7 +48,7 @@
   llm:
     build:
       context: .
-      dockerfile: Dockerfile.llm
+      dockerfile: release/docker/Dockerfile.llm
     image: aicyberauditbox-llm:3.22
     container_name: aicyberauditbox_llm
     environment:
@@ -87,7 +89,7 @@
   llm-embed:
     build:
       context: .
-      dockerfile: Dockerfile.llm
+      dockerfile: release/docker/Dockerfile.llm
     image: aicyberauditbox-llm-embed:3.22
     container_name: aicyberauditbox_llm_embed
     environment:
@@ -100,7 +102,7 @@
   app:
     build:
       context: .
-      dockerfile: Dockerfile.app
+      dockerfile: release/docker/Dockerfile.app
     image: aicyberauditbox-app:3.22
     container_name: aicyberauditbox_app
     # Shares shakthidb's network namespace so "localhost:15234" inside this

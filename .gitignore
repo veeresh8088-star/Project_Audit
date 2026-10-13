@@ -38,6 +38,7 @@ test-results/
 playwright-report/
 samples/AICyberAuditOPS Sample Data/
 docker/cache/
+release/docker/cache/
 testsprite_tests/tmp/
 testsprite_tests/tmp/config.json
 
@@ -64,4 +65,4 @@ docx_preview.html
 aicyberauditbox_bundle_*/
 aicyberauditbox-*.tar
 *.tar.enc
-qa/load/results/
+dev_only/qa/load/results/

@@ -21,7 +21,7 @@ jobs:
 
       - name: Run semgrep
         run: |
-          semgrep --config p/python --config p/security-audit --config qa/security/semgrep.yml \
+          semgrep --config p/python --config p/security-audit --config dev_only/qa/security/semgrep.yml \
             src/ --sarif --output semgrep-report.sarif
         continue-on-error: true # report-only until the ruleset is tuned to this codebase
 
@@ -57,7 +57,7 @@ jobs:
           scanners: vuln,secret
           format: sarif
           output: trivy-fs-report.sarif
-          ignorefile: qa/security/trivy-ignore.yaml
+          ignorefile: dev_only/qa/security/trivy-ignore.yaml
           exit-code: "0" # report-only until findings are triaged
 
       # 2. OS-package CVEs in the base image the app is actually built on.
@@ -68,7 +68,7 @@ jobs:
           image-ref: python:3.11-slim
           format: sarif
           output: trivy-base-report.sarif
-          ignorefile: qa/security/trivy-ignore.yaml
+          ignorefile: dev_only/qa/security/trivy-ignore.yaml
           exit-code: "0" # report-only until findings are triaged
 
       # 3. Dockerfile misconfiguration lint (root user, missing HEALTHCHECK,

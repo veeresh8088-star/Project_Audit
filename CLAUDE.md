@@ -20,15 +20,15 @@ details after.
    Work goes on **`Developer`**; **`main`** is the release branch. Never push to
    `origin`, `pqc_target`, `final`, `new_target`, `genai` or `local_audit_db`.
 3. **Change one scope mode at a time.** "dont touch excel and manual only
-   customize." The three modes share `_build_scope_payload` (controls.py),
-   `_build_controls_for_audit` and the file-scope cascade (bg_worker.py),
-   `post_process` (validator.py) and `setScopingMode` / the finding cards
+   customize." The three modes share `_build_scope_payload` (api/controls.py),
+   `_build_controls_for_audit` and the file-scope cascade (jobs/runner.py),
+   `post_process` (iso/checker.py) and `setScopingMode` / the finding cards
    (app.js). Gate every change on `rag_mode` / `customize_mode` /
    `scoping_mode`, default new parameters to the old behaviour, and add a test
    pinning the modes you did not mean to touch.
-4. **Don't touch `src/api/endpoints/license.py` or token/wallet checks** unless
+4. **Don't touch `src/backend/api/license.py` or token/wallet checks** unless
    explicitly asked. (Framework and seat enforcement live separately in
-   `src/core/licence_entitlements.py`, which the owner did ask for.)
+   `src/backend/security/licence_check.py`, which the owner did ask for.)
 5. **Never commit** `*.gguf`, `dist/`, `build/`, bundle `.tar` files, `.env`,
    or client material. Client documents have been swept in by `git add -A`
    twice (`IDRBT configuration security audit.docx`, a bundle companion dir) —
@@ -44,11 +44,31 @@ details after.
 
 ---
 
+## Layout
+
+| folder | what is in it |
+|---|---|
+| `src/` | the app: `frontend/` (the page), `backend/` (the server), `database/` |
+| `release/` | `docker/` (Dockerfiles), `customer/` (what a customer receives), `bundle/` (the builders) |
+| `dev_only/` | tests, QA, scripts, docs, old code -- nothing the app needs to run |
+| `engines/` | models, llama.cpp, Redis for Windows -- local, not in git |
+| `config/`, `data/` | settings; report images and uploaded logos |
+
+Since 2026-10-13. `dev_only/docs/FILE_MOVES.md` lists where every earlier path went.
+Every folder the app reads data from is named once, in `src/backend/shared/paths.py`.
+An app patch built on an image from before that date still starts the new code:
+`Dockerfile.app.rebase` restates the start command. Change
+`release/docker/llm-entrypoint.sh` only on purpose -- an app update compares it with
+the customer's and rebuilds their LLM image when the two differ.
+
+---
+
 ## First time on a new machine
 
 The code comes from git; three things do not.
 
-**1. Model weights** (gitignored, ~19 GB) — copy into the repo root:
+**1. Model weights** (gitignored, ~19 GB) — copy into `engines/models/`
+(`run_all.bat` still finds them in the repo root, where an older setup keeps them):
 
 | file | size | role |
 |---|---|---|
@@ -57,6 +77,8 @@ The code comes from git; three things do not.
 | `nomic-embed-text-v1.5.f16.gguf` | 274 MB | embeddings — required |
 
 `gemma-2-9b` and `gemma-2-2b` are superseded; nothing ships them.
+llama.cpp (`llama-server.exe` with all its DLLs) goes in `engines/llama/`, Redis for
+Windows in `engines/redis/`. Image builds read the models from `engines/models/` only.
 
 **2. `.env`** — copy `.env.example` and set `POSTGRES_PASSWORD`. Since commit
 `c4e89ab` the password lives only here, never in source. On a **fresh** database
@@ -64,7 +86,7 @@ volume any strong value works (Postgres initialises with it). If you **copy an
 existing** `pgdata` volume, it must be the password that volume was created
 with, or nothing connects.
 
-**3. `docker/cache/`** (~1.6 GB: huggingface + doctr) — OCR and embedding model
+**3. `release/docker/cache/`** (~1.6 GB: huggingface + doctr) — OCR and embedding model
 caches baked into the app image so OCR works offline. Copy it if you will build
 images.
 
@@ -73,7 +95,7 @@ Then:
 ```bash
 pip install -r requirements.txt
 run_all.bat                         # Postgres :15234, Redis :6380, llama.cpp :11434/:11435, app :8000
-python -m pytest                    # 1195 passed, 28 skipped on Developer, 2026-09-30 (~3 min)
+python -m pytest                    # 1491 passed, 96 skipped on Developer, 2026-10-14 (~5 min)
 ```
 
 ---
@@ -84,7 +106,7 @@ python -m pytest                    # 1195 passed, 28 skipped on Developer, 2026
   restarting it kills any audit in progress. Ask before restarting.
 - A running uvicorn **caches modules**: code edits do nothing until restart.
   "My fix didn't work" is often "the server is still running the old code".
-- `tests/conftest.py` decides what pytest collects. Fifteen files in `tests/`
+- `dev_only/tests/conftest.py` decides what pytest collects. Fifteen files in `dev_only/tests/`
   are scripts that `sys.exit()` at import (run_evals.py, verify_*.py) and are
   in `collect_ignore`. Three need the live stack and only run with
   `AUDITBOX_STACK_TESTS=1`. Regenerate the ignore list by searching for a
@@ -97,26 +119,27 @@ python -m pytest                    # 1195 passed, 28 skipped on Developer, 2026
 ## Architecture
 
 ```
-src/api/main.py                 FastAPI app; CORS from CORS_ALLOWED_ORIGINS (default "*")
-src/api/endpoints/audit.py      /audit/start (admission: hardware limit AND licensed seats),
+src/frontend/                   index.html + app.js — the whole UI, served at /static
+src/backend/main.py             FastAPI app; CORS from CORS_ALLOWED_ORIGINS (default "*")
+src/backend/api/audit.py        /audit/start (admission: hardware limit AND licensed seats),
                                 findings serialisation, evidence add/delete (409 while running)
-src/api/endpoints/controls.py   scope parsing: /controls/parse-scope-excel (read-only)
-src/api/static/                 index.html + app.js — the whole UI
-src/ai/audit_graph.py           LangGraph: retrieve -> generate -> validate -> reflect
-src/ai/audit_chains.py          prompt templates; XML reply parsing
-src/core/validator.py           grounding gates + post_process (the COMPLIANT rule)
-src/core/bg_worker.py           ISO worker (_run_ollama_bg); VAPT/PQC (_run_fast_technical_vapt_bg)
-src/core/bg_state.py            MAX_CONCURRENT_AUDITS = max(2, min(16, physical//2)), env wins
-src/core/retrieval.py           embeddings, chunk retrieval, .embeddings_cache.pkl
-src/core/licence_entitlements.py  Ed25519 licence verify; frameworks + seats; enforcement OFF
+src/backend/api/controls.py     scope parsing: /controls/parse-scope-excel (read-only)
+src/backend/iso/steps.py        LangGraph: retrieve -> generate -> validate -> reflect
+src/backend/iso/prompts.py      prompt templates; XML reply parsing
+src/backend/iso/checker.py      grounding gates + post_process (the COMPLIANT rule)
+src/backend/iso/search.py       embeddings, chunk retrieval, .embeddings_cache.pkl
+src/backend/jobs/runner.py      ISO worker (_run_ollama_bg); VAPT/PQC (_run_fast_technical_vapt_bg)
+src/backend/jobs/running.py     MAX_CONCURRENT_AUDITS = max(2, min(16, physical//2)), env wins
+src/backend/security/licence_check.py  Ed25519 licence verify; frameworks + seats; enforcement OFF
                                 unless AUDITBOX_ENFORCE_ENTITLEMENTS=1
-src/core/deployment_sizing.py   cores/RAM -> -np, shared KV pool, concurrency
-src/core/report_exporter.py     PDF / DOCX / CSV exports
-src/db/database.py              ShaktiDB; every URL built by _shakthidb_url()
+src/backend/ai/sizing.py        cores/RAM -> -np, shared KV pool, concurrency
+src/backend/reports/export.py   PDF / DOCX / CSV exports
+src/backend/shared/paths.py     every folder the app reads data from, named once
+src/database/db.py              ShaktiDB; every URL built by _shakthidb_url()
 config/licence_public.pem       licence verifying key (ships; cannot mint)
-build_customer_bundle.py        produces the customer tar; --runtime KEY=VALUE pins limits
-docker-compose.customer.yml     5 services: shakthidb, redis, llm, llm-embed, app
-docker/llm-entrypoint.sh        picks the model; LLM_MODE=embedding for llm-embed
+release/bundle/build_customer_bundle.py  produces the customer tar; --runtime KEY=VALUE pins limits
+release/customer/docker-compose.customer.yml  5 services: shakthidb, redis, llm, llm-embed, app
+release/docker/llm-entrypoint.sh  picks the model; LLM_MODE=embedding for llm-embed
 ```
 
 `aicyberauditbox-llm` and `-llm-embed` are **one image, two tags** (all 20
@@ -140,7 +163,7 @@ controls (`matched_sls` empty), one item per question (Q1, Q2…), answered by
 `RAG_QA_PROMPT_TEMPLATE` from the cited document's extracts, opening
 "Yes," / "No," / "Not stated,". It is *not* a softened Excel mode any more.
 
-The COMPLIANT rule in `validator.post_process`:
+The COMPLIANT rule in `checker.post_process` (src/backend/iso/checker.py):
 `evidence_ok if customize_mode else (policy_ok and evidence_ok)`, plus all
 requirements supported, no conflict, policy valid, evidence fresh.
 
@@ -201,15 +224,15 @@ These cost real time on this project; don't repeat them.
   holds full old copies of the repo, each with its own `run_all.bat`. A server
   started from one serves that copy's old code: "the feature is missing" was
   exactly this. Compare the `app.js?v=` key the server returns with
-  `src/api/static/index.html`, and look for the newest `logs/run_all_*.log`
+  `src/frontend/index.html`, and look for the newest `logs/run_all_*.log`
   (written UTF-16) in each copy.
 - **PDFium is one thread at a time.** Every pypdfium2 use, including
-  pdfplumber's `to_image`, must hold `doc_parsers._PDFIUM_LOCK` and close what
+  pdfplumber's `to_image`, must hold `file_reader._PDFIUM_LOCK` (src/backend/shared/file_reader.py) and close what
   it opens; PDFium ends the process on overlap or on a failed allocation
   (Windows exception 0x80000003 in `pdfium.dll`, visible in the Application
   event log, Id 1000). The upload's `_bg_extract_and_chunk` runs alongside scans.
 - **Test the app without touching the owner's.** A throwaway server:
-  `POSTGRES_PASSWORD= python -m uvicorn src.api.main:app --port 8010` uses the
+  `POSTGRES_PASSWORD= python -m uvicorn src.backend.main:app --port 8010` uses the
   SQLite fallback; untick AI recommendations (ticked by default), or the app
   auto-starts the 12B model. Playwright is installed for `py -3.11`. In Git Bash,
   `timeout python ...` exits 127 (not found); call `python` directly.
@@ -230,7 +253,7 @@ These cost real time on this project; don't repeat them.
   10991 renamed `--no-mmap`); `deployment_sizing` plans with the same 8 GB;
   registry deployment (`docker-compose.registry.yml`, `setup_registry.sh`);
   Linux appliers `apply_update.sh` / `apply_llm_config.sh`; installers write
-  `.env`; build scripts test what they ship (`scripts/llm_image_check.py`);
+  `.env`; build scripts test what they ship (`release/bundle/llm_image_check.py`);
   ISO 5.9 / 5.10 listed under ISO (the page filed by the letters "SOC"); PDFium
   crash fixes (lock, and pages rendered under 40 M pixels).
 - **`feature/vapt-retest`** — VAPT retest: upload a newer scan into the same
@@ -270,7 +293,7 @@ in `index.html` and near `loadFrameworkControls`' filter: resolve by hand.
 
 - The next customer bundle must be **full**, not a patch: no commit represents
   the shipped v3.23, and `aicyberauditbox-llm:3.23` lacks the 12B model.
-- `docs/guides/AICyberAuditBox_User_Guide.html` predates the rename to
+- `dev_only/docs/guides/AICyberAuditBox_User_Guide.html` predates the rename to
   Checklist / Control / Selective and the Checklist-as-Q&A rework — its
   screenshots and step 8 text are stale. Admin and Auditee sections were never
   captured (need those accounts).
@@ -287,6 +310,6 @@ in `index.html` and near `loadFrameworkControls`' filter: resolve by hand.
 - ~16.8 GB reclaimable in this folder: `dist/` (6 GB, stale PyInstaller build
   holding a duplicate E4B model) and the two Gemma 2 models. The owner has not
   approved deleting models.
-- `tests/test_excel_row_level_scoping.py::test_same_control_id_ambiguous_question_handling`
+- `dev_only/tests/test_excel_row_level_scoping.py::test_same_control_id_ambiguous_question_handling`
   is a known failure (needs the stack): an ambiguous Excel question falls back
   to all files instead of none.
