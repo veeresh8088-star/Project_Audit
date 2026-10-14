@@ -40,6 +40,10 @@ os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 # Looked at before anything below imports the application, which may write one.
 BUILD_CACHE = os.path.join(APP, "src", "backend", "iso", ".embeddings_cache.pkl")
 SHIPPED_BUILD_CACHE = os.path.exists(BUILD_CACHE)
+# Likewise: importing the application with no database writes data/.jwt_secret
+# and a SQLite fallback database into the working directory, /app.
+DATA_DIR = os.path.join(APP, "data")
+SHIPPED_DATA = sorted(os.listdir(DATA_DIR)) if os.path.isdir(DATA_DIR) else []
 
 RESULTS = []
 
@@ -222,6 +226,15 @@ def _no_build_cache():
     # client documents among them -- and shipped inside app 1.1. .dockerignore
     # keeps it out; this catches the day that line goes.
     assert not SHIPPED_BUILD_CACHE, "src/backend/iso/.embeddings_cache.pkl is in the image"
+
+
+@check("nothing from the build in /app/data")
+def _no_build_data():
+    # /app/data is the app_data volume, and Docker fills a new volume from the
+    # image. The compiled build's own import check once left a JWT secret and a
+    # SQLite database with a seeded admin here, ready to start every new
+    # customer volume.
+    assert not SHIPPED_DATA, "/app/data in the image holds: " + ", ".join(SHIPPED_DATA)
 
 
 print("")
