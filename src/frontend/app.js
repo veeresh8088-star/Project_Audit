@@ -692,13 +692,20 @@ function renderFilteredRecentSessionsList() {
 
         btn.onclick = () => switchRecentSession(s.session_id, s.session_title);
 
-        const isFinal = (s.status || "").toLowerCase().includes("final") || (s.status || "").toLowerCase().includes("review");
+        // FINAL once saved ("Reviewed & Finalized") or sent to the client ("Sent to
+        // Auditee"). Matching "review" called an unsaved "Pending Review" draft
+        // FINAL and a report already sent to the client OPEN.
+        const _st = (s.status || "").toLowerCase();
+        const isFinal = _st.includes("final") || _st.includes("sent to");
         const statusPill = isFinal
             ? `<span style="font-size:0.65rem; padding:1px 6px; border-radius:4px; background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3); font-weight:800;">FINAL</span>`
             : `<span style="font-size:0.65rem; padding:1px 6px; border-radius:4px; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-weight:800;">OPEN</span>`;
 
         const shortTitle = escapeHtml(s.session_title || `Audit Session (${s.session_id.slice(0, 6)})`);
         const dateStr = s.created_at ? s.created_at.slice(0, 10) : "";
+        // A VAPT / PQC scan has no compliance score; "0%" read as a failed audit.
+        const _n = s.findings_count || 0;
+        const _isScan = /VAPT|PQC/i.test(s.framework || "");
 
         const bg = isActive ? "rgba(37, 99, 235, 0.16)" : "var(--bg-card)";
         const border = isActive ? "1px solid #3b82f6" : "1px solid var(--border-color)";
@@ -714,7 +721,7 @@ function renderFilteredRecentSessionsList() {
                 ${statusPill}
             </div>
             <div style="font-size: 0.7rem; color: var(--text-muted); display: flex; justify-content: space-between; width: 100%;">
-                <span>${s.findings_count || 0} findings &bull; <b style="color:#10b981;">${s.score_percent || 0}%</b></span>
+                <span>${_n} finding${_n === 1 ? "" : "s"}${_isScan ? "" : ` &bull; <b style="color:#10b981;">${s.score_percent || 0}%</b>`}</span>
                 <span>${dateStr}</span>
             </div>
         `;
@@ -836,6 +843,8 @@ async function switchRecentSession(sessionId, sessionTitle) {
         localStorage.removeItem("last_active_session_title");
     } catch (e) { }
 
+    // This session's report details, not the last session's.
+    if (typeof loadReportDetails === "function") loadReportDetails(activeSessionId, activeSessionTitle);
 
     // ── Stop any running audit & polling from the previous session ──────────────
     if (progressInterval) { clearInterval(progressInterval); progressInterval = null; }
@@ -878,13 +887,32 @@ async function switchRecentSession(sessionId, sessionTitle) {
     // again if this session is the one running.
     if (typeof _setRunLockedInputs === "function") _setRunLockedInputs(false);
 
+    // ── The session's own framework, before its scope is restored ────────────────
+    // Opening a session from the list left the sidebar on the previous session's
+    // framework, and Run sends the sidebar value: a VAPT session reopened after an
+    // ISO one showed "ISO 27001" and would have been audited as ISO. The control
+    // list is rebuilt for the new framework, so it is awaited before any box is
+    // ticked below.
+    try {
+        const _cached = (window._recentSessionsCache || []).find(s => s.session_id === sessionId);
+        const _changed = (_cached && _cached.framework)
+            ? applySessionFramework(_cached.framework)
+            : await syncFrameworkFromSession(sessionId);
+        if (_changed && window._frameworkControlsReload) await window._frameworkControlsReload;
+    } catch (e) {
+        console.warn("[switchRecentSession] Framework sync warning:", e);
+    }
+
     // ── Restore or Reset UI: Controls checkboxes & scoping mode ───────────────────
     try {
         const restored = restoreSessionScopingCache(activeSessionId);
         if (!restored) {
             customEvidenceMappings = null;
             customControlDocuments = null;
-            if (typeof selectAllCheckboxes === "function") selectAllCheckboxes(false);
+            // A VAPT / PQC scan is auto-scoped over every control of its framework,
+            // which is how a new session of that kind starts; clearing them all left
+            // a reopened scan with 0 of 15 selected and a Run that refused to start.
+            if (typeof selectAllCheckboxes === "function") selectAllCheckboxes(_frameworkIsTechnical());
             if (typeof updateSelectedScopeCount === "function") updateSelectedScopeCount();
             if (typeof setScopingMode === "function") setScopingMode('EXCEL');
         }
@@ -1318,7 +1346,10 @@ function applySessionFramework(framework) {
     // The framework gates which analysis modes are selectable, so the gating has
     // to be re-run -- the browser fires no change event for a scripted assignment.
     if (typeof onFrameworkChangeSuggestMode === "function") onFrameworkChangeSuggestMode();
-    if (typeof loadFrameworkControls === "function") loadFrameworkControls();
+    // Kept so a caller that restores the session's scope next can wait for the
+    // control list to be rebuilt first; ticking boxes before then is undone by
+    // the rebuild.
+    if (typeof loadFrameworkControls === "function") window._frameworkControlsReload = loadFrameworkControls();
     return true;
 }
 
@@ -1330,9 +1361,9 @@ async function syncFrameworkFromSession(sessionId, knownFramework) {
             const data = await res.json();
             const hit = (data.sessions || []).find(s => s.session_id === sessionId);
             fw = hit ? hit.framework : "";
-        } catch (e) { return; }
+        } catch (e) { return false; }
     }
-    applySessionFramework(fw);
+    return applySessionFramework(fw);
 }
 
 function _autoFillSessionTitle() {
@@ -1815,13 +1846,77 @@ function openBrandingModal() {
     if (modal) modal.style.display = "flex";
 }
 
+// ── Report details are kept, and the client's are kept per session ──────────────
+// They lived only in the form: a page reload put every field back to "Mr. XYZ" /
+// "XYZ Organization", and the client typed for one session went into the next
+// session's report -- one client's name on another client's audit. The firm and
+// auditor fields are the auditor's own and follow them across sessions; the
+// client fields belong to the session. Kept in this browser, as the scope cache is.
+const _REPORT_AUDITOR_FIELDS = ["brand-firm", "brand-address", "brand-phone", "brand-mobile",
+    "brand-email", "brand-auditor", "brand-reviewer", "brand-approver"];
+const _REPORT_SESSION_FIELDS = ["brand-client", "brand-auditee-reps", "brand-docid",
+    "brand-report-date", "brand-audit-dates", "brand-order-ref"];
+
+function _reportDetailsKeys(sessionId) {
+    const user = currentUser && currentUser.username ? currentUser.username : "";
+    return { auditor: `report_details_auditor_${user}`, session: sessionId ? `report_details_session_${sessionId}` : "" };
+}
+
+function saveReportDetails() {
+    const keys = _reportDetailsKeys(activeSessionId);
+    const pick = ids => ids.reduce((o, id) => {
+        const el = document.getElementById(id);
+        if (el) o[id] = el.value;
+        return o;
+    }, {});
+    try {
+        localStorage.setItem(keys.auditor, JSON.stringify(pick(_REPORT_AUDITOR_FIELDS)));
+        if (keys.session) localStorage.setItem(keys.session, JSON.stringify(pick(_REPORT_SESSION_FIELDS)));
+    } catch (e) { }
+}
+
+// The client's name from a title the new-session form built as
+// "<framework> — <client> — <date>", for a session saved before its details were.
+function _clientFromSessionTitle(title) {
+    const parts = String(title || "").split(" — ").map(p => p.trim()).filter(Boolean);
+    return parts.length >= 3 ? parts[1] : "";
+}
+
+function loadReportDetails(sessionId, sessionTitle) {
+    const keys = _reportDetailsKeys(sessionId);
+    let auditor = null, session = null;
+    try { auditor = JSON.parse(localStorage.getItem(keys.auditor) || "null"); } catch (e) { }
+    try { session = keys.session ? JSON.parse(localStorage.getItem(keys.session) || "null") : null; } catch (e) { }
+    _REPORT_AUDITOR_FIELDS.forEach(id => {
+        const el = document.getElementById(id);
+        if (el && auditor && typeof auditor[id] === "string") el.value = auditor[id];
+    });
+    _REPORT_SESSION_FIELDS.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (session && typeof session[id] === "string") { el.value = session[id]; return; }
+        el.value = el.defaultValue;
+        if (id === "brand-client") el.value = _clientFromSessionTitle(sessionTitle) || el.defaultValue;
+    });
+    if (typeof updateBrandingSummary === "function") {
+        try { updateBrandingSummary(); } catch (e) { }
+    }
+}
+
 function closeBrandingModal() {
     const modal = document.getElementById("branding-modal");
     if (modal) modal.style.display = "none";
+    saveReportDetails();
     // Push any edits straight back into the REPORT METADATA summary card so the
     // values the auditor just typed are visible immediately on closing.
     if (typeof updateBrandingSummary === "function") {
         try { updateBrandingSummary(); } catch (e) { }
+    }
+    // And into the report preview beside it, which otherwise kept the values it
+    // was drawn with until the findings changed.
+    const reportTab = document.getElementById("tab-audit-report");
+    if (reportTab && reportTab.offsetParent !== null && typeof renderAuditReportPreview === "function") {
+        try { renderAuditReportPreview(); } catch (e) { }
     }
 }
 
@@ -1862,42 +1957,25 @@ async function startNewAuditSession(skipPrompt = false, customTitle = null) {
         let finalTitle = customTitle || defaultTitle;
 
         if (!skipPrompt && customTitle === null) {
-            // Only this auditor's own running audits are checked -- other
-            // auditors' active sessions never block or interrupt this flow.
-            //
-            // Previously, declining the confirm() below returned out of this
-            // whole function with zero visible feedback -- indistinguishable
-            // from the button silently doing nothing at all, including from a
-            // stray misclick on the dialog. Now every path either opens the
-            // new-session modal or explicitly says why it didn't.
-            let userDeclined = false;
+            // A running audit is left running. Creating a session used to offer
+            // to STOP every audit this auditor had running -- an ISO audit of a
+            // few controls is half an hour of model time, lost to a click on
+            // "+ New Audit Session". Nothing requires it: opening another session
+            // from the list never stopped a run, the run keeps going on the
+            // server, and coming back to its session picks the progress up again.
+            // The auditor is only told where to find it.
             try {
                 const activeResp = await authFetch(`${API_BASE}/audit/my-active-audits`);
                 const activeData = await activeResp.json();
                 const activeSessions = (activeData.success && activeData.active_sessions) ? activeData.active_sessions : [];
                 if (activeSessions.length > 0) {
-                    const proceed = confirm(
-                        `⚠️ You have ${activeSessions.length} audit(s) currently running:\n\n` +
-                        activeSessions.map(s => `• ${s}`).join('\n') +
-                        `\n\nStarting a new session will STOP the running audit(s) and their in-progress scan will be lost. Continue?`
-                    );
-                    if (!proceed) {
-                        userDeclined = true;
-                        showToast("Cancelled — your running audit was left untouched.", "info");
-                    } else {
-                        for (const sid of activeSessions) {
-                            await authFetch(`${API_BASE}/audit/stop/${sid}`, { method: "POST" }).catch(() => { });
-                        }
-                        showToast("⏹️ Stopped previous running audit(s).", "info");
-                    }
+                    showToast(`Your running audit${activeSessions.length > 1 ? "s keep" : " keeps"} running. ` +
+                        `Open ${activeSessions.length > 1 ? "them" : "it"} from Recent Sessions to follow the progress.`, "info");
                 }
             } catch (err) {
-                // Fails open: if the active-audits check itself errors (network
-                // blip, etc.), still let the user create a new session rather
-                // than silently blocking them.
                 console.error("Error checking active audits:", err);
             }
-            if (!userDeclined) openNewSessionModal();
+            openNewSessionModal();
             return;
         }
 
@@ -2035,6 +2113,16 @@ async function startNewAuditSession(skipPrompt = false, customTitle = null) {
             const saveData = await saveResp.json();
             if (saveData.success && saveData.session_id) {
                 activeSessionId = saveData.session_id;
+                // The new session's report details: the auditor's own, and the
+                // client named in the form rather than the previous session's.
+                if (typeof loadReportDetails === "function") {
+                    loadReportDetails(activeSessionId, finalTitle);
+                    const _company = companyEl && companyEl.value.trim();
+                    const _clientEl = document.getElementById("brand-client");
+                    if (_company && _clientEl) _clientEl.value = _company;
+                    saveReportDetails();
+                    if (typeof updateBrandingSummary === "function") updateBrandingSummary();
+                }
                 // The framework the auditor just picked in the modal, so the
                 // sidebar agrees with the session from the moment it exists.
                 applySessionFramework(framework);
@@ -2088,6 +2176,7 @@ async function loadOrCreateSession(user) {
         activeSessionId = lastSid;
         if (lastTitle) activeSessionTitle = lastTitle;
         syncFrameworkFromSession(lastSid);
+        if (typeof loadReportDetails === "function") loadReportDetails(lastSid, activeSessionTitle);
         const badgeEl = document.getElementById("active-session-badge");
         const titleEl = document.getElementById("workspace-title");
         if (badgeEl) badgeEl.innerText = `Session ID: ${activeSessionId.slice(0, 14)}...`;
@@ -2099,6 +2188,7 @@ async function loadOrCreateSession(user) {
         const titleEl = document.getElementById("workspace-title");
         if (badgeEl) badgeEl.innerText = "";
         if (titleEl) titleEl.innerText = "ISO 27001 Workspace";
+        if (typeof loadReportDetails === "function") loadReportDetails("", "");
     }
     const showedInterruptedModal = await checkInterruptedAuditSessions();
 
@@ -2179,7 +2269,14 @@ function showInterruptedSessionModal(session) {
 
     if (titleEl) titleEl.innerText = session.session_title || session.session_id || "Untitled Session";
     if (progressEl) progressEl.innerText = `${session.completed_controls || 0} / ${session.total_controls || 0} Controls`;
-    if (timeEl) timeEl.innerText = session.updated_at || "—";
+    // The server stores checkpoint times in UTC; shown raw, a stop at 15:51 in
+    // India read "10:21".
+    if (timeEl) {
+        const _utc = session.updated_at ? new Date(String(session.updated_at).replace(" ", "T") + "Z") : null;
+        timeEl.innerText = (_utc && !isNaN(_utc.getTime()))
+            ? _utc.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+            : (session.updated_at || "—");
+    }
 
     modal.style.display = "flex";
 }
@@ -4176,7 +4273,7 @@ async function commitSessionToShaktiDB(force = false) {
                 const ctrls = data.unreviewed_controls || [];
                 const shown = ctrls.slice(0, MAX_SHOW);
                 const remaining = ctrls.length - shown.length;
-                listEl.innerHTML = shown.map(ctrl => `<li>• ${escapeHtml(ctrl)}</li>`).join("") +
+                listEl.innerHTML = shown.map(ctrl => `<li>${escapeHtml(ctrl)}</li>`).join("") +
                     (remaining > 0 ? `<li style="color:#94a3b8; font-style: italic;">... and ${remaining} more unreviewed controls</li>` : "");
             }
             if (modalEl) {
@@ -4770,9 +4867,9 @@ function closeAdminLogModal() {
 
 
 function updateBrandingSummary() {
-    const firm = document.getElementById("brand-firm")?.value || "XYZ Security Services Pvt. Ltd.";
-    const auditor = document.getElementById("brand-auditor")?.value || "Lead Cyber Security Auditor";
-    const client = document.getElementById("brand-client")?.value || "XYZ Enterprise Security";
+    const firm = document.getElementById("brand-firm")?.value || "Dhiware Technologies Pvt Ltd";
+    const auditor = document.getElementById("brand-auditor")?.value || "Mr. XYZ";
+    const client = document.getElementById("brand-client")?.value || "XYZ Organization";
     const docid = document.getElementById("brand-docid")?.value || "AUD-XYZ-2026-001";
 
     const summaryFirm = document.getElementById("summary-brand-firm");
@@ -4946,13 +5043,16 @@ async function renderAuditReportPreview() {
 
         const findings = (data.success && data.findings) ? data.findings : [];
 
-        const brandFirm = document.getElementById("brand-firm")?.value || "TÜV SÜD South Asia Pvt. Ltd.";
-        const brandAuditor = document.getElementById("brand-auditor")?.value || "Mr. Vikas Dubey";
-        const brandReviewer = document.getElementById("brand-reviewer")?.value || "Ms. Prianka Singla";
-        const brandApprover = document.getElementById("brand-approver")?.value || "Mr. Atul Srivastava";
-        const brandDocId = document.getElementById("brand-docid")?.value || "3153142723";
-        const brandClient = document.getElementById("brand-client")?.value || "NOCPL";
-        const brandEmail = document.getElementById("brand-email")?.value || "ashish.jaiswal1@motorolasolutions.com";
+        // Placeholders for an empty field. These were the firm, people, document
+        // number and e-mail of a real past audit by another company, shown on
+        // every preview whose field was left blank.
+        const brandFirm = document.getElementById("brand-firm")?.value || "Dhiware Technologies Pvt Ltd";
+        const brandAuditor = document.getElementById("brand-auditor")?.value || "Mr. XYZ";
+        const brandReviewer = document.getElementById("brand-reviewer")?.value || "Mr. XYZ";
+        const brandApprover = document.getElementById("brand-approver")?.value || "Mr. XYZ";
+        const brandDocId = document.getElementById("brand-docid")?.value || "AUD-XYZ-2026-001";
+        const brandClient = document.getElementById("brand-client")?.value || "XYZ Organization";
+        const brandEmail = document.getElementById("brand-email")?.value || "xyz@xyz.com";
 
         updateBrandingSummary();
 
@@ -4982,6 +5082,22 @@ async function renderAuditReportPreview() {
 
         const totalCount = reportFindings.length;
         const scorePercent = Math.round((compliantCount / (totalCount || 1)) * 100);
+        // A VAPT / PQC scan has no compliance score: "0% Compliance" read as a
+        // failed audit. It is summed up by what is still open.
+        const _previewFw = String(data.framework || "").toUpperCase();
+        let scoreTile = `<div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">Compliance Score</span><b style="font-size:1.1rem; color:${scorePercent >= 70 ? '#10b981' : '#f59e0b'};">${scorePercent}% Compliance</b></div>`;
+        const _tile = (label, value, ok) => `<div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">${label}</span><b style="font-size:1.1rem; color:${ok ? '#10b981' : '#f59e0b'};">${value}</b></div>`;
+        if (_previewFw.includes("PQC")) {
+            // A PQC scan grades each algorithm, as its report does.
+            const _q = k => reportFindings.filter(f => String(f.quantum_status || "").trim().toUpperCase() === k).length;
+            scoreTile = _tile("Algorithms", `${_q("VULNERABLE")} vulnerable, ${_q("WEAK")} weak, ${_q("SAFE")} safe`,
+                !_q("VULNERABLE") && !_q("WEAK"));
+        } else if (_previewFw.includes("VAPT")) {
+            const _closedN = reportFindings.filter(f => String(f.status || "").trim().toLowerCase() === "closed"
+                || (/^(accepted|confirmed)$/i.test(String(f.status || "").trim())
+                    && String(f.final_result || "").trim().toUpperCase() === "CLOSED")).length;
+            scoreTile = _tile("Findings", `${totalCount - _closedN} open, ${_closedN} closed`, !(totalCount - _closedN));
+        }
 
         let rowsHtml = "";
         if (reportFindings.length === 0) {
@@ -5039,9 +5155,9 @@ async function renderAuditReportPreview() {
 
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; background: rgba(30, 41, 59, 0.5); padding: 16px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.15);" class="preview-summary-card">
                     <div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">Client Organization</span><b style="font-size:0.88rem;" class="preview-b-text">${escapeHtml(brandClient)}</b></div>
-                    <div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">Client Contact Email</span><b style="font-size:0.88rem;" class="preview-b-text">${escapeHtml(brandEmail)}</b></div>
+                    <div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">Auditor E-mail</span><b style="font-size:0.88rem;" class="preview-b-text">${escapeHtml(brandEmail)}</b></div>
                     <div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">Lead Auditor(s)</span><b style="font-size:0.88rem;" class="preview-b-text">${escapeHtml(brandAuditor)}</b></div>
-                    <div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">Compliance Score</span><b style="font-size:1.1rem; color:${scorePercent >= 70 ? '#10b981' : '#f59e0b'};">${scorePercent}% Compliance</b></div>
+                    ${scoreTile}
                 </div>
 
                 <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom:12px;" class="preview-ctrl-title">Audit Control Evaluation Details (${reportFindings.length} controls evaluated)</h4>
@@ -9276,7 +9392,7 @@ async function loadSubmittedReports() {
                         <div style="font-size: 0.8rem; color: var(--text-muted); display: flex; gap: 16px; align-items: center;">
                             <span>Standard: <b style="color: #60a5fa;">${escapeHtml(r.framework || 'ISO 27001')}</b></span>
                             <span>Date: <b>${escapeHtml((r.created_at || '').slice(0, 10) || 'Recent')}</b></span>
-                            <span>Compliance Score: <b style="color: #10b981;">${r.score_percent || 0}%</b></span>
+                            ${/VAPT|PQC/i.test(r.framework || "") ? "" : `<span>Compliance Score: <b style="color: #10b981;">${r.score_percent || 0}%</b></span>`}
                         </div>
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px;">

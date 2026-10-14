@@ -1332,6 +1332,17 @@ def _assert_session_access(db, report, auth_user):
     raise HTTPException(status_code=403, detail="Access denied. You do not have access to this session.")
 
 
+def _finding_label(f):
+    """A finding as one line: its control and name, each said once."""
+    cid = str(f.control_id or "").strip()
+    name = str(f.control_name or "").strip()
+    if not name or name in cid:
+        return cid or name or str(f.status or "")
+    if cid and cid in name:
+        return name
+    return f"{cid} - {name}" if cid else name
+
+
 def _assert_session_not_running(session_id: str, action: str = "change this session's evidence"):
     """Raises 409 while an audit is running on this session.
 
@@ -2724,7 +2735,9 @@ def api_commit_session_findings(session_id: str, request: Request, force: bool =
 
             # If there are unreviewed controls and auditor hasn't forced acceptance, trigger warning response!
             if unreviewed and not is_force:
-                unreviewed_controls = [f"{f.control_id} - {f.control_name or f.status}" for f in unreviewed]
+                # An ISO control_id already carries the control name ("8.17 Clock
+                # Synchronization — ..."), so joining the two printed it twice.
+                unreviewed_controls = [_finding_label(f) for f in unreviewed]
                 return {
                     "success": False,
                     "requires_confirmation": True,
@@ -2775,13 +2788,39 @@ def api_commit_session_findings(session_id: str, request: Request, force: bool =
                     score_percent=score_pct
                 ))
 
+            # A scan has no compliance score: "Compliance Score: 0%" read as a
+            # failed audit. It is reported by what is still open.
+            _fw_u = str(report.framework or "").upper()
+            if "PQC" in _fw_u:
+                # A PQC scan grades each algorithm, as its report does.
+                _qs = [str(f.quantum_status or "").strip().upper() for f in findings]
+                _commit_msg = (f"Successfully committed {total_ctrls} finding(s) to Shakthi DB "
+                               f"({_qs.count('VULNERABLE')} quantum-vulnerable, {_qs.count('WEAK')} weak, "
+                               f"{_qs.count('SAFE')} quantum-safe).")
+            elif "VAPT" in _fw_u:
+                from src.backend.reports.export import _vapt_is_closed
+                _closed_n = sum(1 for f in findings if _vapt_is_closed({"status": f.status, "final_result": f.final_result}))
+                _commit_msg = (f"Successfully committed {total_ctrls} finding(s) to Shakthi DB "
+                               f"({total_ctrls - _closed_n} open, {_closed_n} closed).")
+            else:
+                _commit_msg = f"Successfully committed {total_ctrls} audit record(s) to Shakthi DB (Compliance Score: {score_pct}%)."
+            # A scan's logs say it the same way: the admin log showed "Compliance
+            # Score: 0%" for every scan too. Every other framework's are unchanged.
+            if "PQC" in _fw_u or "VAPT" in _fw_u:
+                _summary = _commit_msg[len("Successfully committed "):].rstrip(".")
+                _log_details = f"Committed {_summary}."
+                _event_txt = f"{'Force-committed' if is_force else 'Committed'} {_summary}, Unreviewed: {len(unreviewed)}"
+            else:
+                _log_details = f"Committed {total_ctrls} audit record(s) to Shakthi DB (Compliance Score: {score_pct}%)."
+                _event_txt = (f"{'Force-committed' if is_force else 'Committed'} {total_ctrls} findings to Shakthi DB "
+                              f"(Compliance: {score_pct}%, Unreviewed: {len(unreviewed)})")
             # Record entry in AdminAuditLog for Privacy-Safe System Log Trail
             db.add(AdminAuditLog(
                 auditor_user=auditor_user or "Auditor",
                 session_id=session_id,
                 action="FORCE_COMMIT" if is_force else "COMMIT_SHAKTHI_DB",
                 unreviewed_controls=str(len(unreviewed)) if is_force else "0",
-                details=f"Committed {total_ctrls} audit record(s) to Shakthi DB (Compliance Score: {score_pct}%)."
+                details=_log_details
             ))
 
             db.commit()
@@ -2789,13 +2828,12 @@ def api_commit_session_findings(session_id: str, request: Request, force: bool =
             _sev = "WARNING" if is_force else "INFO"
             log_system_event(
                 _action, _sev,
-                f"{'Force-committed' if is_force else 'Committed'} {total_ctrls} findings to Shakthi DB "
-                f"(Compliance: {score_pct}%, Unreviewed: {len(unreviewed)})",
+                _event_txt,
                 session_id=session_id, actor=auditor_user
             )
             return {
                 "success": True, 
-                "message": f"Successfully committed {total_ctrls} audit record(s) to Shakthi DB (Compliance Score: {score_pct}%).",
+                "message": _commit_msg,
                 "status": report.status,
                 "score_percent": score_pct,
                 "unreviewed_count": len(unreviewed) if not is_force else 0  # BUG-06 FIX: use is_force (resolved bool), not raw `force` param
@@ -3396,7 +3434,7 @@ def api_get_chat_history(session_id: str, request: Request, username: Optional[s
         for m in messages:
             res.append({
                 "role": m.role,
-                "content": m.content,
+                "content": _strip_model_thought(m.content) if m.role == "assistant" else m.content,
                 "created_at": str(m.created_at)
             })
         return {"success": True, "messages": res}
@@ -3845,6 +3883,63 @@ def api_export_docx(
     finally:
         db.close()
 
+# Gemma opens a reply with a thinking channel -- "<|channel>thought ... <channel|>"
+# -- before the answer. The assistant showed it to the auditor verbatim.
+_THOUGHT_BLOCK_RE = re.compile(r"<\|channel>thought.*?<channel\|>", re.S)
+_CHANNEL_MARKER_RE = re.compile(r"<\|[^<>]*>|<[^<>]*\|>")
+
+
+def _strip_model_thought(text):
+    """The model's answer without its thinking channel or stray channel markers."""
+    if not text:
+        return text
+    cleaned = _THOUGHT_BLOCK_RE.sub("", str(text))
+    return _CHANNEL_MARKER_RE.sub("", cleaned).strip()
+
+
+def _chat_finding_line(f, is_scan):
+    """One finding as the assistant is told about it.
+
+    The verdict is final_result. This used to send `status`, which after the
+    auditor clicks Accept is "Accepted" -- and with Policy=Compliant and
+    Evidence=Compliant beside it, the model told an auditor that a session with
+    a NON_COMPLIANT control (its policy past its review date) had no
+    non-compliant controls at all. Why a control failed is said in words.
+    """
+    from src.backend.shared.finding_status import normalise_status, AFFIRMING_STATUSES, WORKFLOW_ONLY_STATUSES
+    label = _finding_label(f)
+    norm = normalise_status(f.status)
+    if norm in AFFIRMING_STATUSES or norm in WORKFLOW_ONLY_STATUSES:
+        review = str(f.status)
+    else:
+        review = "saved" if f.is_saved_to_shakthi else "not yet reviewed by the auditor"
+    detail = f.description or f.reasoning or "No details"
+    if is_scan:
+        from src.backend.reports.export import _vapt_is_closed
+        qs = str(getattr(f, "quantum_status", "") or "").strip().upper()
+        if qs:   # a PQC finding grades an algorithm; it is not open or closed
+            state = {"VULNERABLE": "Quantum-vulnerable algorithm", "WEAK": "Classically weak algorithm",
+                     "SAFE": "Quantum-safe algorithm"}.get(qs, f"Quantum status {qs}")
+        else:
+            state = ("Closed" if _vapt_is_closed({"status": f.status, "final_result": f.final_result})
+                     else "Open") + " vulnerability"
+        return (f"• [{label}]: {state}, Severity={f.severity or 'N/A'}, "
+                f"Target={f.target or 'N/A'}, Auditor review={review}. Description: {detail}")
+    verdict = str(f.final_result or "").strip().upper() or _derive_final_result(f.status, None)
+    why = []
+    pv = str(f.policy_validity or "").upper()
+    if pv in ("EXPIRED", "REVIEW_OVERDUE"):
+        when = f.policy_expiry_date if pv == "EXPIRED" else f.policy_review_date
+        why.append(f"policy {pv.replace('_', ' ').lower()}" + (f" (date stated: {when})" if when else ""))
+    ef = str(f.evidence_freshness or "").upper()
+    if ef in ("STALE", "EXPIRED"):
+        why.append(f"evidence {ef.lower()}")
+    why_txt = f" because {', '.join(why)}" if why and verdict == "NON_COMPLIANT" else ""
+    return (f"• [{label}]: Verdict={verdict}{why_txt}, Severity={f.severity or 'N/A'}, "
+            f"Policy={f.policy_present}, Evidence={f.evidence_present}, Auditor review={review}. "
+            f"Finding: {detail}")
+
+
 @router.post("/chats/send")
 def api_send_chat_message(req: ChatSendRequest, request: Request):
     """
@@ -3889,10 +3984,9 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
         report = db.query(AuditReport).filter(AuditReport.session_id == session_id).first()
         if report:
             findings = db.query(Finding).filter(Finding.report_id == report.id).all()
+            _is_scan = any(k in str(report.framework or "").upper() for k in ("VAPT", "PQC"))
             for f in findings:
-                findings_summary.append(
-                    f"• [{f.control_id} - {f.control_name or 'Control'}]: Status={f.status}, Severity={f.severity or 'N/A'}, Policy={f.policy_present}, Evidence={f.evidence_present}. Description: {f.description or f.reasoning or 'No details'}"
-                )
+                findings_summary.append(_chat_finding_line(f, _is_scan))
 
         session_context_str = "\n".join(findings_summary) if findings_summary else "No active audit findings recorded yet for this session."
 
@@ -3941,6 +4035,7 @@ ANSWER STYLE -- follow exactly:
                 assistant_reply = run_ad_hoc_chat(prompt_with_context, model_choice=req.model_choice)
             except Exception:
                 pass
+        assistant_reply = _strip_model_thought(assistant_reply)
 
         if not assistant_reply or len(assistant_reply.strip()) < 5:
             # Intelligent Personal Assistant Knowledge Engine
@@ -4659,8 +4754,23 @@ def api_get_interrupted_checkpoints(request: Request, username: Optional[str] = 
             query = db.query(AuditCheckpoint).filter(AuditCheckpoint.status.in_(["in_progress", "interrupted", "paused", "failed"]))
             checkpoints = query.order_by(AuditCheckpoint.updated_at.desc()).all()
 
+            # Without ?username= nothing below filtered by owner, so any signed-in
+            # user got every user's unfinished audits. The caller's own identity
+            # applies then; an admin still sees all of them.
+            if not username and auth_user.get("role") != "admin":
+                username = auth_user.get("username") or ""
+
+            # An audit that is still running has an in_progress checkpoint too.
+            # Offering it as "interrupted" -- seen on a second sign-in while the
+            # scan ran -- invited a Resume that starts the same work twice, or a
+            # Discard that throws away a live run.
+            with _bg_lock:
+                _running_now = set(_bg_running)
+
             results = []
             for ck in checkpoints:
+                if ck.session_id in _running_now or f"bg_{ck.session_id}" in _running_now:
+                    continue
                 # Retrieve session title & owner from AuditReport
                 report = db.query(AuditReport).filter(AuditReport.session_id == ck.session_id).first()
                 if username and report and report.created_by and report.created_by.lower() != username.lower():
@@ -4702,6 +4812,8 @@ def api_resume_checkpoint(req: dict, background_tasks: BackgroundTasks, request:
     session_id = req.get("session_id")
     if not session_id:
         raise HTTPException(status_code=400, detail="Missing session_id")
+    # Resuming a run that is still going would start the same controls a second time.
+    _assert_session_not_running(session_id, "resume it")
 
     db = SessionLocal()
     try:
@@ -4853,6 +4965,9 @@ def api_discard_checkpoint(req: dict, request: Request):
     session_id = req.get("session_id")
     if not session_id:
         raise HTTPException(status_code=400, detail="Missing session_id")
+    # A running audit keeps writing to its checkpoint; discarding it under the run
+    # leaves a live scan with no record to resume from if it is then stopped.
+    _assert_session_not_running(session_id, "discard its progress")
 
     db = SessionLocal()
     try:
