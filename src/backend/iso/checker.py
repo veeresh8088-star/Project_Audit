@@ -2778,6 +2778,47 @@ def finalize_rag_answer(finding):
     return finding
 
 
+_NO_GAP_SENTENCE_RE = re.compile(r"\bNo (?:evidence |policy )?gaps? (?:were |was )?(?:identified|found)\.?\s*", re.I)
+
+
+def _date_noncompliance_cause(finding, policy_validity, evidence_freshness):
+    """(reason, recommendation) for a control that failed only on a date, or None.
+
+    Words only from what the finding already records: the policy's own name,
+    version and the date the document states. Nothing here changes a verdict.
+    """
+    name = str(finding.get("policy_name") or "").strip()
+    ver = str(finding.get("policy_version") or "").strip()
+    policy = f'the policy "{name}"' if name else "the policy"
+    if ver:
+        policy += f" (version {ver})"
+    pv = str(policy_validity or "").upper()
+    if pv == "REVIEW_OVERDUE":
+        due = str(finding.get("policy_review_date") or "").strip()
+        when = f" on {due}" if due else ""
+        return (f"Not compliant: {policy} was due for review{when}, and the copy provided "
+                f"shows no later review or re-approval. The policy content and the "
+                f"evidence otherwise satisfy this control.",
+                f"Review and re-approve {policy}, record the new review date in the "
+                f"document, and provide the updated copy. No other change is needed for "
+                f"this control.")
+    if pv == "EXPIRED":
+        exp = str(finding.get("policy_expiry_date") or "").strip()
+        state = f"expired on {exp}" if exp else "is marked as superseded or no longer in force"
+        return (f"Not compliant: {policy} {state}. The policy content and the evidence "
+                f"otherwise satisfy this control.",
+                f"Issue a current, approved version of {policy} and provide it. No other "
+                f"change is needed for this control.")
+    ef = str(evidence_freshness or "").upper()
+    if ef in ("STALE", "EXPIRED"):
+        return ("Not compliant: the evidence provided describes a system or practice that is "
+                "no longer in use, so it does not show the control operating today. The policy "
+                "satisfies this control.",
+                "Provide current evidence that the control operates today, such as a recent "
+                "record, configuration or log from the system now in use.")
+    return None
+
+
 def post_process(finding, document_text, expected_evidence_map=None, db_chunks=None):
     """
     Applies post-processing policies to a single finding.
@@ -2836,6 +2877,7 @@ def post_process(finding, document_text, expected_evidence_map=None, db_chunks=N
     #
     # FALSE_POSITIVE (control doesn't apply) is a different concept entirely and is
     # left untouched rather than being forced into this formula.
+    _date_only_cause = None   # (reason, recommendation) when only a date failed the control
     if finding.get("status") != "FALSE_POSITIVE":
         control_id = finding.get("control_id") or finding.get("control") or ""
         # Replace the LLM's raw, unverified date/freshness self-ratings with a
@@ -3410,6 +3452,17 @@ def post_process(finding, document_text, expected_evidence_map=None, db_chunks=N
             and evidence_fresh_ok
         )
 
+        # A control that fails ONLY on a date -- the policy and evidence both found and
+        # satisfying it, every requirement supported -- said nothing about the date.
+        # Its card read "Yes -- ... maintained and verified" under NON_COMPLIANT, and
+        # the self-consistency guard below then advised confirming the evidence and
+        # reclassifying it as Compliant: talking the auditor out of a correct
+        # verdict. The verdict is unchanged; this only says why.
+        if (not is_compliant and not _customize_mode and policy_ok and evidence_ok
+                and req_supported_cnt == req_total and req_partial_cnt == 0
+                and req_not_supported_cnt == 0 and not conflict_detected):
+            _date_only_cause = _date_noncompliance_cause(finding, policy_validity, evidence_freshness)
+
         # Structured Runtime Debug Output
         print("\n============================================================", flush=True)
         print(f"POLICY ITEMS:\n  {[it.artifact_id for it in policy_items]}", flush=True)
@@ -3522,6 +3575,17 @@ def post_process(finding, document_text, expected_evidence_map=None, db_chunks=N
                         f"and upload the documentation before the next audit cycle."
                     )
 
+            if _date_only_cause:
+                _cause_txt, _cause_rec = _date_only_cause
+                # The model's "No gaps identified." is about the content; under a
+                # NON_COMPLIANT verdict it reads as a contradiction, so it goes.
+                _was = _NO_GAP_SENTENCE_RE.sub("", str(finding.get("description") or "")).strip()
+                finding["description"] = f"{_cause_txt} {_was}".strip()
+                finding["gap_description"] = _cause_txt
+                _why = _NO_GAP_SENTENCE_RE.sub("", str(finding.get("final_reason") or "")).strip()
+                finding["final_reason"] = f"{_cause_txt} {_why}".strip()
+                finding["recommendation"] = _cause_rec
+
             # Safeguard: if marked NON_COMPLIANT, ensure severity is calculated from NIST risk
             if not finding.get("severity") or finding.get("severity") == "N/A":
                 finding = evaluate_nist_risk_and_severity(finding, cid)
@@ -3535,7 +3599,10 @@ def post_process(finding, document_text, expected_evidence_map=None, db_chunks=N
     # Do NOT punt to "have a human review this" -- auditors need an actionable
     # recommendation, not a shrug. Build one from the control's own expected-evidence
     # text and the model's own specific reasoning instead of the generic canned template.
-    if str(finding.get("status") or finding.get("final_result") or "").upper() == "NON_COMPLIANT":
+    # Not for a control that failed on a date alone: "no gap" is true of its content,
+    # and its reason and recommendation were already written above.
+    if (str(finding.get("status") or finding.get("final_result") or "").upper() == "NON_COMPLIANT"
+            and not _date_only_cause):
         _no_gap_phrases = ("no evidence gap identified", "no gap identified", "none", "n/a")
         _ev_gap_c = str(finding.get("evidence_gap") or "").strip().lower().rstrip(".")
         _pol_gap_c = str(finding.get("policy_gap") or "").strip().lower().rstrip(".")
