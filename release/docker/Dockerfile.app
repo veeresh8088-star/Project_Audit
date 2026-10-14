@@ -74,7 +74,15 @@ RUN pip install --no-cache-dir --user --timeout 120 --retries 10 \
 # without testing the built image.
 FROM builder AS compiler
 
-RUN pip install --no-cache-dir --user nuitka
+# opencv-python -- the desktop build, which a dependency installs beside the
+# opencv-python-headless that requirements.txt names -- loads libxcb, and this
+# slim stage has none. Nuitka's anti-bloat plugin imports cv2 while compiling,
+# so the compile died on "libxcb.so.1: cannot open shared object file". Put the
+# headless build back over it, as the CI job does. Only this stage changes: the
+# image still runs with the packages copied from the builder stage.
+RUN pip install --no-cache-dir --user --force-reinstall --no-deps \
+        "$(grep -E '^opencv-python-headless==' requirements.txt)" \
+    && pip install --no-cache-dir --user nuitka
 
 WORKDIR /compile
 COPY src/ /compile/src/
@@ -84,11 +92,10 @@ RUN python -m nuitka --module src --include-package=src \
 
 # The 41 non-.py files under src/ -- 13 knowledge JSON, the frontend, 17 fonts,
 # and the bundled branding in src/backend/reports/logo -- are NOT inside the .so. They are read from disk at runtime, so they are
-# staged back into the same relative layout the source tree had. Two separate
-# things depend on that layout:
-#   * 15 __file__-relative loads (pqc_crypto_db walks ../knowledge, and so on)
-#   * StaticFiles(directory="src/frontend"), which is relative to the
-#     working directory, not to __file__
+# staged back into the same relative layout the source tree had. The code finds
+# every one of them from __file__, through src/backend/shared/paths.py -- the
+# frontend too, which StaticFiles once found from the working directory -- and
+# inside the .so each module's __file__ still names its place under /app/src.
 # install -D recreates each parent directory as it copies.
 RUN cd /compile && find src -type f ! -name '*.py' \
         -exec install -D {} /compile/out/{} \;
@@ -216,10 +223,21 @@ COPY --from=compiler /compile/out/src/ /app/src/
 # stage runs before the ENV block and as root, so without them a stray model
 # load inside the import would look in root's empty cache and quietly DOWNLOAD
 # during the build -- passing here, then failing at an air-gapped customer.
+# PYTHONUSERBASE for the same reason: the packages were installed with --user
+# and copied to /home/appuser/.local, where root's Python does not look, so the
+# import stopped at the first one ("No module named 'bs4'").
 # Set this way, the check runs under the same conditions the container will.
-RUN HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+#
+# It runs in a scratch directory, removed afterwards. Importing the app starts
+# its database: with none here it falls back to SQLite, seeds an admin and
+# writes a JWT secret, all under data/ in the working directory. Run from /app,
+# the check left data/sqlite/shakthidb_sqlite.db and data/.jwt_secret in the
+# image, and Docker fills a new app_data volume from the image's /app/data.
+RUN mkdir /tmp/compiled-check && cd /tmp/compiled-check \
+    && HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
     HF_HOME=/home/appuser/.cache/huggingface \
     DOCTR_CACHE_DIR=/home/appuser/.cache/doctr \
+    PYTHONUSERBASE=/home/appuser/.local \
     python -c "\
 import src.backend.vapt.parsers.pqc_crypto_db as m; \
 assert m.X509_OID_DB, 'pqc_x509_oids.json did not load from the compiled module'; \
@@ -231,7 +249,8 @@ assert os.path.isdir('/app/src/frontend'), 'frontend assets were not staged'; \
 assert not any(f.endswith('.py') for _, _, fs in os.walk('/app/src') for f in fs), \
     'readable .py found under /app/src -- the compiled image must ship none'; \
 import src.backend.main; \
-print('compiled source verified:', len(m.X509_OID_DB), 'OIDs, app imports')"
+print('compiled source verified:', len(m.X509_OID_DB), 'OIDs, app imports')" \
+    && cd / && rm -rf /tmp/compiled-check
 
 
 # ---------------------------------------------------------------------------
