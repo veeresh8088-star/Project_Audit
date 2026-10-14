@@ -37,6 +37,12 @@ os.chdir(APP)
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
+# Looked at before anything below imports the application, which writes there:
+# with no database it puts data/.jwt_secret and a SQLite fallback database into
+# the working directory, /app.
+DATA_DIR = os.path.join(APP, "data")
+SHIPPED_DATA = sorted(os.listdir(DATA_DIR)) if os.path.isdir(DATA_DIR) else []
+
 RESULTS = []
 
 
@@ -195,6 +201,15 @@ def _iso_report():
     text = " ".join(" ".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(pdf)).pages).split())
     assert "8.17 Clock Synchronization" in text, "the ISO PDF does not show the control"
     return "%d pages" % len(PdfReader(io.BytesIO(pdf)).pages)
+
+
+@check("nothing from the build in /app/data")
+def _no_build_data():
+    # /app/data is the app_data volume, and Docker fills a new volume from the
+    # image. The compiled build's own import check once left a JWT secret and a
+    # SQLite database with a seeded admin here, ready to start every new
+    # customer volume.
+    assert not SHIPPED_DATA, "/app/data in the image holds: " + ", ".join(SHIPPED_DATA)
 
 
 print("")
