@@ -37,5 +37,8 @@ def test_the_export_asks_for_an_earlier_version_only():
 
 
 def test_the_page_loads_the_new_script():
+    # This change's cache key, or any later one: pinning the exact key failed
+    # the next unrelated change that bumped it.
     html = io.open(INDEX, encoding="utf-8").read()
-    assert "app.js?v=20261012_v410092" in html
+    m = re.search(r"app\.js\?v=(\d{8})_v(\d+)", html)
+    assert m and (int(m.group(1)), int(m.group(2))) >= (20261012, 410092), m and m.group(0)
