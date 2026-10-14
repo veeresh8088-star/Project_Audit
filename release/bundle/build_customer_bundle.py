@@ -312,8 +312,13 @@ def main():
         for d in ("src", "config"):
             src_d = os.path.join(PROJECT, d)
             if os.path.isdir(src_d):
+                # .embeddings_cache.pkl: the embeddings of the documents scanned on
+                # THIS machine, file names included -- some of them client
+                # documents. The app image leaves it out (Dockerfile.app.dockerignore);
+                # copying src/ whole shipped it in every patch.
                 shutil.copytree(src_d, os.path.join(stage, d),
-                                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                                ignore=shutil.ignore_patterns("__pycache__", "*.pyc",
+                                                              ".embeddings_cache.pkl"))
                 print(f"     + {d}/")
         shutil.copy2(os.path.join(PROJECT, "release", "docker", "Dockerfile.app.rebase"),
                      os.path.join(stage, "Dockerfile.app.rebase"))
