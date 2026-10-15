@@ -1,0 +1,5 @@
+*
+!dev_only/qa/registry_e2e/standin_app.py
+!release/customer/docker-compose.registry.yml
+!release/customer/update.sh
+!release/customer/setup_registry.sh

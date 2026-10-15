@@ -4,8 +4,12 @@
 # only three things differ:
 #
 #   1. images are the full registry names, not local names. The versions come
-#      from .env (APP_VERSION, LLM_VERSION, DB_VERSION), so an update is one
-#      line changed there and `sh setup_registry.sh`.
+#      from .env (APP_VERSION, LLM_VERSION, DB_VERSION). Nobody edits them:
+#      setup_registry.sh and update.sh write them from the release's app image,
+#      whose labels name the LLM and database versions that go with it. A
+#      component that did not change keeps its version, so Docker neither
+#      downloads nor restarts it. This file travels inside the app image too
+#      (/deploy/), so a site always runs the file made for its images.
 #   2. the database port (15234) is published on 127.0.0.1 only. The app
 #      shares the database container's network, so it does not need the host
 #      port at all; nothing else on the customer's network should reach it.
@@ -16,10 +20,8 @@
 # does not filter, so "allow only port 8000" in ufw does NOT close a port that
 # compose publishes. Publish only what must be reached: 8000.
 #
-# Log in first (read-only JSON key, username _json_key), then:
-#   docker compose -f docker-compose.registry.yml pull
-#   docker compose -f docker-compose.registry.yml up -d
-# setup_registry.sh does all of it.
+# Install:  sudo sh setup_registry.sh /path/to/key.json
+# Update:   sudo sh update.sh
 
 services:
   shakthidb:

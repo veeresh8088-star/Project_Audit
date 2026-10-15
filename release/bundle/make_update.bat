@@ -314,7 +314,7 @@ if "!CHOICE!"=="1" (
     echo.
 )
 echo   A site that pulls from Artifact Registry is not updated with a tar:
-echo   tag and push the image there, then they run setup_registry.sh.
+echo   publish with releaseundleelease.sh, then they run update.sh.
 echo.
 echo   Put the checksum in your message too, so it does not travel only
 echo   alongside the file it vouches for.
