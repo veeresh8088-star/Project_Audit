@@ -53,6 +53,12 @@ def test_every_card_can_be_ticked_and_acted_on_in_bulk():
         assert action in bar, action
 
 
+def test_select_all_shown_ticks_the_open_cards_not_the_rejected_list():
+    render = _fn("renderFindingsList")
+    assert "window._shownFindingIds = new Set(expandedCards.map(c => c.originalFinding.id));" in render
+    assert "window._shownFindingIds = new Set((list || []).map(f => f.id));" not in render
+
+
 def test_select_all_like_this_matches_the_finding_type_and_skips_rejected_ones():
     like = _fn("selectFindingsLike")
     assert "findingTypeKey(f) === key" in like
@@ -69,6 +75,15 @@ def test_reject_asks_why_with_the_three_reasons_and_a_required_comment():
     single = single[:single.index("\n}\n")]
     assert "openRejectReasonModal(1)" in single and "rejectFindings([findingId], why)" in single
     assert "prompt(" not in single and "reject-doc" not in single
+
+
+def test_the_reject_window_opens_over_the_page_not_below_it():
+    """.modal-overlay has no stylesheet rule; without its own position the
+    window rendered after everything else on the page, out of sight, and
+    "Reject all" looked as if it did nothing."""
+    tag = HTML[HTML.index('id="reject-reason-modal"'):]
+    tag = tag[:tag.index(">")]
+    assert "position: fixed" in tag and "inset: 0" in tag and "z-index" in tag
 
 
 def test_the_rejected_list_says_why():
