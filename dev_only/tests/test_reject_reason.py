@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Rejecting a finding records why -- False positive, False negative or Out of
-scope -- and the auditor's comment, and the knowledge loop words its hint by it.
+scope -- and the auditor's comment, and the knowledge loop uses it: a false positive is not repeated; a false negative
+or out of scope is shown to the auditor of the next audit, not told to the model.
 
 The Reject button used to ask for an optional reason in a browser prompt and
 keep it only in a document-rejection note. Nothing said whether the finding was
@@ -100,30 +101,67 @@ class _Fb(object):
         self.reject_reason = reason
 
 
-def test_the_hint_names_a_false_positive_and_quotes_the_auditor():
+def test_a_false_positive_reads_as_a_rejection_always_did_and_keeps_the_comment_out():
+    """The model is told what it was told before reasons existed -- not the
+    auditor's comment, which it can take for evidence."""
     text = format_loop_hints([_Fb("False positive")])
-    assert "rejected a previous finding as a FALSE POSITIVE" in text
-    assert "The auditor's reason: \"NTP shows synchronized: yes\"" in text
+    assert "Note that a previous finding was REJECTED by the auditor" in text
     assert "Do NOT repeat or generate this false finding" in text
+    assert "NTP shows synchronized" not in text
 
 
-def test_a_false_negative_asks_to_check_the_evidence_not_to_assume_the_gap():
-    text = format_loop_hints([_Fb("False negative", "the backup policy is past its review date")])
-    assert "FALSE NEGATIVE" in text
-    assert "report it only if the uploaded documents show it" in text
-    assert "Do NOT repeat" not in text
+def test_a_false_negative_is_not_put_to_the_model():
+    """On a live audit of 8.17 (NTP synchronised on all five servers) a
+    false-negative hint carrying the comment "two of the servers had no NTP
+    source configured" made the model report NON_COMPLIANT. It is shown to the
+    auditor instead (loop_notes)."""
+    assert format_loop_hints([_Fb("False negative", "two of the servers had no NTP source configured")]) == ""
 
 
-def test_out_of_scope_gives_no_instruction_either_way():
-    text = format_loop_hints([_Fb("Out of scope", "the server is not in this audit")])
-    line = next(l for l in text.splitlines() if "8.17" in l)
-    assert "OUT OF SCOPE" in line and "the server is not in this audit" in line
-    assert "Do NOT" not in line and "report it only" not in line
+def test_out_of_scope_is_not_put_to_the_model():
+    assert format_loop_hints([_Fb("Out of scope", "the server is not in this audit")]) == ""
 
 
 def test_a_row_from_before_reasons_reads_as_it_always_did():
     text = format_loop_hints([_Fb(None, "")])
     assert "Note that a previous finding was REJECTED by the auditor" in text
+
+
+def test_the_next_audit_of_the_control_shows_the_auditor_the_false_negative(db):
+    """...on the card, for the auditor, with the comment and the date -- also
+    when the new finding is worded exactly as the rejected one."""
+    S, fid = db
+    s = S()
+    same_words = s.get(Finding, fid).description
+    rep = AuditReport(session_id="iso-r2", session_title="iso 2", framework="ISO 27001")
+    s.add(rep)
+    s.flush()
+    later = Finding(report_id=rep.id, control_id="8.17 Clock Synchronization", control_name="8.17 Clock Synchronization",
+                    status="COMPLIANT", final_result="COMPLIANT", severity="N/A",
+                    description=same_words, evidence_snippet="e", recommendation="r")
+    s.add(later)
+    s.commit()
+    later_id = later.id
+    s.close()
+    _put(fid, status="Rejected", reject_reason="False negative", comment="two servers had no NTP source configured")
+
+    s = S()
+    rows = s.query(Finding).filter(Finding.id.in_((fid, later_id))).all()
+    notes = audit_ep._knowledge_loop_notes(s, rows, s.query(AuditReport).filter(AuditReport.session_id == "iso-r2").one())
+    s.close()
+    assert notes[later_id][0]["reason"] == "False negative"
+    assert notes[later_id][0]["comment"] == "two servers had no NTP source configured"
+    assert fid not in notes, "a rejected finding is listed with its own reason, not given notes"
+
+
+def test_a_vapt_session_gets_no_control_level_notes(db):
+    S, fid = db
+    _put(fid, status="Rejected", reject_reason="False negative", comment="x")
+    s = S()
+    rows = s.query(Finding).all()
+    notes = audit_ep._knowledge_loop_notes(s, rows, AuditReport(session_id="v", framework="VAPT Framework Controls"))
+    s.close()
+    assert notes == {}
 
 
 def test_restore_takes_the_rejection_back_out_of_the_knowledge_loop(db):
