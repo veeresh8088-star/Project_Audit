@@ -239,6 +239,9 @@ class UpdateFindingRequest(BaseModel):
     evidence_present: Optional[str] = None
     source_files: Optional[str] = None
     comment: Optional[str] = None
+    # Why a rejected finding was thrown out: False positive / False negative /
+    # Out of scope (finding_status.REJECT_REASONS). Its comment comes in `comment`.
+    reject_reason: Optional[str] = None
     # Policy vs Evidence split (RAG accuracy overhaul, Phase 5/6/7) -- manual overrides
     policy_status: Optional[str] = None
     policy_assessment: Optional[str] = None
@@ -2406,6 +2409,7 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 "is_saved_to_shakthi": bool(f.is_saved_to_shakthi or f.human_verified),
                 "human_verified": bool(f.human_verified),
                 "review_note": f.review_note or "",
+                "reject_reason": getattr(f, "reject_reason", None) or "",
                 # The validator can hold a finding -- most often because the quoted
                 # value contradicts the evidence it was drawn from (Gate 4). That
                 # decision was being made, stored, and then never sent, so the card
@@ -2549,7 +2553,20 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
                 _assert_session_access(db, report, auth_user)
 
             _previous_final_result = finding.final_result
+            _previous_status = finding.status
+            # Why it was thrown out, from the Reject window -- or nothing, once the
+            # finding is anything but thrown out (restored, accepted, edited).
+            from src.backend.shared.finding_status import is_thrown_out as _thrown_out, normalise_reject_reason
+            try:
+                _reject_reason = normalise_reject_reason(req.reject_reason)
+            except ValueError as _rr_err:
+                raise HTTPException(status_code=400, detail=str(_rr_err))
             finding.status = req.status
+            if _thrown_out(req.status):
+                if _reject_reason:
+                    finding.reject_reason = _reject_reason
+            else:
+                finding.reject_reason = None
             # Derive final_result from the incoming status so the DB stays in sync
             # with what the auditor chose in the UI.  validator.py uses the exact
             # values "COMPLIANT" and "NON_COMPLIANT" — mirror that here.
@@ -2624,6 +2641,11 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
             # Record auditor comments in database if comment is updated
             if req.comment is not None:
                 finding.review_note = req.comment
+            elif _thrown_out(_previous_status) and not _thrown_out(req.status):
+                # The note was the rejection's comment (or a carried-forward
+                # decision); restoring the finding takes it away too, so it is not
+                # recorded as the comment of whatever the auditor does next.
+                finding.review_note = None
                 
             # Log to AuditorFeedback to prevent false positives from recurring.
             # get_auditor_feedback_few_shot() later injects evidence_snippet/finding/
@@ -2644,11 +2666,24 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
             # be lost, the edit may not.
             try:
                 with db.begin_nested():
-                    dup = db.query(AuditorFeedback).filter(
+                    # Restore undoes a rejection, and with it what the loop learned
+                    # from it: a rejection made by mistake would otherwise go on
+                    # steering every later audit of this control. Undoing teaches
+                    # nothing new either, so nothing is written for it.
+                    _undoing_reject = _thrown_out(_previous_status) and not _thrown_out(req.status)
+                    if _undoing_reject:
+                        for _old in db.query(AuditorFeedback).filter(
+                                AuditorFeedback.control_id == finding.control_id,
+                                AuditorFeedback.finding == _redacted_finding).all():
+                            if _thrown_out(_old.corrected_status):
+                                db.delete(_old)
+                    dup = _undoing_reject or db.query(AuditorFeedback).filter(
                         AuditorFeedback.control_id == finding.control_id,
                         AuditorFeedback.evidence_snippet == _redacted_evidence,
                         AuditorFeedback.corrected_status == req.status,
-                        AuditorFeedback.finding == _redacted_finding
+                        AuditorFeedback.finding == _redacted_finding,
+                        AuditorFeedback.reject_reason == (finding.reject_reason if _thrown_out(req.status) else None),
+                        AuditorFeedback.auditor_comments == _redacted_comment
                     ).first()
                     if not dup:
                         db.add(AuditorFeedback(
@@ -2662,7 +2697,9 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
                             final_verdict=derived_final_result,
                             finding=_redacted_finding,
                             recommendation=finding.recommendation,
-                            auditor_comments=_redacted_comment
+                            auditor_comments=_redacted_comment,
+                            # Why it was rejected; the loop words its hint by it.
+                            reject_reason=finding.reject_reason if _thrown_out(req.status) else None
                         ))
                         db.flush()   # surface an INSERT error inside the savepoint
             except Exception as _fb_err:
@@ -2682,9 +2719,11 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
                             _supp.record(db, finding.dedup_key, req.status,
                                          title=finding.control_name or "",
                                          decided_by=(auth_user or {}).get("username", ""),
-                                         source_session=report.session_id or "")
+                                         source_session=report.session_id or "",
+                                         reason=finding.reject_reason or "",
+                                         comment=finding.review_note or "")
                         else:
-                            _supp.clear(db, finding.dedup_key)
+                            _supp.clear(db, finding.dedup_key, report.session_id or "")
                         db.flush()
                 except Exception as _supp_err:
                     print(f"[UPDATE FINDING] Finding #{finding_id} saved; its VAPT "
@@ -3237,7 +3276,11 @@ def api_export_feedback(request: Request):
                     "corrected_status": getattr(fb, "corrected_status", ""),
                     "finding": getattr(fb, "finding", ""),
                     "recommendation": getattr(fb, "recommendation", ""),
-                    "auditor_comments": getattr(fb, "auditor_comments", "")
+                    "auditor_comments": getattr(fb, "auditor_comments", ""),
+                    # The verdict an action resolved to, and why a finding was
+                    # rejected: without them a restored backup teaches less.
+                    "final_verdict": getattr(fb, "final_verdict", None) or "",
+                    "reject_reason": getattr(fb, "reject_reason", None) or ""
                 })
             return {"success": True, "feedback": data}
         except Exception as e:
@@ -3311,6 +3354,14 @@ def api_import_feedback(request: Request, file: UploadFile = File(...)):
                 finding = redact_pii(finding, ip_style="redact")
                 recommendation = _clean_str(item.get("recommendation"), MAX_FIELD_LEN) or ""
                 auditor_comments = redact_pii(_clean_str(item.get("auditor_comments"), MAX_FIELD_LEN) or "", ip_style="redact")
+                final_verdict = (_clean_str(item.get("final_verdict"), 50) or "").upper()
+                if final_verdict not in ("COMPLIANT", "NON_COMPLIANT", "CLOSED"):
+                    final_verdict = None
+                try:
+                    from src.backend.shared.finding_status import normalise_reject_reason
+                    reject_reason = normalise_reject_reason(_clean_str(item.get("reject_reason"), 50)) or None
+                except ValueError:
+                    reject_reason = None
 
                 # Prevent duplication
                 dup = db.query(AuditorFeedback).filter(
@@ -3326,7 +3377,9 @@ def api_import_feedback(request: Request, file: UploadFile = File(...)):
                         corrected_status=corrected_status,
                         finding=finding,
                         recommendation=recommendation,
-                        auditor_comments=auditor_comments
+                        auditor_comments=auditor_comments,
+                        final_verdict=final_verdict,
+                        reject_reason=reject_reason
                     ))
                     imported_count += 1
                 else:

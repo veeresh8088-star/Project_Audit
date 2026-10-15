@@ -14,8 +14,12 @@ again, engagement after engagement.
 These tests drive the REAL scan worker on a real .nessus export and the REAL
 finding-edit endpoint, against a scratch database, through the whole cycle:
 
-    scan -> reject -> re-scan (carried forward, left out of the report)
-         -> restore -> re-scan (reported again)
+    scan -> reject (with its reason) -> re-scan of the session (still out of the report)
+         -> another session (not touched) -> restore (forgotten)
+
+A decision is remembered for its session only: clients reuse private
+addresses, and one client's false positive must never be filed away as
+rejected in another client's audit.
 
 THE FAILURE THIS MUST NEVER CAUSE
 
@@ -68,7 +72,8 @@ def db(tmp_path, monkeypatch):
 
 def _session(S, sid):
     s = S()
-    s.add(AuditReport(session_id=sid, session_title=sid, framework="VAPT"))
+    if not s.query(AuditReport).filter(AuditReport.session_id == sid).first():   # a rescan reuses it
+        s.add(AuditReport(session_id=sid, session_title=sid, framework="VAPT"))
     s.commit()
     s.close()
 
@@ -92,8 +97,8 @@ def _scan(S, sid):
         s.close()
 
 
-def _set_status(fid, status):
-    req = audit_ep.UpdateFindingRequest(status=status)
+def _set_status(fid, status, reason=None, comment=None):
+    req = audit_ep.UpdateFindingRequest(status=status, reject_reason=reason, comment=comment)
     out = audit_ep.api_update_finding(fid, req, object())
     assert out.get("success") is True, out
 
@@ -141,53 +146,75 @@ def test_the_first_scan_reports_both_findings_with_specific_keys(db):
         assert first[name]["status"] != "Rejected"
 
 
-def test_rejecting_a_finding_records_a_suppression(db):
+def test_rejecting_a_finding_records_a_suppression_for_its_session(db):
     first = _scan(db, "sess-1")
-    _set_status(first[SELF_SIGNED]["id"], "Rejected")
-    assert _suppressions(db) == {first[SELF_SIGNED]["key"]: "Rejected"}
+    _set_status(first[SELF_SIGNED]["id"], "Rejected", reason="False positive",
+                comment="internal CA, accepted by the client")
+    assert _suppressions(db) == {"sess-1|" + first[SELF_SIGNED]["key"]: "Rejected"}
+    row = supp.load(db(), "sess-1")[first[SELF_SIGNED]["key"]]
+    assert row.reason == "False positive" and row.comment == "internal CA, accepted by the client"
 
 
-def test_the_rejected_finding_is_carried_forward_on_the_next_scan(db):
+def test_a_rejection_in_one_session_does_not_reach_another(db):
+    """Clients reuse private addresses: client A's false positive must not be
+    filed away as rejected in client B's audit of the same address."""
     first = _scan(db, "sess-1")
-    _set_status(first[SELF_SIGNED]["id"], "Rejected")
-
-    second = _scan(db, "sess-2")
-    carried = second[SELF_SIGNED]
-    assert carried["status"] == "Rejected", (
-        "the false positive the auditor rejected came back as a live finding")
-    assert "Carried forward" in carried["note"] and "lead.auditor" in carried["note"], (
-        "a carried-forward finding must say who decided it: %r" % carried["note"])
-    assert carried["verified"], "a carried decision should not be re-asked"
-    # The OTHER finding on the same host is untouched.
-    assert second[SWEET32]["status"] != "Rejected"
+    _set_status(first[SELF_SIGNED]["id"], "Rejected", reason="False positive", comment="internal CA")
+    other = _scan(db, "sess-2")
+    assert other[SELF_SIGNED]["status"] != "Rejected", (
+        "one session's rejection was carried into another session")
+    assert "Carried forward" not in other[SELF_SIGNED]["note"]
 
 
-def test_the_carried_finding_is_left_out_of_the_report(db):
+def test_the_rejected_finding_stays_out_of_the_session_report_after_a_rescan(db):
     first = _scan(db, "sess-1")
-    _set_status(first[SELF_SIGNED]["id"], "Rejected")
-    _scan(db, "sess-2")
-    text = _report_text(db, "sess-2")
+    _set_status(first[SELF_SIGNED]["id"], "Rejected", reason="False positive", comment="internal CA")
+    again = _scan(db, "sess-1")
+    assert again[SELF_SIGNED]["status"] == "Rejected", "a rescan of the session brought the rejected finding back"
+    text = _report_text(db, "sess-1")
     # Matched on each finding's own Nessus description: the report prints the
     # description rather than the plugin name, and "SWEET32" appears only in the
     # plugin name -- so searching for it tests the layout, not the exclusion.
     assert "medium strength encryption" in text, (
         "the genuine SWEET32 finding is missing from the report")
     assert "not signed by a recognized" not in text, (
-        "the rejected false positive reached the second engagement's report")
+        "the rejected false positive reached the report")
 
 
-def test_restoring_it_clears_the_suppression_and_the_next_scan_reports_it(db):
+def test_restoring_it_clears_the_suppression(db):
     first = _scan(db, "sess-1")
-    _set_status(first[SELF_SIGNED]["id"], "Rejected")
-    second = _scan(db, "sess-2")
-
-    _set_status(second[SELF_SIGNED]["id"], "Non-Compliant")
+    _set_status(first[SELF_SIGNED]["id"], "Rejected", reason="False positive", comment="internal CA")
+    _set_status(first[SELF_SIGNED]["id"], "Non-Compliant")
     assert _suppressions(db) == {}, "restoring the finding left it suppressed"
 
-    third = _scan(db, "sess-3")
-    assert third[SELF_SIGNED]["status"] != "Rejected", (
-        "a restored finding was still suppressed on the following scan")
-    assert "Carried forward" not in third[SELF_SIGNED]["note"]
+
+def test_a_carried_decision_says_why_who_and_when():
+    """What the auditor sees on a finding a later version of the session found again."""
+    key = "nessus:57582|target:10.20.30.40:443/tcp (www)"
+
+    class _S(object):
+        status = "Rejected"
+        reason = "False positive"
+        comment = "internal CA, accepted by the client"
+        decided_by = "lead.auditor"
+        source_session = "sess-1"
+        created_at = None
+
+    found = [{"dedup_key": key, "status": "Non-Compliant"}]
+    assert supp.apply(found, {key: _S()}) == 1
+    note = found[0]["review_note"]
+    assert found[0]["status"] == "Rejected" and found[0]["reject_reason"] == "False positive"
+    assert "as false positive" in note and "lead.auditor" in note
+    assert '"internal CA, accepted by the client"' in note and "Restore it" in note
+
+
+def test_rows_from_before_sessions_were_kept_are_never_matched(db):
+    """A suppression written by the old, global memory has no session prefix."""
+    s = db()
+    s.add(VaptSuppression(dedup_key="nessus:57582|target:10.20.30.40:443/tcp", status="Rejected"))
+    s.commit()
+    assert supp.load(s, "sess-1") == {}
+    s.close()
 
 
 # ── the safety rules ─────────────────────────────────────────────────────────
