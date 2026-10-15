@@ -5405,6 +5405,13 @@ function renderVaptRetestBar() {
                 + `onclick="toggleVaptRetestFilter('${k}')" style="color:${L.fg}; background:${L.bg};">`
                 + `<span class="n">${Number(c[k]) || 0}</span><span class="l">${escapeHtml(L.text)}</span><span class="d">${escapeHtml(L.hint)}</span></button>`;
         }).join("") + `</div>`;
+        const kept = Number(((cur.counts || {}).excluded)) || 0;
+        if (kept > 0 && viewing > 1) {
+            body += `<div class="vapt-retest-note vapt-retest-excluded">v${viewing} found <b>${kept}</b> finding${kept === 1 ? "" : "s"} `
+                + `again that ${kept === 1 ? "was" : "were"} rejected in an earlier version. `
+                + `${kept === 1 ? "It stays" : "They stay"} out of the report; the reason and comment are in the `
+                + `<b>Excluded / Rejected</b> list below. Restore one to report it again.</div>`;
+        }
     }
     bar.innerHTML = `<div class="vapt-retest-head"><label class="vapt-retest-label" for="vapt-version-select">SCAN VERSION</label>`
         + `<select id="vapt-version-select" class="vapt-version-select" onchange="setVaptViewRound(this.value)">${options}</select></div>${body}`;
@@ -7900,11 +7907,16 @@ function findingSearchText(f) {
 function rejectWhyHtml(f) {
     const reason = String((f && f.reject_reason) || "").trim();
     const note = String((f && f.review_note) || "").trim();
-    if (!reason && !note) return "";
+    // VAPT retest: the latest version that found it again (it stays out).
+    const again = (Array.isArray(f && f.retest_history) ? f.retest_history : [])
+        .filter(h => h && h.state === "found" && Number(h.round) > 1)
+        .map(h => Number(h.round)).sort((a, b) => b - a)[0];
+    if (!reason && !note && !again) return "";
     return `<br><span class="reject-why" style="font-family:inherit; color:#94a3b8; font-size:0.76rem;">`
         + (reason ? `<b style="color:#fca5a5;">${escapeHtml(reason)}</b>` : "")
         + (reason && note ? " — " : "")
         + (note ? `“${escapeHtml(note)}”` : "")
+        + (again ? `${reason || note ? " · " : ""}<span class="reject-found-again">found again in v${again}, kept out</span>` : "")
         + `</span>`;
 }
 

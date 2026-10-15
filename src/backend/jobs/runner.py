@@ -2596,6 +2596,9 @@ def _vapt_retest_plan(bg_key, current):
                     "history": _rt.parse_history(getattr(_r, "retest_history", None)),
                     "source_files": _r.source_files or "",
                     "source_tool": getattr(_r, "source_tool", None) or "",
+                    # Why a thrown-out finding is out, for a version that finds it again.
+                    "reject_reason": getattr(_r, "reject_reason", None) or "",
+                    "review_note": _r.review_note or "",
                 })
             if not _rounds and _prev:
                 _rounds = [_rt.legacy_first_round(_prev, getattr(_report, "created_at", None))]
@@ -3056,7 +3059,8 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             _c = _retest_plan["counts"]
             print(f"[VAPT RETEST] v{_retest_round}: {_retest_plan['found']} finding(s) in the new file(s); "
                   f"still open {_c['still_open']}, fixed {_c['fixed']}, new {_c['new']}, "
-                  f"not retested {_c['not_retested']}, reopened {_c['reopened']}; "
+                  f"not retested {_c['not_retested']}, reopened {_c['reopened']}, "
+                  f"kept out by an earlier decision {_c.get('excluded', 0)}; "
                   f"hosts scanned: {', '.join(_retest_plan['hosts']) or 'none'}", flush=True)
             _vapt_progress(50, f"Retest v{_retest_round} compared with v{_retest_round - 1}: "
                                f"{_c['still_open']} still open, {_c['fixed']} fixed, {_c['new']} new.")
@@ -3345,6 +3349,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                 if _ch["status"]:
                                     _row.status = _ch["status"]
                                     _row.final_result = _ch["final_result"] or None
+                            # Thrown out earlier and found again: the version is
+                            # recorded; the auditor's decision stands.
+                            for _fid, _ch in (_retest_plan.get("excluded_updates") or {}).items():
+                                _row = db_write.get(Finding, _fid)
+                                if _row is not None:
+                                    _row.retest_history = json.dumps(_ch["history"])
                             report.vapt_rounds_json = json.dumps(_retest_prev_rounds + [_rt.round_entry(
                                 _retest_round, _scanned_names, _scanned_ids, _retest_plan["hosts"],
                                 _retest_plan["found"], counts=_retest_plan["counts"])])
@@ -3396,7 +3406,9 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         elif _retest:
             _c = _retest_plan["counts"]
             _vapt_progress(100, f"Retest v{_retest_round} complete -- {_c['still_open']} still open, "
-                                f"{_c['fixed']} fixed, {_c['new']} new, {_c['not_retested']} not retested.")
+                                f"{_c['fixed']} fixed, {_c['new']} new, {_c['not_retested']} not retested"
+                                + (f", {_c['excluded']} kept out as rejected earlier" if _c.get("excluded") else "")
+                                + ".")
         else:
             _vapt_progress(100, f"Scan complete -- {len(all_findings)} finding(s).")
 

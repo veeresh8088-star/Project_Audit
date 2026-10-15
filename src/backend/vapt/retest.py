@@ -18,6 +18,8 @@ files added since the last version and compares:
   reported Closed by the retest report           -> Fixed   (status Closed)
   not found, its host was NOT in this scan       -> Not retested (stays open)
   in this scan only                              -> New
+  thrown out by the auditor in an earlier version,
+  found again                                    -> stays out, and says why
 
 THE RULE THAT KEEPS IT HONEST
 
@@ -385,6 +387,39 @@ def compare(previous, current, round_no, date=None):
                 matches[prev_inst[m][0]].add(cur_inst[n][0])
     matched_cur |= {cur_inst[n][0] for n in used_cur}
 
+    # 4. Findings the auditor threw out in an earlier version (false positive,
+    # false negative, out of scope), found again. They were left out of the
+    # matching above, so each came back as a New finding -- a duplicate the
+    # auditor had to reject a second time, with nothing saying it had been
+    # decided already. Each is now matched to its decision: no new row, it stays
+    # out of the report, and the version names it with the auditor's reason so
+    # the auditor knows why it is not included. Same identity rules as above:
+    # the parser's key, else the same issue (or CVEs) at the same location.
+    excluded, excluded_updates = [], {}
+    thrown_out = [p for p in previous if is_workflow_only(p.get("status"))]
+    for p in thrown_out:
+        hit = next((i for i in by_key.get(p.get("dedup_key") or None, []) if i not in matched_cur), None)
+        if hit is None:
+            p_keys = {k for ident in _instances(p) for k in _loose_keys(ident, cve_set(p.get("cve_list")))}
+            for i, c in enumerate(current):
+                if i in matched_cur or not p_keys:
+                    continue
+                c_keys = {k for ident in _instances(c) for k in _loose_keys(ident, cve_set(c.get("cve_list")))}
+                if p_keys & c_keys:
+                    hit = i
+                    break
+        if hit is None:
+            continue
+        matched_cur.add(hit)
+        history = list(p.get("history") or []) or [{
+            "round": int(p.get("first_round") or 1), "state": FOUND,
+            "status": p.get("status") or "", "date": p.get("first_date") or ""}]
+        history.append({"round": int(round_no), "state": FOUND, "status": p.get("status") or "", "date": date})
+        excluded_updates[p["id"]] = {"history": history}
+        excluded.append({"id": p["id"], "title": p.get("title") or "", "target": p.get("target") or "",
+                         "status": p.get("status") or "", "reason": p.get("reject_reason") or "",
+                         "comment": p.get("review_note") or ""})
+
     updates = {}
     for p in prev:
         was_closed = is_closed(p.get("status"), p.get("final_result"))
@@ -439,10 +474,16 @@ def compare(previous, current, round_no, date=None):
 
     counts = Counter(u["retest_status"] for u in updates.values() if u["retest_status"])
     counts.update(c["retest_status"] for c in new if c["retest_status"])
+    out_counts = {s: counts.get(s, 0) for s in RETEST_STATES}
+    if excluded:            # only when there are any: every other version keeps its shape
+        out_counts["excluded"] = len(excluded)
     return {
         "updates": updates,
         "new": new,
-        "counts": {s: counts.get(s, 0) for s in RETEST_STATES},
+        # Found again, and still out by an earlier decision (step 4): history only.
+        "excluded": excluded,
+        "excluded_updates": excluded_updates,
+        "counts": out_counts,
         "hosts": sorted(scanned),
         "found": len(current),
     }
