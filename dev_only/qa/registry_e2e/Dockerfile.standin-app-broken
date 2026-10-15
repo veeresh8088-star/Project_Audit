@@ -1,0 +1,7 @@
+# A release that does not start, for run_e2e.sh's rollback check.
+FROM python:3.12-alpine
+ENV STANDIN_BROKEN=1
+COPY dev_only/qa/registry_e2e/standin_app.py /app/standin_app.py
+COPY release/customer/docker-compose.registry.yml release/customer/update.sh release/customer/setup_registry.sh /deploy/
+WORKDIR /app
+CMD ["python", "/app/standin_app.py"]
