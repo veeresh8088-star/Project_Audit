@@ -101,6 +101,10 @@ class Finding(Base):
     post_process_override = Column(String(10), nullable=True)
     requires_human_review = Column(Boolean, default=False)
     review_note           = Column(Text, nullable=True)
+    # Why the auditor rejected it: one of finding_status.REJECT_REASONS
+    # (False positive / False negative / Out of scope). review_note holds
+    # their comment. Cleared when the finding is restored.
+    reject_reason         = Column(String(50), nullable=True)
     human_verified        = Column(Boolean, default=False)
     verified_by           = Column(String(100), nullable=True)
     verified_date         = Column(DateTime, nullable=True)
@@ -406,16 +410,22 @@ class AuditorFeedback(Base):
     # Nullable: rows written before this existed have no verdict to recover, and
     # the loop skips them rather than inventing one.
     final_verdict    = Column(String(50), nullable=True)
+    # For a rejection: why (finding_status.REJECT_REASONS). The knowledge loop
+    # words its hint by it -- a false positive and a missed gap teach opposite
+    # things. Null for other actions and for rows written before it existed.
+    reject_reason    = Column(String(50), nullable=True)
     finding          = Column(Text, nullable=True)
     recommendation   = Column(Text, nullable=True)
     auditor_comments = Column(Text, nullable=True)
     created_at       = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 class VaptSuppression(Base):
-    """A VAPT finding an auditor threw out, carried forward to later scans.
+    """A VAPT finding an auditor threw out, carried forward to later scans of
+    the same session (its retest versions).
 
-    Keyed by the parser's dedup_key -- CVE, plugin or tool + title, joined to the
-    target -- so the same issue on another host is never matched. See
+    dedup_key holds "<session id>|<the parser's dedup_key>": CVE, plugin or tool
+    + title, joined to the target, so the same issue on another host -- or in
+    another client's session -- is never matched. See
     src/backend/vapt/dismissed.py for why a placeholder target is never keyed and
     why a suppressed finding is carried forward rather than dropped.
     """
@@ -426,6 +436,10 @@ class VaptSuppression(Base):
     title          = Column(Text, nullable=True)
     decided_by     = Column(String(100), nullable=True)
     source_session = Column(String(100), nullable=True)
+    # Why the auditor threw it out and what they wrote, shown when a later
+    # version of the session finds it again.
+    reason         = Column(String(50), nullable=True)
+    comment        = Column(Text, nullable=True)
     created_at     = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 class AuditTrail(Base):
@@ -823,6 +837,7 @@ def reconcile_schemas(engine):
         "chat_messages", "custom_controls", "license_wallets",
         "token_usage_logs", "admin_audit_logs",
         "audit_checkpoints",   # ← per-control checkpoint columns
+        "vapt_suppressions",   # reason / comment of a thrown-out VAPT finding
     ]
     
     # We want to check columns for each table
