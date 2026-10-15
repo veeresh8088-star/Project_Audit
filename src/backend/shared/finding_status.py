@@ -105,6 +105,30 @@ def is_compliant_verdict(status, final_result):
     return normalise_status(final_result) == "COMPLIANT"
 
 
+def is_thrown_out(status):
+    """Rejected, dismissed, false positive, out of scope, excluded."""
+    return normalise_status(status) in WORKFLOW_ONLY_STATUSES
+
+
+# Why an auditor threw a finding out: the three choices of the Reject window.
+# Stored on the finding (Finding.reject_reason), in the knowledge loop
+# (AuditorFeedback.reject_reason) and with a VAPT session's memory of it
+# (VaptSuppression.reason), in these exact words.
+REJECT_REASONS = ("False positive", "False negative", "Out of scope")
+
+
+def normalise_reject_reason(reason):
+    """One of REJECT_REASONS, or "" for none. Raises ValueError for anything else."""
+    text = str(reason or "").strip()
+    if not text:
+        return ""
+    key = normalise_status(text)
+    for canonical in REJECT_REASONS:
+        if normalise_status(canonical) == key:
+            return canonical
+    raise ValueError(f"Reject reason must be one of: {', '.join(REJECT_REASONS)}")
+
+
 def is_recognised_status(status):
     """True when the string is one the UI can actually produce.
 

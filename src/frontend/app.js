@@ -6823,74 +6823,10 @@ function togglePqcPanel() {
     if (chevron) chevron.textContent = collapsed ? "▲ Collapse" : "▼ Expand";
 }
 
-function renderFindingsList() {
-    const container = document.getElementById("findings-container");
-    if (!container) return;
-
-    // Render PQC Summary Panel above the findings cards (PQC sessions only).
-    // Must be called BEFORE container.innerHTML = "" so it doesn't get wiped.
-    renderPqcSummaryPanel(findingsList);
-
-    container.innerHTML = "";
-
-    const activeMode = window.currentScopingMode || "excel";
-    let list = findingsList;
-    const statusSelect = document.getElementById("status-filter");
-    const selectedVal = statusSelect ? statusSelect.value : currentFilter;
-    const valLower = (selectedVal || "all").toLowerCase();
-
-    if (valLower !== "all") {
-        // Informational rows are only ever in the list for a VAPT session, so
-        // excluding them from the gap filters changes nothing anywhere else.
-        if (valLower === "informational") {
-            list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f));
-        } else if (valLower === "closed") {
-            list = list.filter(f => isFindingClosed(f));
-        } else if (valLower.includes("compliant") && !valLower.includes("non")) {
-            list = list.filter(f => isFindingCompliant(f));
-        } else if (valLower.includes("non") || valLower.includes("gap")) {
-            list = list.filter(f => !isFindingCompliant(f) && !isFindingInformational(f) && !isFindingClosed(f));
-        } else if (valLower.includes("accepted")) {
-            list = list.filter(f => (f.status || "").toLowerCase() === "accepted");
-        } else if (valLower.includes("rejected")) {
-            list = list.filter(f => (f.status || "").toLowerCase() === "rejected");
-        } else if (valLower.includes("open") || valLower.includes("unreviewed")) {
-            // "Unreviewed / Open Gaps": a gap nobody has acted on yet.
-            //
-            // This fell through to the substring branch below and tested
-            // status.includes("open"), but no finding ever carries "Open" as its
-            // status -- the audit writes "Non-Compliant", "COMPLIANT" or
-            // "Informational", and "Open" lives in display_status. Confirmed
-            // against the database: of 1,922 findings, not one has that status,
-            // so the option returned an empty list every time it was chosen.
-            list = list.filter(f => !isFindingCompliant(f) && !isFindingInformational(f) && !isFindingClosed(f) && !f.human_verified);
-        } else {
-            list = list.filter(f => (f.status || "").toLowerCase().includes(valLower));
-        }
-    }
-
-    if (activeSeverityFilter && activeSeverityFilter !== "all") {
-        // Compare bands, not substrings. The KPI box passes its whole label
-        // ("P4 Low"), and asking whether the severity contains that exact pair of
-        // words failed every finding recorded as just "Low", or as "P4 - Low" --
-        // findings the box beside it had already counted.
-        const wanted = severityBand(activeSeverityFilter);
-        list = wanted
-            ? list.filter(f => severityBand(f.severity) === wanted && !isFindingClosed(f))
-            : list.filter(f => (f.severity || "").toLowerCase()
-                                 .includes(activeSeverityFilter.toLowerCase()));
-    }
-
-    if (!list || list.length === 0) {
-        container.innerHTML = `
-            <div class="empty-state" style="text-align: center; padding: 40px; color: var(--text-muted);">
-                <p style="font-size: 1rem; font-weight: 600;">No audit findings match the current filter criteria.</p>
-                <p style="font-size: 0.85rem;">Try selecting "All Statuses" or running a new scoping scan.</p>
-            </div>`;
-        return;
-    }
-
-    // Expand findings so that EVERY cited document gets its own 1-document finding card
+// The cards a list of findings is shown as: one per cited document, with the
+// rejected / excluded ones set apart. The KPI boxes count the cards of the
+// session's whole list, whatever the filters show (renderFindingsList).
+function expandFindingCards(list) {
     const expandedCards = [];
     const excludedCards = [];
 
@@ -6963,6 +6899,90 @@ function renderFindingsList() {
         }
 
     });
+
+    return { expandedCards, excludedCards };
+}
+
+function renderFindingsList() {
+    const container = document.getElementById("findings-container");
+    if (!container) return;
+
+    // Render PQC Summary Panel above the findings cards (PQC sessions only).
+    // Must be called BEFORE container.innerHTML = "" so it doesn't get wiped.
+    renderPqcSummaryPanel(findingsList);
+
+    container.innerHTML = "";
+
+    const activeMode = window.currentScopingMode || "excel";
+    let list = findingsList;
+    const statusSelect = document.getElementById("status-filter");
+    const selectedVal = statusSelect ? statusSelect.value : currentFilter;
+    const valLower = (selectedVal || "all").toLowerCase();
+
+    if (valLower !== "all") {
+        // Informational rows are only ever in the list for a VAPT session, so
+        // excluding them from the gap filters changes nothing anywhere else.
+        if (valLower === "informational") {
+            list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f));
+        } else if (valLower === "closed") {
+            list = list.filter(f => isFindingClosed(f));
+        } else if (valLower.includes("compliant") && !valLower.includes("non")) {
+            list = list.filter(f => isFindingCompliant(f));
+        } else if (valLower.includes("non") || valLower.includes("gap")) {
+            list = list.filter(f => !isFindingCompliant(f) && !isFindingInformational(f) && !isFindingClosed(f));
+        } else if (valLower.includes("accepted")) {
+            list = list.filter(f => (f.status || "").toLowerCase() === "accepted");
+        } else if (valLower.includes("rejected")) {
+            list = list.filter(f => (f.status || "").toLowerCase() === "rejected");
+        } else if (valLower.includes("open") || valLower.includes("unreviewed")) {
+            // "Unreviewed / Open Gaps": a gap nobody has acted on yet.
+            //
+            // This fell through to the substring branch below and tested
+            // status.includes("open"), but no finding ever carries "Open" as its
+            // status -- the audit writes "Non-Compliant", "COMPLIANT" or
+            // "Informational", and "Open" lives in display_status. Confirmed
+            // against the database: of 1,922 findings, not one has that status,
+            // so the option returned an empty list every time it was chosen.
+            list = list.filter(f => !isFindingCompliant(f) && !isFindingInformational(f) && !isFindingClosed(f) && !f.human_verified);
+        } else {
+            list = list.filter(f => (f.status || "").toLowerCase().includes(valLower));
+        }
+    }
+
+    if (activeSeverityFilter && activeSeverityFilter !== "all") {
+        // Compare bands, not substrings. The KPI box passes its whole label
+        // ("P4 Low"), and asking whether the severity contains that exact pair of
+        // words failed every finding recorded as just "Low", or as "P4 - Low" --
+        // findings the box beside it had already counted.
+        const wanted = severityBand(activeSeverityFilter);
+        list = wanted
+            ? list.filter(f => severityBand(f.severity) === wanted && !isFindingClosed(f))
+            : list.filter(f => (f.severity || "").toLowerCase()
+                                 .includes(activeSeverityFilter.toLowerCase()));
+    }
+
+    // A keyword: title, control, host, CVE, description, evidence, the auditor's note.
+    const _query = String((document.getElementById("findings-search") || {}).value || "").trim().toLowerCase();
+    if (_query) list = list.filter(f => findingSearchText(f).includes(_query));
+
+    // The counters are the session's totals. They used to count only the cards
+    // the filters left, so clicking "High" set Critical, Medium and Low to 0.
+    const _allCards = expandFindingCards(findingsList || []).expandedCards;
+    window._shownFindingIds = new Set((list || []).map(f => f.id));
+
+    if (!list || list.length === 0) {
+        calculateSeverityStats(_allCards);
+        updateBulkBar();
+        container.innerHTML = `
+            <div class="empty-state" style="text-align: center; padding: 40px; color: var(--text-muted);">
+                <p style="font-size: 1rem; font-weight: 600;">No audit findings match the current filter criteria.</p>
+                <p style="font-size: 0.85rem;">Try selecting "All Statuses" or running a new scoping scan.</p>
+            </div>`;
+        return;
+    }
+
+    // Expand findings so that EVERY cited document gets its own 1-document finding card
+    const { expandedCards, excludedCards } = expandFindingCards(list);
 
     expandedCards.forEach(item => {
         const f = item.originalFinding;
@@ -7518,6 +7538,7 @@ function renderFindingsList() {
                 </div>
             `;
         }
+        card.prepend(findingSelectStrip(f));
         container.appendChild(card);
     });
 
@@ -7538,7 +7559,7 @@ function renderFindingsList() {
             <div style="display:flex; flex-direction:column; gap:8px;">
                 ${excludedCards.map(item => `
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-radius:6px; background:rgba(15,23,42,0.6); border:1px solid rgba(239,68,68,0.2);">
-                        <span style="font-size:0.8rem; color:#fca5a5; font-family:monospace;">🚫 Control ${escapeHtml(item.finding.control_id || '')} — ${escapeHtml(item.docName)}</span>
+                        <span style="font-size:0.8rem; color:#fca5a5; font-family:monospace;">🚫 ${escapeHtml(findingTypeLabel(item.finding))} — ${escapeHtml(item.docName)}${rejectWhyHtml(item.finding)}</span>
                         <button onclick="restoreFindingCard(${item.finding.id})" style="font-size:0.74rem; padding:3px 10px; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.12); color:#34d399; font-weight:700; cursor:pointer;">↺ Restore / Undo</button>
                     </div>
                 `).join('')}
@@ -7547,25 +7568,236 @@ function renderFindingsList() {
         container.appendChild(undoDrawer);
     }
 
-    calculateSeverityStats(expandedCards);
+    calculateSeverityStats(_allCards);
+    updateBulkBar();
 }
 
+// Reject on a card: why (False positive / False negative / Out of scope) and a
+// comment, both kept with the finding and in the knowledge loop. It used to ask
+// for an optional reason in a browser prompt and strip the card's document from
+// the finding -- which Restore never put back.
 async function rejectSingleDocCard(findingId, docName, controlId) {
-    const reason = prompt(`Reason for rejecting finding / document (Optional):\n(e.g., "Evidence document is insufficient or irrelevant")`, "");
-    if (reason === null) return; // Cancelled by user
+    const why = await openRejectReasonModal(1);
+    if (!why) return;
+    await rejectFindings([findingId], why);
+}
 
-    try {
-        const reqDoc = (docName && docName !== "N/A" && !docName.includes("14 files")) ? docName : "Evidence Document";
-        await authFetch(`${API_BASE}/audit/findings/${findingId}/reject-doc`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ doc_name: reqDoc, control_id: controlId || "", reason: reason || "" })
-        });
-    } catch (e) {
-        console.warn("[REJECT DOC WARNING]", e);
+// ── Selecting findings, and acting on many at once ───────────────────────────
+// Ticked findings, by id. A finding cited from several documents has a card per
+// document; they share the one tick.
+const selectedFindingIds = new Set();
+
+// The vulnerability or control a finding is about, as its card names it,
+// without the place it was found -- what "Select all like this" matches on.
+function findingTypeLabel(f) {
+    return vaptFindingName(f) || String((f && f.control_id) || "").trim();
+}
+
+function findingTypeKey(f) {
+    return findingTypeLabel(f).toLowerCase().replace(/\s+/g, " ");
+}
+
+// Everything a keyword search looks through.
+function findingSearchText(f) {
+    if (!f) return "";
+    return [f.control_id, f.control_name, f.custom_heading, f.title, f.target, f.cve_refs, f.cve_list,
+            f.severity, f.status, f.description, f.evidence_snippet, f.recommendation, f.source_files,
+            f.review_note, f.reject_reason, f.category]
+        .map(v => Array.isArray(v) ? v.join(" ") : String(v || "")).join(" \n ").toLowerCase();
+}
+
+// Why a rejected finding was thrown out, for the Excluded / Rejected list.
+function rejectWhyHtml(f) {
+    const reason = String((f && f.reject_reason) || "").trim();
+    const note = String((f && f.review_note) || "").trim();
+    if (!reason && !note) return "";
+    return `<br><span class="reject-why" style="font-family:inherit; color:#94a3b8; font-size:0.76rem;">`
+        + (reason ? `<b style="color:#fca5a5;">${escapeHtml(reason)}</b>` : "")
+        + (reason && note ? " — " : "")
+        + (note ? `“${escapeHtml(note)}”` : "")
+        + `</span>`;
+}
+
+// The tick and "Select all like this" at the top of a card.
+function findingSelectStrip(f) {
+    const strip = document.createElement("div");
+    strip.className = "finding-select-strip";
+    strip.style.cssText = "display:flex; align-items:center; gap:12px; padding:6px 14px; border-bottom:1px solid rgba(148,163,184,0.15); font-size:0.78rem; color:var(--text-muted);";
+    const checked = selectedFindingIds.has(f.id) ? "checked" : "";
+    strip.innerHTML = `
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; text-transform:none; letter-spacing:normal;">
+            <input type="checkbox" class="finding-select" data-fid="${f.id}" ${checked}
+                   onchange="toggleFindingSelection(${f.id}, this.checked)"> Select
+        </label>
+        <button type="button" class="btn-select-like" onclick="selectFindingsLike(${f.id})"
+                title="Tick every finding of this same type"
+                style="background:none; border:none; color:#3b82f6; font-weight:600; font-size:0.76rem; cursor:pointer; padding:0;">⧉ Select all like this</button>`;
+    return strip;
+}
+
+function syncSelectionBoxes() {
+    document.querySelectorAll("input.finding-select").forEach(cb => {
+        cb.checked = selectedFindingIds.has(Number(cb.dataset.fid));
+    });
+    updateBulkBar();
+}
+
+function toggleFindingSelection(id, checked) {
+    if (checked) selectedFindingIds.add(id); else selectedFindingIds.delete(id);
+    syncSelectionBoxes();
+}
+
+// Ticks (or clears) every finding the filters and the search currently show.
+function selectAllShown(checked) {
+    (window._shownFindingIds || new Set()).forEach(id => {
+        if (checked) selectedFindingIds.add(id); else selectedFindingIds.delete(id);
+    });
+    syncSelectionBoxes();
+}
+
+// Ticks every open finding of the same type as this one: the same
+// vulnerability on every host, or the same control.
+function selectFindingsLike(id) {
+    const base = (findingsList || []).find(x => x.id === id);
+    if (!base) return;
+    const key = findingTypeKey(base);
+    let n = 0;
+    (findingsList || []).forEach(f => {
+        const st = String(f.status || "").toLowerCase();
+        if (st === "rejected" || st === "excluded") return;
+        if (findingTypeKey(f) === key) { selectedFindingIds.add(f.id); n++; }
+    });
+    syncSelectionBoxes();
+    showToast(`Selected ${n} finding${n === 1 ? "" : "s"} like “${findingTypeLabel(base)}”.`, "info");
+}
+
+function clearFindingSelection() {
+    selectedFindingIds.clear();
+    const all = document.getElementById("select-all-shown");
+    if (all) all.checked = false;
+    syncSelectionBoxes();
+}
+
+// "N selected · Accept all · Reject all · Clear", shown while anything is ticked.
+function updateBulkBar() {
+    // A finding that left the list (another session, a reload) is no longer ticked.
+    const present = new Set((findingsList || []).map(f => f.id));
+    Array.from(selectedFindingIds).forEach(id => { if (!present.has(id)) selectedFindingIds.delete(id); });
+    const bar = document.getElementById("bulk-action-bar");
+    if (!bar) return;
+    const n = selectedFindingIds.size;
+    bar.style.display = n > 0 ? "flex" : "none";
+    const label = document.getElementById("bulk-selected-count");
+    if (label) label.innerText = `${n} finding${n === 1 ? "" : "s"} selected`;
+    // "Select all shown" is ticked only while every shown finding is.
+    const all = document.getElementById("select-all-shown");
+    if (all) {
+        const shown = Array.from(window._shownFindingIds || []);
+        all.checked = shown.length > 0 && shown.every(id => selectedFindingIds.has(id));
     }
-    // Always commit finding status to 'Rejected'
-    await updateFindingWorkflowStatus(findingId, "Rejected");
+}
+
+// One finding's status, as updateFindingWorkflowStatus sends it, plus the
+// reject reason and comment. Returns true on success.
+async function putFindingStatus(id, status, extra) {
+    try {
+        const res = await authFetch(`${API_BASE}/audit/findings/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(Object.assign({ status: status }, extra || {}))
+        });
+        const data = await res.json();
+        if (!data.success) return false;
+        const idx = findingsList.findIndex(f => f.id === id);
+        if (idx !== -1) {
+            const f = findingsList[idx];
+            f.final_result = deriveFinalResult(status, f.final_result);
+            f.status = status;
+            f.is_saved_to_shakthi = true;
+            f.human_verified = true;
+            if (extra && "reject_reason" in extra) f.reject_reason = extra.reject_reason;
+            if (extra && "comment" in extra) f.review_note = extra.comment;
+        }
+        return true;
+    } catch (e) {
+        console.warn("[FINDING STATUS]", id, e);
+        return false;
+    }
+}
+
+// Rejects these findings with one reason and comment. Undone from the
+// Excluded / Rejected list with Restore.
+async function rejectFindings(ids, why) {
+    let ok = 0;
+    for (const id of ids) {
+        if (await putFindingStatus(id, "Rejected", { reject_reason: why.reason, comment: why.comment })) ok++;
+    }
+    ids.forEach(id => selectedFindingIds.delete(id));
+    renderFindingsList();
+    const failed = ids.length - ok;
+    showToast(`Rejected ${ok} finding${ok === 1 ? "" : "s"} as ${why.reason.toLowerCase()}`
+        + (failed ? ` (${failed} failed)` : "") + ". Restore from the Excluded / Rejected list to undo.",
+        failed ? "error" : "success");
+}
+
+async function bulkAcceptSelected() {
+    const ids = Array.from(selectedFindingIds);
+    if (!ids.length) return;
+    if (!confirm(`Accept ${ids.length} selected finding${ids.length === 1 ? "" : "s"}?`)) return;
+    let ok = 0;
+    for (const id of ids) {
+        const f = (findingsList || []).find(x => x.id === id);
+        if (f && String(f.status || "").toLowerCase() === "accepted") { ok++; continue; }
+        if (await putFindingStatus(id, "Accepted")) ok++;
+    }
+    ids.forEach(id => selectedFindingIds.delete(id));
+    renderFindingsList();
+    showToast(`Accepted ${ok} of ${ids.length} finding${ids.length === 1 ? "" : "s"}.`, ok === ids.length ? "success" : "error");
+}
+
+async function bulkRejectSelected() {
+    const ids = Array.from(selectedFindingIds);
+    if (!ids.length) return;
+    const why = await openRejectReasonModal(ids.length);
+    if (!why) return;
+    await rejectFindings(ids, why);
+}
+
+// The Reject window: why (False positive / False negative / Out of scope) and a
+// comment, both required. Resolves to {reason, comment}, or null if cancelled.
+let _rejectReasonResolve = null;
+
+function openRejectReasonModal(count) {
+    const modal = document.getElementById("reject-reason-modal");
+    if (!modal) return Promise.resolve(null);
+    modal.querySelectorAll("input[name='reject-reason']").forEach(r => { r.checked = false; });
+    const comment = document.getElementById("reject-reason-comment");
+    if (comment) comment.value = "";
+    const err = document.getElementById("reject-reason-error");
+    if (err) err.innerText = "";
+    const title = document.getElementById("reject-reason-title");
+    if (title) title.innerText = count > 1 ? `Reject ${count} findings` : "Reject finding";
+    const go = document.getElementById("reject-reason-confirm");
+    if (go) go.innerText = count > 1 ? `Reject ${count} findings` : "Reject";
+    modal.style.display = "flex";
+    return new Promise(resolve => { _rejectReasonResolve = resolve; });
+}
+
+function closeRejectReasonModal(result) {
+    const modal = document.getElementById("reject-reason-modal");
+    if (modal) modal.style.display = "none";
+    const resolve = _rejectReasonResolve;
+    _rejectReasonResolve = null;
+    if (resolve) resolve(result || null);
+}
+
+function confirmRejectReasonModal() {
+    const picked = document.querySelector("#reject-reason-modal input[name='reject-reason']:checked");
+    const comment = String((document.getElementById("reject-reason-comment") || {}).value || "").trim();
+    const err = document.getElementById("reject-reason-error");
+    if (!picked) { if (err) err.innerText = "Choose why: False positive, False negative or Out of scope."; return; }
+    if (comment.length < 3) { if (err) err.innerText = "Write a short comment -- the next audit is told it."; return; }
+    closeRejectReasonModal({ reason: picked.value, comment: comment });
 }
 
 // The status a finding had before the auditor acted on it, rebuilt from what

@@ -62,7 +62,28 @@ def format_loop_hints(feedbacks):
         # If rejected or dismissed, add to negative constraint guidelines so LLM doesn't repeat the mistake
         if "REJECTED" in status_upper or "DISMISSED" in status_upper:
             finding = redact_pii(getattr(fb, "finding", "") or getattr(fb, "description", "") or "", ip_style="redact")
-            if finding:
+            reason = str(getattr(fb, "reject_reason", "") or "").strip().lower()
+            # The auditor's own words, when the Reject window collected them.
+            said = f" The auditor's reason: \"{str(comments).strip()}\"." if str(comments).strip() else ""
+            if not finding:
+                continue
+            if reason == "false negative":
+                # The audit called this control met and the auditor found it was
+                # not. A prior to look for that gap -- never a finding on its own:
+                # the verdict still has to come from the documents.
+                known_non_compliant.append(
+                    f"- For Control {control_id}: an auditor rejected a previous result as a FALSE NEGATIVE "
+                    f"(a gap the audit missed): \"{finding}\".{said} Check the evidence for that gap; report "
+                    f"it only if the uploaded documents show it.")
+            elif reason == "out of scope":
+                known_non_compliant.append(
+                    f"- For Control {control_id}: an auditor rejected a previous finding as OUT OF SCOPE: "
+                    f"\"{finding}\".{said}")
+            elif reason == "false positive":
+                known_non_compliant.append(
+                    f"- For Control {control_id}: an auditor rejected a previous finding as a FALSE POSITIVE: "
+                    f"\"{finding}\".{said} Do NOT repeat or generate this false finding.")
+            else:
                 known_non_compliant.append(f"- For Control {control_id}: Note that a previous finding was REJECTED by the auditor: \"{finding}\". Do NOT repeat or generate this false finding.")
             continue
 

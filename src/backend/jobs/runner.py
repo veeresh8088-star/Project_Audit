@@ -3126,11 +3126,11 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 report = db_write.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
                 if report:
                     # Carry forward any finding an auditor threw out in an earlier
-                    # scan of the same target. It is still saved and listed, marked
-                    # with the decision and who made it; see vapt_suppression.py.
+                    # scan of this session. It is still saved and listed, marked
+                    # with the decision, why and who made it; see vapt/dismissed.py.
                     try:
                         from src.backend.vapt import dismissed as _supp
-                        _carried = _supp.apply(all_findings, _supp.load(db_write))
+                        _carried = _supp.apply(all_findings, _supp.load(db_write, report.session_id))
                         if _carried:
                             print(f"[VAPT SUPPRESSION] {_carried} finding(s) carried forward "
                                   f"as previously thrown out by an auditor.", flush=True)
@@ -3211,6 +3211,8 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                         # finding keeps the column defaults it always had.
                         if f.get("review_note"):
                             finding_kwargs["review_note"] = f["review_note"]
+                        if f.get("reject_reason"):
+                            finding_kwargs["reject_reason"] = f["reject_reason"]
                         if f.get("human_verified"):
                             finding_kwargs["human_verified"] = True
                         if f.get("is_saved_to_shakthi"):
