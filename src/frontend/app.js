@@ -6968,7 +6968,7 @@ function renderFindingsList() {
     // The counters are the session's totals. They used to count only the cards
     // the filters left, so clicking "High" set Critical, Medium and Low to 0.
     const _allCards = expandFindingCards(findingsList || []).expandedCards;
-    window._shownFindingIds = new Set((list || []).map(f => f.id));
+    window._shownFindingIds = new Set();
 
     if (!list || list.length === 0) {
         calculateSeverityStats(_allCards);
@@ -6983,6 +6983,9 @@ function renderFindingsList() {
 
     // Expand findings so that EVERY cited document gets its own 1-document finding card
     const { expandedCards, excludedCards } = expandFindingCards(list);
+    // "Select all shown" ticks the open cards only -- not the findings in the
+    // Excluded / Rejected list, which Accept all would otherwise un-reject.
+    window._shownFindingIds = new Set(expandedCards.map(c => c.originalFinding.id));
 
     expandedCards.forEach(item => {
         const f = item.originalFinding;
@@ -7849,7 +7852,7 @@ function confirmRejectReasonModal() {
     const comment = String((document.getElementById("reject-reason-comment") || {}).value || "").trim();
     const err = document.getElementById("reject-reason-error");
     if (!picked) { if (err) err.innerText = "Choose why: False positive, False negative or Out of scope."; return; }
-    if (comment.length < 3) { if (err) err.innerText = "Write a short comment -- the next audit is told it."; return; }
+    if (comment.length < 3) { if (err) err.innerText = "Write a short comment -- it is kept with the finding."; return; }
     closeRejectReasonModal({ reason: picked.value, comment: comment });
 }
 
