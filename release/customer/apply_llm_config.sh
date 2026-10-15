@@ -9,8 +9,8 @@
 # this machine already holds, so the ~12.6GB of weights are inherited rather
 # than transferred. The rebuild takes seconds and needs no internet.
 #
-# An installation that pulls from Artifact Registry is updated by setting
-# LLM_VERSION in its .env and running setup_registry.sh; this says so and stops.
+# An installation that pulls from Artifact Registry is updated with update.sh,
+# which brings the release's LLM image with it; this says so and stops.
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 
@@ -84,8 +84,7 @@ BASE=$(current_version "$COMPOSE" "aicyberauditbox-llm")
 if [ -z "$BASE" ]; then
     if grep -q "docker.pkg.dev" "$COMPOSE"; then
         die "this installation pulls its images from Artifact Registry. In $(dirname "$COMPOSE"):
-               set LLM_VERSION in .env to the new version
-               sudo sh setup_registry.sh"
+               sudo sh update.sh"
     fi
     die "no aicyberauditbox-llm image line in the compose file."
 fi

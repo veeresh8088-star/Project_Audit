@@ -211,12 +211,12 @@ def test_a_stopped_database_is_not_updated_without_a_backup(tmp_path):
 
 
 @needs_sh
-def test_a_registry_installation_is_sent_to_setup_registry(tmp_path):
+def test_a_registry_installation_is_sent_to_update_sh(tmp_path):
     site = Site(tmp_path, _read("release/customer/docker-compose.registry.yml"))
     site.add_tar("aicyberauditbox-app-1.2.4.tar")
     before = site.compose_text()
     rc, out = site.run("apply_update.sh")
-    assert rc == 1 and "setup_registry.sh" in out
+    assert rc == 1 and "sudo sh update.sh" in out
     assert site.compose_text() == before
     assert "load" not in site.calls()
 
@@ -260,11 +260,11 @@ def test_llm_config_refuses_a_script_with_windows_line_endings(tmp_path):
 
 
 @needs_sh
-def test_llm_config_sends_a_registry_installation_to_setup_registry(tmp_path):
+def test_llm_config_sends_a_registry_installation_to_update_sh(tmp_path):
     site = Site(tmp_path, _read("release/customer/docker-compose.registry.yml"))
     _stage_llm_config(site)
     rc, out = site.run("apply_llm_config.sh")
-    assert rc == 1 and "setup_registry.sh" in out
+    assert rc == 1 and "sudo sh update.sh" in out
     assert "build" not in site.calls()
 
 
@@ -272,6 +272,7 @@ def test_llm_config_sends_a_registry_installation_to_setup_registry(tmp_path):
 
 SHIPPED_SH = ["release/customer/apply_update.sh", "release/customer/apply_llm_config.sh",
               "release/customer/install.sh", "release/customer/setup_registry.sh",
+              "release/customer/update.sh", "release/bundle/release.sh",
               "release/customer/apply_patch.sh", os.path.join("release", "docker", "llm-entrypoint.sh")]
 
 

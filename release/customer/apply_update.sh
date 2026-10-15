@@ -15,8 +15,7 @@
 # has gone wrong somewhere before.
 #
 # An installation that pulls from Artifact Registry (docker-compose.registry.yml)
-# is not updated with a tar: set the version in its .env and run
-# setup_registry.sh. This script says so and stops.
+# is not updated with a tar: it runs update.sh. This script says so and stops.
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 
@@ -144,8 +143,7 @@ if [ -n "$COMPOSE" ] && ! grep -q "image:[[:space:]]*aicyberauditbox-" "$COMPOSE
         && grep -q "docker.pkg.dev" "$COMPOSE"; then
     die "this installation pulls its images from Artifact Registry, so it is not
            updated with a tar. In $(dirname "$COMPOSE"):
-               set the new version in .env (APP_VERSION / LLM_VERSION / DB_VERSION)
-               sudo sh setup_registry.sh"
+               sudo sh update.sh"
 fi
 
 # ------------------------------------------------------------------- backup

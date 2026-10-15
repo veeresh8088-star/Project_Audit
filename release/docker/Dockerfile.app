@@ -272,6 +272,11 @@ ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 DOCTR_CACHE_DIR=/home/appuser/.cache
 # Verify model loading in pure offline mode during build
 RUN python -c "from doctr.models import ocr_predictor; ocr_predictor(pretrained=True); from sentence_transformers import CrossEncoder; CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2'); CrossEncoder('BAAI/bge-reranker-base')"
 
+# The installation files of a registry release, read out of this image by
+# setup_registry.sh and update.sh (docker create + docker cp), so a site always
+# runs the compose file made for the images it runs. The app never reads them.
+COPY release/customer/docker-compose.registry.yml release/customer/update.sh release/customer/setup_registry.sh /deploy/
+
 EXPOSE 8000
 
 # 1. Generate/reuse a persisted JWT_SECRET (docker/generate_secrets.sh).
