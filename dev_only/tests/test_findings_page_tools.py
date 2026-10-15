@@ -34,6 +34,14 @@ def test_a_keyword_search_narrows_the_cards():
     assert 'id="findings-search"' in HTML and 'oninput="renderFindingsList()"' in HTML
 
 
+def test_the_searched_keyword_is_marked_on_the_cards_and_the_rejected_list():
+    render = _fn("renderFindingsList")
+    assert "if (_query) highlightSearchHits(card, _query);" in render
+    assert "if (_query) highlightSearchHits(undoDrawer, _query);" in render
+    mark = _fn("highlightSearchHits")
+    assert 'm.className = "search-hit"' in mark and "button, textarea, input, select" in mark
+
+
 def test_every_card_can_be_ticked_and_acted_on_in_bulk():
     assert "card.prepend(findingSelectStrip(f));" in _fn("renderFindingsList")
     for name in ("toggleFindingSelection", "selectAllShown", "selectFindingsLike", "clearFindingSelection",
@@ -67,3 +75,10 @@ def test_the_rejected_list_says_why():
     assert "rejectWhyHtml(item.finding)" in _fn("renderFindingsList")
     why = _fn("rejectWhyHtml")
     assert "reject_reason" in why and "review_note" in why
+
+
+def test_earlier_auditor_decisions_are_shown_on_the_card():
+    """A false negative / out of scope is told to the auditor, not to the model."""
+    assert "loopNotesHtml(f)" in _fn("renderFindingsList")
+    notes = _fn("loopNotesHtml")
+    assert "f.loop_notes" in notes and "check them against the evidence before accepting" in notes
