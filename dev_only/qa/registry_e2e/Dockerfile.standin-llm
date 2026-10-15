@@ -1,0 +1,6 @@
+# The LLM image's stand-in for run_e2e.sh: it only has to keep running.
+# STANDIN_LLM makes a different image per value, like a rebuilt LLM.
+FROM python:3.12-alpine
+ARG STANDIN_LLM=1
+RUN echo "llm stand-in $STANDIN_LLM" > /llm-standin
+CMD ["python", "-c", "import time; time.sleep(10**9)"]

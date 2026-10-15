@@ -1,0 +1,13 @@
+# The app image's stand-in for run_e2e.sh: a small Python server instead of the
+# 7 GB application, carrying the same /deploy files Dockerfile.app puts in.
+# Build context: the repository root.
+FROM python:3.12-alpine
+ARG STANDIN_BROKEN=0
+ARG STANDIN_LEGACY=0
+ENV STANDIN_BROKEN=$STANDIN_BROKEN STANDIN_LEGACY=$STANDIN_LEGACY
+COPY dev_only/qa/registry_e2e/standin_app.py /app/standin_app.py
+COPY release/customer/docker-compose.registry.yml release/customer/update.sh release/customer/setup_registry.sh /deploy/
+# An app from before the installation files travelled in it has no /deploy.
+RUN if [ "$STANDIN_LEGACY" = 1 ]; then rm -rf /deploy; fi
+WORKDIR /app
+CMD ["python", "/app/standin_app.py"]

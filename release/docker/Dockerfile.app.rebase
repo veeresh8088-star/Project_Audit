@@ -38,6 +38,8 @@ RUN rm -rf /app/src
 # exposed port -- is inherited from the base image.
 COPY --chown=appuser:appuser src/ /app/src/
 COPY --chown=appuser:appuser config/ /app/config/
+# The installation files of a registry release (see Dockerfile.app).
+COPY release/customer/docker-compose.registry.yml release/customer/update.sh release/customer/setup_registry.sh /deploy/
 
 USER appuser
 

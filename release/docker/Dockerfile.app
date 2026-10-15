@@ -280,6 +280,11 @@ RUN python -c "from doctr.models import ocr_predictor; ocr_predictor(pretrained=
 COPY release/docker/Dockerfile.llm.rebase /app/llm-config/Dockerfile.llm.rebase
 COPY release/docker/llm-entrypoint.sh /app/llm-config/docker/llm-entrypoint.sh
 
+# The installation files of a registry release, read out of this image by
+# setup_registry.sh and update.sh (docker create + docker cp), so a site always
+# runs the compose file made for the images it runs. The app never reads them.
+COPY release/customer/docker-compose.registry.yml release/customer/update.sh release/customer/setup_registry.sh /deploy/
+
 EXPOSE 8000
 
 # 1. Generate/reuse a persisted JWT_SECRET (docker/generate_secrets.sh).

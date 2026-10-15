@@ -37,7 +37,7 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
@@ -135,6 +135,26 @@ def read_root():
 def favicon():
     from fastapi.responses import Response
     return Response(status_code=204)
+
+
+@app.get("/api/system/running-audits", include_in_schema=False)
+def running_audits(request: Request):
+    """How many audits are running, for release/customer/update.sh.
+
+    An update restarts the application, and an audit running in it is lost: the
+    update script asks this first and refuses while the count is above zero. Only
+    this process knows -- the runs are threads in it -- so it is asked here. It
+    answers only a caller on the same machine (the script asks from inside the
+    container); anyone else gets 404, as if it were not there.
+    """
+    from fastapi import HTTPException
+    from src.backend.jobs.running import _bg_lock, _bg_running
+    if (request.client.host if request.client else "") not in ("127.0.0.1", "::1"):
+        raise HTTPException(status_code=404, detail="Not Found")
+    with _bg_lock:
+        # A run is held under its session id and as "bg_<session id>".
+        sessions = {k[3:] if str(k).startswith("bg_") else str(k) for k in _bg_running}
+    return {"running": len(sessions)}
 
 if __name__ == "__main__":
     port = int(os.environ.get("API_PORT", 8000))
