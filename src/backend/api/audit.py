@@ -2255,6 +2255,46 @@ def api_get_progress(session_id: str, request: Request):
     """
     return api_get_status(session_id, request)
 
+def _knowledge_loop_notes(db, findings, report):
+    """{finding id: [notes]} -- auditors' earlier FALSE NEGATIVE and OUT OF SCOPE
+    decisions on each finding's control, newest first, at most three.
+
+    Those two reasons are not put to the model (iso/feedback.py: on a live audit
+    a false-negative hint made the model report a gap the evidence contradicts).
+    They are what the auditor reviewing the next audit of the control should
+    know, so they are shown on its card. VAPT findings are left out: their
+    control ids are categories, and a VAPT session keeps its own memory
+    (vapt/dismissed.py). A thrown-out finding gets none: it is listed under
+    Excluded / Rejected with its own reason, not shown as a card. The rows are
+    not matched to findings by text -- the next audit of the same documents
+    often words its finding exactly as the rejected one was.
+    """
+    try:
+        if not findings or _session_is_technical(getattr(report, "framework", "") or "", []):
+            return {}
+        cids = {f.control_id for f in findings if f.control_id}
+        if not cids:
+            return {}
+        rows = (db.query(AuditorFeedback)
+                .filter(AuditorFeedback.control_id.in_(cids),
+                        AuditorFeedback.reject_reason.in_(("False negative", "Out of scope")))
+                .order_by(AuditorFeedback.created_at.desc()).all())
+        from src.backend.shared.finding_status import is_thrown_out
+        out = {}
+        for f in findings:
+            if is_thrown_out(f.status):
+                continue
+            notes = [{"reason": r.reject_reason, "comment": r.auditor_comments or "",
+                      "date": r.created_at.strftime("%d %b %Y") if r.created_at else ""}
+                     for r in rows if r.control_id == f.control_id][:3]
+            if notes:
+                out[f.id] = notes
+        return out
+    except Exception as e:
+        print(f"[FINDINGS API] Knowledge-loop notes not read: {e}", flush=True)
+        return {}
+
+
 @router.get("/findings")
 def api_get_findings(request: Request, session_id: str, saved_only: bool = False, include_info: bool = False):
     auth_user = _require_auth(request)
@@ -2313,6 +2353,7 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
         result = []
         _fw_api = (report.framework or "").upper()
         _vapt_only_api = "VAPT" in _fw_api and "PQC" not in _fw_api
+        _loop_notes = _knowledge_loop_notes(db, findings, report)
         for f in findings:
             cid_clean = (f.control_id or "").strip().upper()
             uc_info = control_catalog.get(cid_clean) or control_catalog.get(cid_clean.split()[0]) or {}
@@ -2410,6 +2451,9 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 "human_verified": bool(f.human_verified),
                 "review_note": f.review_note or "",
                 "reject_reason": getattr(f, "reject_reason", None) or "",
+                # What auditors decided about this control in earlier audits and
+                # the model is not told: a gap the audit missed, out of scope.
+                "loop_notes": _loop_notes.get(f.id, []),
                 # The validator can hold a finding -- most often because the quoted
                 # value contradicts the evidence it was drawn from (Gate 4). That
                 # decision was being made, stored, and then never sent, so the card

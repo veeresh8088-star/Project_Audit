@@ -7296,6 +7296,9 @@ function renderFindingsList() {
             `;
         }
         card.prepend(findingSelectStrip(f));
+        const _notes = loopNotesHtml(f);
+        if (_notes) card.children[0].insertAdjacentHTML("afterend", _notes);
+        if (_query) highlightSearchHits(card, _query);
         container.appendChild(card);
     });
 
@@ -7322,6 +7325,7 @@ function renderFindingsList() {
                 `).join('')}
             </div>
         `;
+        if (_query) highlightSearchHits(undoDrawer, _query);
         container.appendChild(undoDrawer);
     }
 
@@ -7361,6 +7365,55 @@ function findingSearchText(f) {
             f.severity, f.status, f.description, f.evidence_snippet, f.recommendation, f.source_files,
             f.review_note, f.reject_reason, f.category]
         .map(v => Array.isArray(v) ? v.join(" ") : String(v || "")).join(" \n ").toLowerCase();
+}
+
+// Marks each occurrence of the searched keyword in a card's text, so the
+// auditor sees why the card matched. Buttons and form fields are left alone.
+function highlightSearchHits(root, query) {
+    const q = String(query || "").toLowerCase();
+    if (!root || !q) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode: n => {
+            const p = n.parentElement;
+            if (!p || p.closest("button, textarea, input, select, option, script, style, mark.search-hit")) return NodeFilter.FILTER_REJECT;
+            return n.nodeValue.toLowerCase().includes(q) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        }
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(node => {
+        const text = node.nodeValue, lower = text.toLowerCase();
+        if (lower.length !== text.length) return;   // a case change that alters length: offsets would drift
+        const frag = document.createDocumentFragment();
+        let at = 0, i;
+        while ((i = lower.indexOf(q, at)) !== -1) {
+            if (i > at) frag.appendChild(document.createTextNode(text.slice(at, i)));
+            const m = document.createElement("mark");
+            m.className = "search-hit";
+            m.style.cssText = "background:#fde047; color:#111827; padding:0 1px; border-radius:2px;";
+            m.textContent = text.slice(i, i + q.length);
+            frag.appendChild(m);
+            at = i + q.length;
+        }
+        if (at < text.length) frag.appendChild(document.createTextNode(text.slice(at)));
+        node.parentNode.replaceChild(frag, node);
+    });
+}
+
+// What auditors decided about this control in earlier audits -- a gap the audit
+// missed, or out of scope -- shown to the auditor, not told to the model.
+function loopNotesHtml(f) {
+    const notes = Array.isArray(f && f.loop_notes) ? f.loop_notes : [];
+    if (!notes.length) return "";
+    const items = notes.map(n => {
+        const what = String(n.reason || "").toLowerCase() === "false negative"
+            ? "found a gap an earlier audit of this control missed" : "marked this control out of scope";
+        return `<li>${n.date ? escapeHtml(n.date) + ": " : ""}an auditor ${what}`
+            + (n.comment ? ` — “${escapeHtml(n.comment)}”` : "") + `</li>`;
+    }).join("");
+    return `<div class="loop-notes" style="margin:8px 14px 0; padding:8px 12px; border-radius:6px; background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.35); font-size:0.8rem; color:var(--text-main);">`
+        + `<b>🧠 Earlier auditor decisions on this control</b> — check them against the evidence before accepting:`
+        + `<ul style="margin:4px 0 0 18px; padding:0;">${items}</ul></div>`;
 }
 
 // Why a rejected finding was thrown out, for the Excluded / Rejected list.
