@@ -5585,6 +5585,170 @@ function formatStructuredPoc(pocText) {
     return clean.trim();
 }
 
+// ── VAPT proof of concept: screenshots, and the scanner's text ──────────────
+// The screenshots first -- from the report the finding was read from, or added
+// by the auditor, each with its description -- then the scanner's own text.
+// Each picture is fetched with the session token (an <img> cannot send it).
+function vaptPocBlockHtml(f, text) {
+    const shots = Array.isArray(f && f.poc_snapshots) ? f.poc_snapshots : [];
+    const fid = Number(f && f.id) || 0;
+    const gallery = shots.map((s, k) => {
+        const from = s.source === "auditor"
+            ? `added by ${escapeHtml(s.added_by || "the auditor")}${s.added_at ? " on " + escapeHtml(s.added_at) : ""}`
+            : s.source === "scan" ? `the screenshot this finding was read from (${escapeHtml(s.source_file || "")})`
+            : `from ${escapeHtml(s.source_file || "the report")}${s.page ? ", page " + Number(s.page) : ""}`;
+        const remove = s.id !== "source"
+            ? `<button type="button" class="snapshot-remove" onclick="removeFindingSnapshot(${fid}, '${escapeHtml(s.id)}')" title="Remove this screenshot" style="border:none; background:none; color:#ef4444; font-size:0.74rem; cursor:pointer; padding:0;">✕ Remove</button>` : "";
+        return `<figure class="vapt-snapshot" data-snap-id="${escapeHtml(s.id)}" style="margin:0 0 10px 0; padding:8px; border:1px solid rgba(148,163,184,0.35); border-radius:8px; background:var(--bg-card);">`
+            + `<img alt="${escapeHtml(s.description || "Proof of concept screenshot")}" data-snap-src="${API_BASE}/audit/findings/${fid}/snapshots/${encodeURIComponent(s.id)}" onclick="openSnapshotFull(this)" style="display:block; max-width:100%; max-height:300px; border-radius:4px; cursor:zoom-in; background:#f1f5f9; min-height:40px;">`
+            + `<figcaption style="margin-top:6px; font-size:0.8rem; color:var(--text-main);"><b>Figure ${k + 1}:</b> ${s.description ? escapeHtml(s.description) : "<i>no description</i>"}`
+            + `<div style="display:flex; justify-content:space-between; gap:8px; font-size:0.72rem; color:var(--text-muted); margin-top:2px;"><span>${from}</span>${remove}</div></figcaption></figure>`;
+    }).join("");
+    const body = (shots.length ? `<div class="vapt-snapshots">${gallery}</div>` : "")
+        + (text ? pocHtml(text) : "")
+        + (!shots.length && !text ? `<p style="margin:0; font-size:0.82rem; color:var(--text-muted);">No proof of concept recorded. Add a screenshot.</p>` : "");
+    return `<div class="finding-detail-row vapt-poc" style="margin-bottom: 12px;">`
+        + `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">`
+        + `<label style="font-weight:700; font-size:0.78rem; color:#10b981; text-transform:uppercase; letter-spacing:0.5px;">📋 Proof of Concept${shots.length ? ` · ${shots.length} screenshot${shots.length === 1 ? "" : "s"}` : ""}</label>`
+        + `<button type="button" class="btn-add-snapshot" onclick="openSnapshotModal(${fid})" style="padding:2px 8px; font-size:0.72rem; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.1); color:#059669; font-weight:700; cursor:pointer;">＋ Add screenshot</button>`
+        + `</div>${body}</div>`;
+}
+
+// The pictures of the cards just drawn, fetched with the token.
+async function loadSnapshotImages(root) {
+    const imgs = Array.from((root || document).querySelectorAll("img[data-snap-src]:not([data-loaded])"));
+    for (const img of imgs) {
+        img.dataset.loaded = "1";
+        try {
+            const res = await authFetch(img.dataset.snapSrc);
+            if (!res.ok) throw new Error(String(res.status));
+            img.src = URL.createObjectURL(await res.blob());
+        } catch (e) {
+            img.alt = "Screenshot could not be loaded";
+        }
+    }
+}
+
+function openSnapshotFull(img) {
+    if (!img || !img.src) return;
+    const w = window.open("", "_blank");
+    if (w) {
+        w.document.title = img.alt || "Screenshot";
+        w.document.body.style.margin = "0";
+        w.document.body.style.background = "#0f172a";
+        const big = w.document.createElement("img");
+        big.src = img.src;
+        big.alt = img.alt;
+        big.style.cssText = "max-width:100%; display:block; margin:0 auto;";
+        w.document.body.appendChild(big);
+    }
+}
+
+let _snapshotFindingId = null;
+
+function openSnapshotModal(findingId) {
+    _snapshotFindingId = findingId;
+    const modal = document.getElementById("snapshot-modal");
+    if (!modal) return;
+    document.getElementById("snapshot-file").value = "";
+    document.getElementById("snapshot-description").value = "";
+    document.getElementById("snapshot-error").innerText = "";
+    modal.style.display = "flex";
+}
+
+function closeSnapshotModal() {
+    const modal = document.getElementById("snapshot-modal");
+    if (modal) modal.style.display = "none";
+    _snapshotFindingId = null;
+}
+
+async function submitSnapshot() {
+    const input = document.getElementById("snapshot-file");
+    const err = document.getElementById("snapshot-error");
+    const file = input && input.files && input.files[0];
+    if (!file) { err.innerText = "Choose a screenshot (any image file)."; return; }
+    const form = new FormData();
+    form.append("file", file);
+    form.append("description", String(document.getElementById("snapshot-description").value || "").trim());
+    try {
+        const res = await authFetch(`${API_BASE}/audit/findings/${_snapshotFindingId}/snapshots`, { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(formatApiErrorDetail(data.detail) || "The screenshot was not added.");
+        const f = (findingsList || []).find(x => x.id === _snapshotFindingId);
+        if (f) f.poc_snapshots = (Array.isArray(f.poc_snapshots) ? f.poc_snapshots : []).concat([data.snapshot]);
+        closeSnapshotModal();
+        renderFindingsList();
+        showToast("Screenshot added to the proof of concept.", "success");
+    } catch (e) {
+        err.innerText = String(e.message || e);
+    }
+}
+
+async function removeFindingSnapshot(findingId, snapId) {
+    if (!confirm("Remove this screenshot from the proof of concept?")) return;
+    try {
+        const res = await authFetch(`${API_BASE}/audit/findings/${findingId}/snapshots/${encodeURIComponent(snapId)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(formatApiErrorDetail(data.detail) || "Not removed.");
+        const f = (findingsList || []).find(x => x.id === findingId);
+        if (f) f.poc_snapshots = (f.poc_snapshots || []).filter(s => s.id !== snapId);
+        renderFindingsList();
+        showToast("Screenshot removed.", "success");
+    } catch (e) {
+        showToast(String(e.message || e), "error");
+    }
+}
+
+// ── VAPT: a vulnerability the auditor adds, on the card's template ──────────
+function openAddVulnModal() {
+    const modal = document.getElementById("add-vuln-modal");
+    if (!modal) return;
+    modal.querySelectorAll("input, textarea").forEach(el => { if (el.type !== "file") el.value = ""; else el.value = ""; });
+    document.getElementById("add-vuln-severity").value = "High";
+    document.getElementById("add-vuln-error").innerText = "";
+    modal.style.display = "flex";
+}
+
+function closeAddVulnModal() {
+    const modal = document.getElementById("add-vuln-modal");
+    if (modal) modal.style.display = "none";
+}
+
+async function submitAddVuln() {
+    const v = id => String((document.getElementById(id) || {}).value || "").trim();
+    const err = document.getElementById("add-vuln-error");
+    if (v("add-vuln-title").length < 3) { err.innerText = "Give the vulnerability a title."; return; }
+    if (!v("add-vuln-target")) { err.innerText = "Name the affected host, URL or port."; return; }
+    if (!v("add-vuln-description")) { err.innerText = "Describe the vulnerability."; return; }
+    const score = v("add-vuln-cvss");
+    const body = {
+        session_id: activeSessionId, title: v("add-vuln-title"), severity: v("add-vuln-severity"),
+        target: v("add-vuln-target"), severity_score: score ? Number(score) : null, cvss_vector: v("add-vuln-vector"),
+        cve_refs: v("add-vuln-cves"), description: v("add-vuln-description"), proof_of_concept: v("add-vuln-poc"),
+        recommendation: v("add-vuln-recommendation"), remediation_actionable: v("add-vuln-steps")
+    };
+    try {
+        const res = await authFetch(`${API_BASE}/audit/findings/manual`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(formatApiErrorDetail(data.detail) || "The vulnerability was not added.");
+        // Screenshots chosen in the window, each with its description.
+        const files = Array.from((document.getElementById("add-vuln-shot") || {}).files || []);
+        for (const file of files) {
+            const form = new FormData();
+            form.append("file", file);
+            form.append("description", v("add-vuln-shot-description"));
+            await authFetch(`${API_BASE}/audit/findings/${data.finding_id}/snapshots`, { method: "POST", body: form });
+        }
+        closeAddVulnModal();
+        if (typeof loadFindings === "function") await loadFindings();
+        showToast(`Vulnerability added (${data.control_id}).`, "success");
+    } catch (e) {
+        err.innerText = String(e.message || e);
+    }
+}
+
 // The labels the parsers put over each part of a proof of concept -- "[HTTP
 // Request 1]", "[HTTP Response 1]", "[Issue detail]" (mirrors _poc_sections in
 // src/backend/reports/export.py).
@@ -6969,6 +7133,8 @@ function renderFindingsList() {
     // the filters left, so clicking "High" set Critical, Medium and Low to 0.
     const _allCards = expandFindingCards(findingsList || []).expandedCards;
     window._shownFindingIds = new Set();
+    const _addVulnBtn = document.getElementById("btn-add-vulnerability");
+    if (_addVulnBtn) _addVulnBtn.style.display = isVaptOnlySession() ? "inline-block" : "none";
 
     if (!list || list.length === 0) {
         calculateSeverityStats(_allCards);
@@ -7407,10 +7573,10 @@ function renderFindingsList() {
                             : `<p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(_desc)}</p>`}
                     </div>
 
-                    ${_cleanPoc ? `
+                    ${isVaptOnlySession() ? vaptPocBlockHtml(f, _cleanPoc) : _cleanPoc ? `
                     <div class="finding-detail-row" style="margin-bottom: 12px;">
                         <label style="font-weight:700; font-size:0.78rem; color:#10b981; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">📋 Proof of Concept (Scanner Plugin Output)</label>
-                        ${isVaptOnlySession() ? pocHtml(_cleanPoc) : `<pre class="finding-snippet" style="margin:0; font-family:'Consolas','Fira Code',monospace; font-size:0.78rem; color:#064e3b; background:rgba(16,185,129,0.08); padding:10px 12px; border-radius:8px; border:1px solid rgba(16,185,129,0.25); line-height:1.45; max-height:240px; overflow-y:auto; white-space:pre-wrap; word-break:break-word; font-weight:600;">${escapeHtml(_cleanPoc)}</pre>`}
+                        ${`<pre class="finding-snippet" style="margin:0; font-family:'Consolas','Fira Code',monospace; font-size:0.78rem; color:#064e3b; background:rgba(16,185,129,0.08); padding:10px 12px; border-radius:8px; border:1px solid rgba(16,185,129,0.25); line-height:1.45; max-height:240px; overflow-y:auto; white-space:pre-wrap; word-break:break-word; font-weight:600;">${escapeHtml(_cleanPoc)}</pre>`}
                     </div>` : ""}
 
                     ${(_vRem && _vRem.closed) ? `
@@ -7546,6 +7712,7 @@ function renderFindingsList() {
         if (_notes) card.children[0].insertAdjacentHTML("afterend", _notes);
         if (_query) highlightSearchHits(card, _query);
         container.appendChild(card);
+        loadSnapshotImages(card);
     });
 
     // ── UNDO DRAWER: Excluded & Rejected Items ──

@@ -2635,6 +2635,9 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
     _fw_upper = str(framework or "").upper()
     _dispatch_framework = "pqc" if "PQC" in _fw_upper else "vapt"
     all_findings = []
+    # VAPT: each finding's screenshots from the report it was read from, by
+    # id() of its dict, until the finding is saved (vapt/snapshots.py).
+    _pending_snaps = {}
     resolved_ctrls = set()
     _seen_dedup_keys = set()
 
@@ -2979,6 +2982,18 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 all_findings.append(f_dict)
                 resolved_ctrls.add(c_id)
 
+            # The report's screenshots, each to the finding whose section it is
+            # in, with the report's caption. VAPT only; PQC is unchanged.
+            if _dispatch_framework == "vapt" and fd.get("bytes"):
+                from src.backend.vapt import snapshots as _snap_mod
+                if fname_lower.endswith(_snap_mod.REPORT_EXTS):
+                    _this_file = [d for d in all_findings if d.get("source_files") == fname]
+                    _found_snaps = _snap_mod.from_report(fname, fd["bytes"], _this_file)
+                    _pending_snaps.update(_found_snaps)
+                    if _found_snaps:
+                        print(f"[VAPT SNAPSHOTS] '{fname}': {sum(len(v) for v in _found_snaps.values())} "
+                              f"screenshot(s) for {len(_found_snaps)} finding(s).", flush=True)
+
         # ── Hybrid parser+LLM: opt-in remediation enrichment ─────────────────
         # Every field above -- severity, CVE list, control mapping, evidence --
         # came straight from the deterministic parsers and is already correct;
@@ -3254,7 +3269,21 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                         for _k, _v in finding_kwargs.items():
                             if isinstance(_v, str) and "\x00" in _v:
                                 finding_kwargs[_k] = _v.replace("\x00", "")
-                        db_write.add(Finding(**finding_kwargs))
+                        _new_row = Finding(**finding_kwargs)
+                        db_write.add(_new_row)
+                        # Its screenshots, stored beside the session's evidence.
+                        if _pending_snaps.get(id(f)):
+                            try:
+                                from src.backend.vapt import snapshots as _snap_mod
+                                db_write.flush()
+                                _new_row.poc_snapshots = _snap_mod.dump([
+                                    _snap_mod.store(report.id, _new_row.id, _s["data"], _s["ext"],
+                                                    _s.get("description") or "", source="report",
+                                                    source_file=f.get("source_files") or "", page=_s.get("page"))
+                                    for _s in _pending_snaps[id(f)]])
+                            except Exception as _snap_err:
+                                print(f"[VAPT SNAPSHOTS] Not saved for '{finding_kwargs.get('control_name')}': "
+                                      f"{_snap_err}", flush=True)
                     
                     # Update Compliance Score
                     db_write.query(ComplianceScore).filter(ComplianceScore.report_id == report.id).delete()
