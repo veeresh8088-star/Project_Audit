@@ -3444,11 +3444,19 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                 | (Finding.first_round.isnot(None))
                             ).update({Finding.retest_status: None, Finding.retest_history: None,
                                       Finding.first_round: None}, synchronize_session=False)
+                            # Version 1 is every finding the session holds after
+                            # this run: the rows written now and the ones kept from
+                            # before (saved to Shakthi). A re-run of a saved session
+                            # skips what it already holds, so counting only the rows
+                            # it wrote recorded "v1 · 0 found" on a session with 35.
+                            db_write.flush()
+                            _v1_rows = db_write.query(Finding.target).filter(
+                                Finding.report_id == report.id).all()
                             _hosts = set()
-                            for _f in all_findings:
-                                _hosts |= _rt.hosts_of(_f.get("target"))
+                            for (_t,) in _v1_rows:
+                                _hosts |= _rt.hosts_of(_t)
                             report.vapt_rounds_json = json.dumps([_rt.round_entry(
-                                1, _scanned_names, _scanned_ids, _hosts, len(all_findings))])
+                                1, _scanned_names, _scanned_ids, _hosts, len(_v1_rows))])
 
                     # Update Compliance Score
                     db_write.query(ComplianceScore).filter(ComplianceScore.report_id == report.id).delete()

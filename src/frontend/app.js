@@ -5468,13 +5468,29 @@ function vaptFindingsAsOf(list, k) {
         let best = null;
         (Array.isArray(f.retest_history) ? f.retest_history : []).forEach(h => {
             const r = Number(h && h.round) || 0;
-            if (r <= k && (!best || r >= best.round)) best = { round: r, status: h.status };
+            if (r <= k && (!best || r >= best.round)) best = { round: r, status: h.status, decision: h.decision };
         });
         const status = (best && best.status) || f.status;
         const closed = String(status || "").trim().toLowerCase() === "closed";
         const fr = closed ? "CLOSED" : (String(f.final_result || "").toUpperCase() === "CLOSED" ? "" : f.final_result);
-        return Object.assign({}, f, { status: status, final_result: fr });
+        const view = Object.assign({}, f, { status: status, final_result: fr });
+        // Rejected then and restored since: the decision as it was in this version
+        // (the finding itself no longer carries it), and no second Restore.
+        const d = best && best.decision;
+        if (d && isRejectedFinding(view)) {
+            Object.assign(view, { reject_reason: d.reason || "", review_note: d.comment || "",
+                                  verified_by: d.by || "", verified_date: d.on || "" });
+        }
+        if (isRejectedFinding(view) && !isRejectedFinding(f)) view._restored_later = vaptRestoredFrom(f) || {};
+        return view;
     });
+}
+
+// Where a finding put back into the latest version came from (Restore in an
+// older version): the version, the decision, who restored it and when.
+function vaptRestoredFrom(f) {
+    const e = (Array.isArray(f && f.retest_history) ? f.retest_history : []).find(h => h && h.restored_from);
+    return e ? e.restored_from : null;
 }
 
 function vaptRetestCounts() {
@@ -5522,7 +5538,8 @@ function renderVaptRetestBar() {
     let body;
     if (viewing < latest) {
         body = `<div class="vapt-retest-note">Showing <b>v${viewing}</b> as it stood on ${escapeHtml(vaptRetestDate(cur.date))}, read only. `
-            + `Switch to <b>v${latest}</b> to review and change findings.</div>`
+            + `Switch to <b>v${latest}</b> to review and change findings. A finding rejected here can be `
+            + `restored into v${latest} (its <b>Restore to v${latest}</b>, or tick several and restore them together).</div>`
             + vaptDecisionsNote(viewing);
     } else {
         const c = vaptRetestCounts();
@@ -5532,7 +5549,14 @@ function renderVaptRetestBar() {
                 + `onclick="toggleVaptRetestFilter('${k}')" style="color:${L.fg}; background:${L.bg};">`
                 + `<span class="n">${Number(c[k]) || 0}</span><span class="l">${escapeHtml(L.text)}</span><span class="d">${escapeHtml(L.hint)}</span></button>`;
         }).join("") + `</div>`;
-        const kept = Number(((cur.counts || {}).excluded)) || 0;
+        // Kept out by the retest, less those restored since from an older version.
+        const restored = (vaptAllFindings || []).filter(f => (Array.isArray(f.retest_history) ? f.retest_history : [])
+            .some(h => h && h.restored_from && Number(h.round) === viewing)).length;
+        const kept = Math.max(0, (Number(((cur.counts || {}).excluded)) || 0) - restored);
+        if (restored > 0 && viewing > 1) {
+            body += `<div class="vapt-retest-note vapt-retest-restored">${restored} finding${restored === 1 ? "" : "s"} rejected in an `
+                + `earlier version ${restored === 1 ? "was" : "were"} restored into v${viewing}, marked “Restored from v…”, for review.</div>`;
+        }
         if (kept > 0 && viewing > 1) {
             body += `<div class="vapt-retest-note vapt-retest-excluded">v${viewing} found <b>${kept}</b> finding${kept === 1 ? "" : "s"} `
                 + `again that ${kept === 1 ? "was" : "were"} rejected in an earlier version. `
@@ -5589,6 +5613,9 @@ function vaptExportParams() {
 
 function setVaptViewRound(n) {
     vaptViewRound = (Number(n) >= vaptLatestRound()) ? null : Number(n);
+    // Ticks belong to the version they were made in: Restore acts on an older
+    // version's rejected findings, Accept / Reject on the latest's open ones.
+    selectedFindingIds.clear();
     vaptRetestFilter = "";
     findingsList = vaptViewRound ? vaptFindingsAsOf(vaptAllFindings, vaptViewRound) : vaptAllFindings;
     renderVaptRetestBar();
@@ -5605,6 +5632,7 @@ function toggleVaptRetestFilter(k) {
 const VAPT_HISTORY_WORDS = {
     found: "Found", not_found: "Not found (host rescanned)",
     not_scanned: "Host not scanned", reported_closed: "Reported closed",
+    restored: "Restored",
 };
 const VAPT_HISTORY_NOTES = {
     fixed: "Closed by the retest. Reopen it with Modify if the scanner only missed it.",
@@ -5621,7 +5649,9 @@ function vaptRetestHistoryHtml(f) {
     const dates = {};
     vaptRounds.forEach(r => { dates[Number(r.round)] = r.date; });
     const steps = hist.map(h => `<span class="vapt-step">v${Number(h.round) || "?"} · ${escapeHtml(vaptRetestDate(dates[Number(h.round)] || h.date))}: `
-        + `<b>${escapeHtml(VAPT_HISTORY_WORDS[h.state] || h.state || "")}</b></span>`).join(`<span class="vapt-step-arrow">→</span>`);
+        + `<b>${escapeHtml(VAPT_HISTORY_WORDS[h.state] || h.state || "")}</b>`
+        + (h.restored_from ? ` · restored from v${Number(h.restored_from.round) || "?"}` : "")
+        + `</span>`).join(`<span class="vapt-step-arrow">→</span>`);
     const note = VAPT_HISTORY_NOTES[f.retest_status] || "";
     return `<div class="vapt-retest-history"><label>↻ Retest history</label><div class="vapt-steps">${steps}</div>`
         + (note ? `<p>${escapeHtml(note)}</p>` : "") + `</div>`;
@@ -7582,8 +7612,13 @@ function renderFindingsList() {
     const _addVulnBtn = document.getElementById("btn-add-vulnerability");
     if (_addVulnBtn) _addVulnBtn.style.display = (isVaptOnlySession() && !_readOnly) ? "inline-block" : "none";
     const _selAllBox = document.getElementById("select-all-shown");
-    if (_selAllBox && _selAllBox.parentElement) _selAllBox.parentElement.style.display = _readOnly ? "none" : "flex";
-    if (_readOnly && selectedFindingIds.size) selectedFindingIds.clear();
+    if (_selAllBox && _selAllBox.parentElement) _selAllBox.parentElement.style.display = "flex";
+    // The bulk bar offers what the view allows: Accept / Reject in the latest
+    // version, Restore into the latest in an older one.
+    document.querySelectorAll(".bulk-latest-only").forEach(el => { el.style.display = _readOnly ? "none" : ""; });
+    document.querySelectorAll(".bulk-older-only").forEach(el => { el.style.display = _readOnly ? "" : "none"; });
+    const _restoreSelBtn = document.getElementById("bulk-restore-latest");
+    if (_restoreSelBtn) _restoreSelBtn.innerText = `↺ Restore selected to v${typeof vaptLatestRound === "function" ? vaptLatestRound() : ""}`;
 
     if (!list || list.length === 0) {
         calculateSeverityStats(_allCards);
@@ -7602,9 +7637,12 @@ function renderFindingsList() {
     const _rejectedAsCards = _readOnly || valLower.startsWith("rejected");
     const { expandedCards, excludedCards } = expandFindingCards(list, { rejectedAsCards: _rejectedAsCards });
     // "Select all shown" ticks the open cards only -- not rejected findings,
-    // which Accept all would otherwise un-reject.
-    window._shownFindingIds = new Set(expandedCards.filter(c => !isRejectedFinding(c.originalFinding))
-        .map(c => c.originalFinding.id));
+    // which Accept all would otherwise un-reject. In an older version it ticks
+    // the rejected ones still out of the latest: the only thing to do there is
+    // to restore them.
+    window._shownFindingIds = new Set(expandedCards.filter(c => _readOnly
+        ? (isRejectedFinding(c.originalFinding) && !c.originalFinding._restored_later)
+        : !isRejectedFinding(c.originalFinding)).map(c => c.originalFinding.id));
 
     expandedCards.forEach(item => {
         const f = item.originalFinding;
@@ -8163,6 +8201,10 @@ function renderFindingsList() {
         }
         const _rejected = isRejectedFinding(f);
         if (!_readOnly && !_rejected) card.prepend(findingSelectStrip(f));
+        // An older version: a rejected finding can be ticked to restore it into the latest.
+        else if (_readOnly && _rejected && !f._restored_later) card.prepend(findingSelectStrip(f, { likeButton: false }));
+        const _restoredNote = _readOnly ? "" : restoredFromHtml(f);
+        if (_restoredNote && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _restoredNote);
         const _notes = loopNotesHtml(f);
         if (_notes && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _notes);
         const _before = rejectedBeforeHtml(f);
@@ -8340,7 +8382,15 @@ function isRejectedFinding(f) {
 
 // The top of a rejected finding's card: rejected, why, by whom and when.
 function rejectedBannerHtml(f, readOnly) {
-    const restore = readOnly ? "" : `<button type="button" onclick="restoreFindingCard(${Number(f.id) || 0})" style="margin-left:auto; font-size:0.74rem; padding:3px 10px; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.12); color:#059669; font-weight:700; cursor:pointer;">↺ Restore / Undo</button>`;
+    const _btn = "margin-left:auto; font-size:0.74rem; padding:3px 10px; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.12); color:#059669; font-weight:700; cursor:pointer;";
+    let restore = `<button type="button" onclick="restoreFindingCard(${Number(f.id) || 0})" style="${_btn}">↺ Restore / Undo</button>`;
+    if (readOnly) {
+        // An older version: undone here, the finding goes back into the latest.
+        const r = f._restored_later;
+        restore = r ? `<span class="restored-later" style="margin-left:auto; font-size:0.74rem; color:#059669; font-weight:700;">↺ Restored to v${vaptLatestRound()}`
+                + `${r.restored_by ? " by " + escapeHtml(r.restored_by) : ""}${r.restored_on ? " on " + escapeHtml(r.restored_on) : ""}</span>`
+            : `<button type="button" class="btn-restore-latest" onclick="restoreToLatestVersion([${Number(f.id) || 0}])" style="${_btn}">↺ Restore to v${vaptLatestRound()}</button>`;
+    }
     return `<div class="rejected-banner" style="display:flex; align-items:flex-start; gap:10px; margin:8px 14px 0; padding:8px 12px; border-radius:6px; background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.35); font-size:0.8rem; color:var(--text-main);">`
         + `<div><b style="color:#dc2626;">🚫 Rejected${f.reject_reason ? " — " + escapeHtml(f.reject_reason) : ""}</b>`
         + `${rejectWhyHtml(Object.assign({}, f, { reject_reason: "" }))}${decidedByHtml(f)}</div>${restore}</div>`;
@@ -8355,8 +8405,65 @@ function decidedByHtml(f) {
         + `${who ? "by " + escapeHtml(who) : ""}${who && when ? " " : ""}${when ? "on " + escapeHtml(when) : ""}</span>`;
 }
 
+// A finding put back into the latest version from an older one: where it came
+// from, the decision it had there, and that it wants reviewing.
+function restoredFromHtml(f) {
+    const r = vaptRestoredFrom(f);
+    if (!r) return "";
+    return `<div class="restored-from" style="margin:8px 14px 0; padding:8px 12px; border-radius:6px; background:rgba(245,158,11,0.10); `
+        + `border:1px solid rgba(245,158,11,0.45); font-size:0.8rem; color:var(--text-main);">`
+        + `<b>⚠ Restored from v${Number(r.round) || "?"}</b> — rejected there${r.reason ? " as " + escapeHtml(String(r.reason).toLowerCase()) : ""}`
+        + `${r.by ? " by " + escapeHtml(r.by) : ""}${r.on ? " on " + escapeHtml(r.on) : ""}`
+        + `${r.comment ? " (“" + escapeHtml(r.comment) + "”)" : ""}; put back into this version`
+        + `${r.restored_by ? " by " + escapeHtml(r.restored_by) : ""}${r.restored_on ? " on " + escapeHtml(r.restored_on) : ""}. `
+        + `Review it: accept it, or reject it again.</div>`;
+}
+
+// Restore, from an older version, findings rejected there and kept out of the
+// later versions: each goes back into the latest version, open for review. The
+// older version keeps showing the decision as it was.
+async function restoreToLatestVersion(ids) {
+    ids = (ids || []).map(Number).filter(Boolean);
+    if (!ids.length) return;
+    const from = Number(vaptViewRound) || 1;
+    const latest = vaptLatestRound();
+    const n = ids.length;
+    if (!confirm(`Restore ${n} finding${n === 1 ? "" : "s"} rejected in v${from} to v${latest}?\n\n`
+        + `${n === 1 ? "It was" : "They were"} rejected in v${from} and kept out of the later versions. Restoring puts `
+        + `${n === 1 ? "it" : "them"} back into v${latest} (the latest version) as open, marked "Restored from v${from}", `
+        + `for you to review there. v${from} keeps showing ${n === 1 ? "it" : "them"} as rejected then.`)) return;
+    let ok = 0;
+    const errors = [];
+    for (const id of ids) {
+        const f = (vaptAllFindings || []).find(x => x.id === id) || (findingsList || []).find(x => x.id === id) || {};
+        try {
+            const res = await authFetch(`${API_BASE}/audit/findings/${id}/restore-to-latest`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ from_round: from, status: statusBeforeReview(f) })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) ok++;
+            else errors.push(formatApiError(data.detail, `the server answered ${res.status}.`));
+        } catch (e) {
+            errors.push(e.message);
+        }
+    }
+    ids.forEach(id => selectedFindingIds.delete(id));
+    await loadFindings();
+    const failed = n - ok;
+    showToast(`Restored ${ok} finding${ok === 1 ? "" : "s"} to v${latest}`
+        + (failed ? ` (${failed} not restored: ${errors[0] || "unknown error"})` : "")
+        + `. Switch to v${latest} to review ${ok === 1 ? "it" : "them"}.`, failed ? "error" : "success");
+}
+
+async function bulkRestoreSelectedToLatest() {
+    await restoreToLatestVersion(Array.from(selectedFindingIds));
+}
+
 // The tick and "Select all like this" at the top of a card.
-function findingSelectStrip(f) {
+function findingSelectStrip(f, opts) {
+    const likeButton = !(opts && opts.likeButton === false);
     const strip = document.createElement("div");
     strip.className = "finding-select-strip";
     strip.style.cssText = "display:flex; align-items:center; gap:12px; padding:6px 14px; border-bottom:1px solid rgba(148,163,184,0.15); font-size:0.78rem; color:var(--text-muted);";
@@ -8366,9 +8473,9 @@ function findingSelectStrip(f) {
             <input type="checkbox" class="finding-select" data-fid="${f.id}" ${checked}
                    onchange="toggleFindingSelection(${f.id}, this.checked)"> Select
         </label>
-        <button type="button" class="btn-select-like" onclick="selectFindingsLike(${f.id})"
+        ${likeButton ? `<button type="button" class="btn-select-like" onclick="selectFindingsLike(${f.id})"
                 title="Tick every finding of this same type"
-                style="background:none; border:none; color:#3b82f6; font-weight:600; font-size:0.76rem; cursor:pointer; padding:0;">⧉ Select all like this</button>`;
+                style="background:none; border:none; color:#3b82f6; font-weight:600; font-size:0.76rem; cursor:pointer; padding:0;">⧉ Select all like this</button>` : ""}`;
     return strip;
 }
 
