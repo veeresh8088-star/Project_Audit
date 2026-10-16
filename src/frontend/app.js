@@ -1862,6 +1862,34 @@ async function downloadScopeTemplate() {
 function openBrandingModal() {
     const modal = document.getElementById("branding-modal");
     if (modal) modal.style.display = "flex";
+    refreshSavedLogoPreviews();
+}
+
+// The logos saved on the server, shown when the window opens. The previews came
+// only from a file just picked, so after a reload the window showed the
+// placeholder and no Reset button while the reports kept using the saved logo.
+async function refreshSavedLogoPreviews() {
+    const slots = [
+        { kind: "auditor", preview: "meta-logo-preview", tag: "logo-status-tag", reset: "btn-reset-logo" },
+        { kind: "auditee", preview: "meta-auditee-logo-preview", tag: "auditee-logo-status-tag", reset: "btn-reset-auditee-logo" },
+    ];
+    for (const s of slots) {
+        let url = "";
+        try {
+            const res = await authFetch(`${API_BASE}/audit/upload-logo?kind=${s.kind}`);
+            if (res.ok) url = URL.createObjectURL(await res.blob());
+        } catch (e) { }
+        const preview = document.getElementById(s.preview);
+        const tag = document.getElementById(s.tag);
+        const reset = document.getElementById(s.reset);
+        if (preview) {
+            if (preview.dataset.savedLogoUrl) URL.revokeObjectURL(preview.dataset.savedLogoUrl);
+            preview.dataset.savedLogoUrl = url;
+            preview.src = url || "/static/placeholder_logo.svg";
+        }
+        if (tag) tag.style.display = url ? "inline-block" : "none";
+        if (reset) reset.style.display = url ? "block" : "none";
+    }
 }
 
 // ── Report details are kept, and the client's are kept per session ──────────────
