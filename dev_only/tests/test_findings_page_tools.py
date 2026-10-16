@@ -86,8 +86,10 @@ def test_the_reject_window_opens_over_the_page_not_below_it():
     assert "position: fixed" in tag and "inset: 0" in tag and "z-index" in tag
 
 
-def test_the_rejected_list_says_why():
-    assert "rejectWhyHtml(item.finding)" in _fn("renderFindingsList")
+def test_the_rejected_list_says_why_who_and_when():
+    assert "${rejectWhyHtml(item.finding)}${decidedByHtml(item.finding)}" in _fn("renderFindingsList")
+    by = _fn("decidedByHtml")
+    assert "f.verified_by" in by and "f.verified_date" in by
     why = _fn("rejectWhyHtml")
     assert "reject_reason" in why and "review_note" in why
 

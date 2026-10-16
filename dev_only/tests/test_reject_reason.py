@@ -78,6 +78,15 @@ def test_reject_keeps_the_reason_the_comment_and_the_verdict(db):
     assert any(r.reject_reason == "False positive" and r.auditor_comments == "NTP shows synchronized: yes" for r in fb)
 
 
+def test_the_rejection_records_who_and_when(db):
+    S, fid = db
+    _put(fid, status="Rejected", reject_reason="Out of scope", comment="server decommissioned")
+    s = S()
+    f = s.get(Finding, fid)
+    s.close()
+    assert f.verified_by == "lead.auditor" and f.verified_date is not None
+
+
 def test_restore_forgets_the_reason(db):
     S, fid = db
     _put(fid, status="Rejected", reject_reason="Out of scope", comment="server decommissioned")
