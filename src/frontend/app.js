@@ -3142,8 +3142,10 @@ async function loadFrameworkControls() {
 
                 const ctrlId = c.control_id || c.sl;
                 const ctrlName = c.label || c.control_name || "";
-                label.innerText = `${ctrlName} (${ctrlId})`;
-                label.title = `${ctrlId}: ${ctrlName}`;
+                // A custom control's label carries its own number ("Name (5.99) [Custom]");
+                // its sl is an internal 10000+ index, shown as "(10000)".
+                label.innerText = c.custom ? ctrlName : `${ctrlName} (${ctrlId})`;
+                label.title = c.custom ? ctrlName : `${ctrlId}: ${ctrlName}`;
 
                 itemDiv.appendChild(input);
                 itemDiv.appendChild(label);
