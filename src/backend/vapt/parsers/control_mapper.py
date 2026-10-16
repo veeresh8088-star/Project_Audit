@@ -1020,9 +1020,13 @@ def get_actionable_remediation(finding: Finding) -> str:
                 return _CWE_REMEDIATION[cwe]
 
     if not _is_pqc:
-        for key, guidance in _REMEDIATION_TEMPLATES.items():
+        # The most specific key first. In table order "ssl" came before
+        # "self-signed", so "SSL Self-Signed Certificate" was told to upgrade
+        # to TLS 1.2 and disable TLS 1.0 -- steps for a protocol finding, not a
+        # certificate one.
+        for key in sorted(_REMEDIATION_TEMPLATES, key=len, reverse=True):
             if re.search(rf'\b{re.escape(key)}\b', combined):
-                return guidance
+                return _REMEDIATION_TEMPLATES[key]
 
     # No keyword template matched.
     #
