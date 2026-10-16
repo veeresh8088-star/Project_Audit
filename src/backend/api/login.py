@@ -307,9 +307,24 @@ def api_get_auditees(request: Request):
         finally:
             db.close()
 
+# An account with no authenticator set up has nothing to prove a reset with.
+_NO_AUTHENTICATOR = ("This account has no authenticator app set up, so it cannot be reset here. "
+                     "Contact your administrator to reset the password.")
+
+
 @router.post("/forgot-password/request")
 def api_forgot_password_request(req: ForgotPasswordRequest, request: Request):
-    """Fetches user's Google Authenticator QR Code & Secret for TOTP password recovery."""
+    """First step of a password reset: is the account there and able to reset itself?
+
+    The reset is proved with the 6-digit code from the authenticator app the account
+    set up when it registered (api_forgot_password_reset). This step used to answer
+    with that authenticator's secret and QR code -- to anyone who typed the
+    username, signed in or not -- so whoever knew a username could make a valid
+    code, set a new password and sign in as the account. It also created a secret
+    for an account that had none, enrolling an authenticator for that caller.
+    Nothing about the authenticator is sent back now and nothing is created; an
+    account without an authenticator is reset by the administrator.
+    """
     # Rate limiting -- unlike /login and /verify-otp, this endpoint previously had
     # none at all, allowing unlimited username enumeration/probing.
     client_ip = request.client.host if request.client else "unknown"
@@ -321,26 +336,12 @@ def api_forgot_password_request(req: ForgotPasswordRequest, request: Request):
             u = db.query(User).filter(User.username == req.username).first()
             if not u:
                 raise HTTPException(status_code=404, detail="Account not found. Please check your username and try again.")
-            
-            secret = u.totp_secret
-            if not secret:
-                secret = pyotp.random_base32()
-                u.totp_secret = secret
-                db.commit()
-                
-            totp = pyotp.totp.TOTP(secret)
-            uri = totp.provisioning_uri(name=u.username, issuer_name="AICyberAuditBox")
-            img = qrcode.make(uri)
-            buf = BytesIO()
-            img.save(buf, format="PNG")
-            qr_base64 = f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('utf-8')}"
-            
+            if not u.totp_secret:
+                raise HTTPException(status_code=400, detail=_NO_AUTHENTICATOR)
             return {
                 "success": True,
                 "username": u.username,
-                "totp_secret": secret,
-                "qr_code_base64": qr_base64,
-                "message": "Scan QR Code with Google Authenticator or enter 6-digit TOTP code to recover password."
+                "message": "Enter the current 6-digit code from your authenticator app and a new password."
             }
         finally:
             db.close()
@@ -365,23 +366,23 @@ def api_forgot_password_reset(req: ResetPasswordTOTPRequest, request: Request):
             u = db.query(User).filter(User.username == req.username).first()
             if not u:
                 raise HTTPException(status_code=404, detail=f"Username '{req.username}' not found.")
-            
-            secret = u.totp_secret
-            if not secret:
-                secret = pyotp.random_base32()
-                u.totp_secret = secret
-                db.commit()
-                
-            totp = pyotp.TOTP(secret)
+
+            # Only the authenticator the account already set up proves the reset.
+            # A secret is never created here: a new one would be a fresh enrolment
+            # by whoever is calling, not proof that they own the account.
+            if not u.totp_secret:
+                raise HTTPException(status_code=400, detail=_NO_AUTHENTICATOR)
+
+            totp = pyotp.TOTP(u.totp_secret)
             # Verify live TOTP code only — no demo bypass codes
             is_valid = totp.verify(req.otp_code.strip(), valid_window=5)
-            
+
             if not is_valid:
                 raise HTTPException(status_code=401, detail="Invalid Google Authenticator TOTP code. Please try again.")
-                
+
             u.password_hash = _hash_pw(req.new_password)
             db.commit()
-            
+
             return {
                 "success": True,
                 "message": f"Password for user '{u.username}' successfully reset! You can now log in."
