@@ -255,7 +255,10 @@ def api_get_framework_controls(request: Request):
         for uc in USE_CASES:
             combined.append({"sl": uc["sl"], "use_case": uc["use_case"], "label": uc["label"], "category": uc["category"]})
         for c in customs:
-            combined.append({"sl": c["sl"], "use_case": c["use_case"], "label": c["label"], "category": c["category"]})
+            # "custom": the page shows a custom control by its own label ("Name (5.99)
+            # [Custom]"); its sl is an internal 10000+ index, not a number to show.
+            combined.append({"sl": c["sl"], "use_case": c["use_case"], "label": c["label"], "category": c["category"],
+                             "custom": True})
         return {"success": True, "controls": combined}
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to load framework controls.")
