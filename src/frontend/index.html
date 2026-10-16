@@ -1697,10 +1697,10 @@
                 <div>
                     <h3
                         style="margin: 0; color: #f8fafc; font-size: 1.25rem; font-weight: 800; display: flex; align-items: center; gap: 8px;">
-                        <span>Target Audit Scope Selector (108 Controls)</span>
+                        <span>Target Audit Scope</span>
                     </h3>
-                    <p style="margin: 4px 0 0 0; font-size: 0.78rem; color: #94a3b8;">Select, filter, or search all 108
-                        ISO 27001 & VAPT penetration testing controls</p>
+                    <p style="margin: 4px 0 0 0; font-size: 0.78rem; color: #94a3b8;">The controls of the framework
+                        chosen in the sidebar. A tick here is the same tick as in the sidebar list.</p>
                 </div>
                 <button onclick="closeScopeSelectorModal()"
                     style="background: transparent; border: none; color: #94a3b8; font-size: 1.3rem; cursor: pointer; padding: 4px;">✕</button>
@@ -1709,20 +1709,21 @@
             <!-- Controls Filter & Search Bar -->
             <div style="display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center;">
                 <input type="text" id="modal-control-search"
-                    placeholder="Search control ID (e.g. A.5.1, VAPT-1, password)..."
+                    placeholder="Search by control number or name (e.g. 8.13, backup)..."
                     oninput="filterModalControlsGrid()"
                     style="flex: 1; min-width: 240px; padding: 8px 14px; font-size: 0.84rem; border-radius: 10px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.25); color: #fff;">
 
                 <div style="display: flex; gap: 6px;">
-                    <button type="button" class="btn-secondary active" id="modal-filter-all"
-                        onclick="filterModalDomain('All')" style="padding: 6px 12px; font-size: 0.78rem;">All
-                        (108)</button>
-                    <button type="button" class="btn-secondary" id="modal-filter-iso"
-                        onclick="filterModalDomain('ISO 27001')" style="padding: 6px 12px; font-size: 0.78rem;">In-Scope
-                        (93)</button>
-                    <button type="button" class="btn-secondary" id="modal-filter-vapt"
-                        onclick="filterModalDomain('VAPT')" style="padding: 6px 12px; font-size: 0.78rem;">VAPT
-                        (15)</button>
+                    <select id="modal-clause-filter" onchange="filterModalControlsGrid()"
+                        style="padding: 7px 10px; font-size: 0.78rem; border-radius: 8px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.25); color: #fff;">
+                        <option value="">All clauses</option>
+                    </select>
+                    <select id="modal-show-filter" onchange="filterModalControlsGrid()"
+                        style="padding: 7px 10px; font-size: 0.78rem; border-radius: 8px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.25); color: #fff;">
+                        <option value="all">All controls</option>
+                        <option value="selected">Selected</option>
+                        <option value="unselected">Not selected</option>
+                    </select>
                 </div>
 
                 <div style="display: flex; gap: 6px; margin-left: auto;">
@@ -1732,6 +1733,10 @@
                         style="padding: 6px 12px; font-size: 0.78rem;">Clear All</button>
                 </div>
             </div>
+
+            <!-- Said when the run will not use these ticks (Control mode with a checklist) -->
+            <div id="modal-scope-note"
+                style="display: none; margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; font-size: 0.78rem;"></div>
 
             <!-- 3-Column Scrollable Controls Grid -->
             <div id="modal-controls-grid"
@@ -1744,8 +1749,7 @@
                 style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px; border-top: 1px solid rgba(148, 163, 184, 0.15); padding-top: 14px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <span id="modal-selected-count-badge" class="badge-pill"
-                        style="font-size: 0.8rem; padding: 6px 12px; color: #60a5fa; border-color: rgba(96,165,250,0.3);">108
-                        of 108 Controls Selected</span>
+                        style="font-size: 0.8rem; padding: 6px 12px; color: #60a5fa; border-color: rgba(96,165,250,0.3);"></span>
                 </div>
                 <div style="display: flex; gap: 10px;">
                     <button type="button" class="btn-secondary" onclick="closeScopeSelectorModal()">Cancel</button>
