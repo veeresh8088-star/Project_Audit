@@ -462,11 +462,6 @@ async function initializeDashboard(user) {
     if (!window._recentSessionsInterval) {
         window._recentSessionsInterval = setInterval(loadRecentSessions, 10000);
     }
-
-    // Load Chat History list
-    if (user.role !== "auditee") {
-        loadChatSessions();
-    }
 }
 
 function setupTabs(role) {
@@ -568,8 +563,6 @@ function switchTab(tabId, tabBtn) {
         loadAuditeeDocumentHistory();
     } else if (tabId === "tab-auditee-docs") {
         loadAuditeeSessionsList();
-    } else if (tabId === "tab-ai-chat") {
-        loadChatSessions();
     }
 }
 
@@ -8860,63 +8853,6 @@ async function handleEditFindingSubmit(e) {
     }
 }
 
-// ── AI ASSISTANT CHAT ENGINE ──
-
-async function sendChatMessage() {
-    const input = document.getElementById("chat-input");
-    const msg = input.value.trim();
-    if (!msg) return;
-
-    input.value = "";
-
-    const feed = document.getElementById("chat-feed-box");
-
-    // Append User Message
-    const userDiv = document.createElement("div");
-    userDiv.className = "chat-bubble user";
-    userDiv.innerHTML = `<p>${escapeHtml(msg)}</p>`;
-    feed.appendChild(userDiv);
-    feed.scrollTop = feed.scrollHeight;
-
-    // Show Thinking indicator
-    const indicator = document.getElementById("chat-generating-indicator");
-    indicator.style.display = "block";
-
-    const model = document.getElementById("llm-model-select").value;
-
-    try {
-        const response = await authFetch(`${API_BASE}/audit/chats/send`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                session_id: activeSessionId,
-                message: msg,
-                model_choice: model,
-                username: currentUser.username
-            })
-        });
-
-        const data = await response.json();
-        indicator.style.display = "none";
-
-        if (data.success) {
-            const aiDiv = document.createElement("div");
-            aiDiv.className = "chat-bubble assistant";
-            aiDiv.innerHTML = `<p>${escapeHtml(data.response)}</p>`;
-            feed.appendChild(aiDiv);
-            feed.scrollTop = feed.scrollHeight;
-        } else {
-            throw new Error(data.detail);
-        }
-    } catch (err) {
-        indicator.style.display = "none";
-        const errDiv = document.createElement("div");
-        errDiv.className = "chat-bubble assistant error-msg";
-        errDiv.innerHTML = `<p>Error: ${err.message}. Ollama server might be offline.</p>`;
-        feed.appendChild(errDiv);
-    }
-}
-
 // ── ADMIN-EDITABLE UPLOAD LIMIT SETTINGS ──
 
 const UPLOAD_SETTING_LABELS = {
@@ -10122,148 +10058,6 @@ async function importFeedbackBackup(event) {
     }
 }
 
-async function loadChatSessions() {
-    const sidebar = document.getElementById("chat-history-sidebar");
-    if (!sidebar) return;
-    sidebar.innerHTML = "<div style='font-size:11px;color:var(--text-muted);padding:8px;'>Loading history...</div>";
-
-    try {
-        const response = await authFetch(`${API_BASE}/audit/chats/sessions`);
-        const data = await response.json();
-
-        if (data.success) {
-            sidebar.innerHTML = "";
-            if (data.sessions.length === 0) {
-                sidebar.innerHTML = "<div style='font-size:11px;color:var(--text-muted);padding:8px;text-align:center;'>No conversations yet.</div>";
-                return;
-            }
-
-            data.sessions.forEach(s => {
-                const item = document.createElement("div");
-                item.className = `chat-session-item ${s.session_id === activeSessionId ? 'active' : ''}`;
-                item.onclick = () => selectChatSession(s.session_id);
-
-                const safeSessTitle = escapeHtml(s.session_title || "");
-                item.innerHTML = `
-                    <div style="display:flex; align-items:center; gap:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">
-                        <span>💬</span>
-                        <span title="${safeSessTitle}">${safeSessTitle.slice(0, 18)}${safeSessTitle.length > 18 ? '...' : ''}</span>
-                    </div>
-                    <button style="background:none; border:none; color:var(--text-muted); font-size:0.75rem; cursor:pointer;" onclick="clearChatSession('${escapeHtml(s.session_id).replace(/'/g, "\\'")}', event)">🗑️</button>
-                `;
-                sidebar.appendChild(item);
-            });
-        } else {
-            sidebar.innerHTML = "<div style='font-size:11px;color:var(--error);padding:8px;'>Failed to load history.</div>";
-        }
-    } catch (err) {
-        sidebar.innerHTML = `<div style='font-size:11px;color:var(--error);padding:8px;'>Error: ${err.message}</div>`;
-    }
-}
-
-async function selectChatSession(sessionId) {
-    activeSessionId = sessionId;
-
-    // Refresh active session badge and workspace details
-    document.getElementById("active-session-badge").innerText = `Session ID: ${activeSessionId}`;
-
-    // Highlight active chat session card
-    document.querySelectorAll(".chat-session-item").forEach(item => item.classList.remove("active"));
-    loadChatSessions(); // will refresh active class list
-
-    // Reload relevant evidence files & findings for the selected conversation context
-    loadEvidenceFileList();
-    loadFindings();
-
-    const feed = document.getElementById("chat-feed-box");
-    feed.innerHTML = "<div class='empty-state'>Loading conversation...</div>";
-
-    try {
-        const response = await authFetch(`${API_BASE}/audit/chats/history?session_id=${sessionId}&username=${encodeURIComponent(currentUser.username || '')}`);
-        const data = await response.json();
-
-        if (data.success) {
-            feed.innerHTML = "";
-            if (data.messages.length === 0) {
-                feed.innerHTML = `
-                    <div class="chat-bubble assistant">
-                        <p>Hello! I am your lead auditor AI assistant. Ask me anything about the uploaded evidence policies against standard compliance controls.</p>
-                    </div>
-                `;
-                return;
-            }
-
-            data.messages.forEach(m => {
-                if (m.role === "findings_snapshot") return; // skip internal snapshots
-                const bubble = document.createElement("div");
-                bubble.className = `chat-bubble ${m.role === 'user' ? 'user' : 'assistant'}`;
-                bubble.innerHTML = `<p>${escapeHtml(m.content)}</p>`;
-                feed.appendChild(bubble);
-            });
-            feed.scrollTop = feed.scrollHeight;
-        }
-    } catch (err) {
-        feed.innerHTML = `<div class="error-msg">Error loading messages: ${err.message}</div>`;
-    }
-}
-
-async function startNewChatSession() {
-    // Generate a fresh session ID
-    const newSessionId = 'chat_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-
-    // Post to register audit report session on backend
-    const body = new FormData();
-    body.append("session_title", "Custom AI Chat Conversation");
-    body.append("framework", "ISO 27001");
-    body.append("username", currentUser.username);
-
-    try {
-        const response = await authFetch(`${API_BASE}/audit/sessions`, {
-            method: "POST",
-            body: body
-        });
-        const data = await response.json();
-        if (data.success) {
-            // Override report session ID
-            activeSessionId = data.session_id;
-
-            // Reload sidebar list and select the new blank session
-            await selectChatSession(activeSessionId);
-            alert("✅ Switched to a fresh new AI conversation session!");
-        }
-    } catch (err) {
-        alert(`Failed to initialize new session: ${err.message}`);
-    }
-}
-
-async function clearChatSession(sessionId, event) {
-    if (event) event.stopPropagation(); // prevent clicking session activation
-
-    if (!confirm("Are you sure you want to clear conversation messages and checkpoints for this session?")) return;
-
-    const body = new FormData();
-    body.append("session_id", sessionId);
-    if (currentUser && currentUser.username) body.append("username", currentUser.username);
-
-    try {
-        const response = await authFetch(`${API_BASE}/audit/chats/clear`, {
-            method: "POST",
-            body: body
-        });
-        const data = await response.json();
-        if (data.success) {
-            if (sessionId === activeSessionId) {
-                // If currently active chat deleted, start a new one
-                startNewChatSession();
-            } else {
-                loadChatSessions();
-            }
-        }
-    } catch (err) {
-        alert(err.message);
-    }
-}
-
 function getBrandingQueryParams() {
     const firm = encodeURIComponent(document.getElementById("brand-firm")?.value || "");
     const auditor = encodeURIComponent(document.getElementById("brand-auditor")?.value || "");
@@ -10411,22 +10205,6 @@ async function exportFindingsCSV() {
     }
 }
 
-function toggleChatSidebar() {
-    const sidebar = document.querySelector(".chat-sidebar");
-    const toggleText = document.getElementById("toggle-sidebar-text");
-    const container = document.querySelector(".chat-container");
-
-    if (sidebar.style.display === "none") {
-        sidebar.style.display = "flex";
-        container.style.gridTemplateColumns = "240px 1fr";
-        toggleText.innerText = "Hide Recents";
-    } else {
-        sidebar.style.display = "none";
-        container.style.gridTemplateColumns = "1fr";
-        toggleText.innerText = "Show Recents";
-    }
-}
-
 /* ── INSTANT THEME SWITCHER (DARK / LIGHT) ── */
 function toggleAppTheme() {
     const currentTheme = document.documentElement.getAttribute("data-theme") || (document.body.classList.contains("light-theme") ? "light" : "dark");
@@ -10501,7 +10279,6 @@ function updateCopilotContextBadge() {
     else if (activeTab === "tab-upload-evidence") tabName = "Auditee Document Uploads";
     else if (activeTab === "tab-audit-report") tabName = "Audit Delivery Report";
     else if (activeTab === "tab-manage-controls") tabName = "Controls Management";
-    else if (activeTab === "tab-ai-chat") tabName = "Full AI Chat Assistant";
 
     badge.innerText = `📍 Active Context: ${tabName}`;
 }
