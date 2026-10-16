@@ -991,6 +991,8 @@ function _setRunLockedInputs(locked) {
         // (lockScopeDisplayToCheckpoint) ever disabled these; a normal scan start
         // never did.
         "btn-select-all-controls", "btn-clear-all-controls", "controls-search-input",
+        // The larger scope window writes the same ticks, so it closes with them.
+        "btn-edit-scope",
         // The Excel scoping matrix, and the two ways in beside it. These stayed
         // live while a scan ran: the dropzone is a div with its own onclick, so
         // disabling the buttons around it left the box itself clickable, and
@@ -2995,6 +2997,7 @@ async function loadFrameworkControls() {
 
             const accordionCard = document.createElement("div");
             accordionCard.className = "clause-accordion-card";
+            accordionCard.dataset.clause = clauseTitle;      // the scope window's clause filter
             accordionCard.style.cssText = "margin-bottom: 8px; border-radius: 10px; overflow: hidden;";
 
             const contentId = `clause_body_${idx}`;
@@ -10191,17 +10194,31 @@ async function handleActivateLicenseSubmit(e) {
     }
 }
 
-// ── TARGET AUDIT SCOPE SELECTOR MODAL (108 CONTROLS) HANDLERS ──
+// ── TARGET AUDIT SCOPE: the sidebar's control list in a larger window ──
+// This window used to draw a list of its own -- 108 made-up "A.x.y Security
+// Control" entries and 15 VAPT names that are not the catalogue's -- with every
+// box ticked, and Save only said "Scope saved": the audit never saw any of it,
+// while opening the window rewrote the sidebar's "n/N" count with its numbers.
+// It now shows the sidebar's own controls (the framework chosen there, custom
+// controls included), ticked as they are there; Save sets the same ticks in the
+// sidebar list, which is what the scan reads; Cancel changes nothing.
 let modalSelectedControls = new Set();
-let modalActiveDomain = "All";
 
 function toggleScopeChecklistModal() {
     openScopeSelectorModal();
 }
 
+function _sidebarScopeBoxes() {
+    return Array.from(document.querySelectorAll("#controls-checkbox-container input[type='checkbox']"));
+}
+
 function openScopeSelectorModal() {
     const modal = document.getElementById("scope-selector-modal");
     if (!modal) return;
+    if (window._scopeRunLocked) {
+        showToast("A scan is running on this session, so its scope cannot change until it finishes.", "warning");
+        return;
+    }
     populateModalControlsGrid();
     modal.style.display = "flex";
 }
@@ -10211,134 +10228,127 @@ function closeScopeSelectorModal() {
     if (modal) modal.style.display = "none";
 }
 
+// Control mode with an uploaded checklist: the scan runs the checklist's controls
+// and resets the ticks to them when it starts (triggerAuditAnalysis), so ticks
+// changed here would not reach the run. The window says so rather than pretend.
+function _checklistScopeSize() {
+    const mode = String((typeof resolveScopingMode === "function" ? resolveScopingMode() : window.currentScopingMode) || "").toUpperCase();
+    const items = (typeof customEvidenceMappings !== "undefined" && customEvidenceMappings && customEvidenceMappings.excel_items) || [];
+    if (!mode.startsWith("EXCEL") || !items.length) return 0;
+    return new Set(items.map(it => parseInt(it.sl_no)).filter(n => !isNaN(n))).size;
+}
+
 function populateModalControlsGrid() {
     const grid = document.getElementById("modal-controls-grid");
     if (!grid) return;
     grid.innerHTML = "";
+    modalSelectedControls = new Set();
 
-    const all108Controls = [];
-    const isoDomains = [
-        { code: "A.5", name: "Organizational Controls", count: 37 },
-        { code: "A.6", name: "People Controls", count: 8 },
-        { code: "A.7", name: "Physical Controls", count: 14 },
-        { code: "A.8", name: "Technological Controls", count: 34 }
-    ];
+    const clauses = [];
+    _sidebarScopeBoxes().forEach(cb => {
+        const accordion = cb.closest(".clause-accordion-card");
+        const clause = (accordion && accordion.dataset.clause) || "";
+        if (clause && !clauses.includes(clause)) clauses.push(clause);
+        const lbl = document.querySelector(`label[for="${cb.id}"]`);
+        const name = (lbl ? lbl.innerText : cb.value).trim();
+        if (cb.checked) modalSelectedControls.add(cb.value);
 
-    let slCount = 1;
-    isoDomains.forEach(d => {
-        for (let i = 1; i <= d.count; i++) {
-            const ctrlId = `${d.code}.${i}`;
-            all108Controls.push({ id: ctrlId, sl: slCount++, name: `${ctrlId} Security Control`, domain: "ISO 27001", badge: d.code });
-        }
-    });
-
-    const vaptChecks = [
-        "VAPT-1 External Perimeter Vulnerability Assessment",
-        "VAPT-2 Web Application Pen Testing (OWASP Top 10)",
-        "VAPT-3 Network Infrastructure Penetration Testing",
-        "VAPT-4 API Security & OAuth Endpoint Assessment",
-        "VAPT-5 Database Injection & SQLi Hardening",
-        "VAPT-6 Cross-Site Scripting (XSS) & CSTI Testing",
-        "VAPT-7 XML External Entity (XXE) & SSRF Auditing",
-        "VAPT-8 Privilege Escalation & Access Control Verification",
-        "VAPT-9 Broken Authentication & Session Management",
-        "VAPT-10 SSL/TLS Cipher Suite & HSTS Hardening",
-        "VAPT-11 Sensitive Data Exposure & Masking Audit",
-        "VAPT-12 Security Misconfiguration & Service Banners",
-        "VAPT-13 Source Code & Dependency Vulnerability Scan",
-        "VAPT-14 Cloud Infrastructure & IAM Policy Audit",
-        "VAPT-15 Final VAPT Executive Summary & Remediation"
-    ];
-
-    vaptChecks.forEach((vname, idx) => {
-        const vid = `VAPT-${idx + 1}`;
-        all108Controls.push({ id: vid, sl: slCount++, name: vname, domain: "VAPT", badge: "VAPT" });
-    });
-
-    all108Controls.forEach(ctrl => {
-        modalSelectedControls.add(ctrl.id);
-        const card = document.createElement("div");
+        const card = document.createElement("label");
         card.className = "modal-ctrl-card";
-        card.dataset.id = ctrl.id.toLowerCase();
-        card.dataset.name = ctrl.name.toLowerCase();
-        card.dataset.domain = ctrl.domain;
-        card.style.cssText = "background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.78rem;";
-        const isChecked = modalSelectedControls.has(ctrl.id);
-
-        card.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 8px; overflow: hidden;">
-                <input type="checkbox" id="mchk-${ctrl.id}" ${isChecked ? 'checked' : ''} onchange="toggleModalControlSelection('${ctrl.id}')" style="cursor: pointer;">
-                <label for="mchk-${ctrl.id}" style="cursor: pointer; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: #f8fafc; font-weight: 500;">
-                    <b>${ctrl.id}</b> ${ctrl.name.replace(ctrl.id, '')}
-                </label>
-            </div>
-            <span class="badge-pill" style="font-size: 0.62rem; padding: 2px 6px; border-color: ${ctrl.domain === 'VAPT' ? 'rgba(168,85,247,0.4)' : 'rgba(59,130,246,0.4)'}; color: ${ctrl.domain === 'VAPT' ? '#c084fc' : '#60a5fa'};">${ctrl.badge}</span>
-        `;
+        card.dataset.sl = cb.value;
+        card.dataset.text = name.toLowerCase();
+        card.dataset.clause = clause;
+        card.style.cssText = "background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; cursor: pointer;";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = cb.checked;
+        box.style.cursor = "pointer";
+        box.onchange = () => toggleModalControlSelection(cb.value, box.checked);
+        const text = document.createElement("span");
+        text.textContent = name;
+        text.title = name;
+        text.style.cssText = "color: #f8fafc; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
+        card.appendChild(box);
+        card.appendChild(text);
         grid.appendChild(card);
     });
+    if (!grid.children.length) {
+        grid.innerHTML = `<div style="grid-column: 1 / -1; color: #94a3b8; font-size: 0.82rem; padding: 12px;">No controls are listed for this framework.</div>`;
+    }
 
-    updateModalSelectedCounter();
-}
+    const clauseSel = document.getElementById("modal-clause-filter");
+    if (clauseSel) {
+        clauseSel.innerHTML = `<option value="">All clauses</option>` +
+            clauses.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    }
+    const search = document.getElementById("modal-control-search");
+    if (search) search.value = "";
+    const show = document.getElementById("modal-show-filter");
+    if (show) show.value = "all";
 
-function toggleModalControlSelection(ctrlId) {
-    if (modalSelectedControls.has(ctrlId)) {
-        modalSelectedControls.delete(ctrlId);
-    } else {
-        modalSelectedControls.add(ctrlId);
+    const note = document.getElementById("modal-scope-note");
+    const fromChecklist = _checklistScopeSize();
+    if (note) {
+        note.style.display = fromChecklist ? "block" : "none";
+        note.textContent = fromChecklist
+            ? `Control mode with an uploaded checklist: the scan runs the checklist's ${fromChecklist} control${fromChecklist === 1 ? "" : "s"}, so ticks changed here are set back to the checklist when the scan starts.`
+            : "";
     }
     updateModalSelectedCounter();
 }
 
-function updateModalSelectedCounter() {
-    // GLITCH-06 FIX: use actual DOM count instead of hardcoded 108
-    const count = modalSelectedControls.size;
-    const badge = document.getElementById("modal-selected-count-badge");
-    const gridSize = document.querySelectorAll(".modal-ctrl-card").length || 108;
-    if (badge) badge.innerText = `${count} of ${gridSize} Controls Selected`;
+function toggleModalControlSelection(sl, checked) {
+    if (checked) modalSelectedControls.add(String(sl));
+    else modalSelectedControls.delete(String(sl));
+    updateModalSelectedCounter();
+}
 
-    const sidebarBadge = document.getElementById("sidebar-scope-count-badge");
-    const totalBadge = document.getElementById("total-scope-badge");
-    if (sidebarBadge) sidebarBadge.innerText = `${count}/${gridSize} · Edit`;
-    if (totalBadge) totalBadge.innerText = `${count} / ${gridSize} selected`;
+// The window's own count only. The sidebar's count moves when Save applies the
+// ticks (updateSelectedScopeCount), so Cancel leaves the sidebar as it was.
+function updateModalSelectedCounter() {
+    const total = document.querySelectorAll("#modal-controls-grid .modal-ctrl-card").length;
+    const badge = document.getElementById("modal-selected-count-badge");
+    if (badge) badge.innerText = `${modalSelectedControls.size} of ${total} controls selected`;
 }
 
 function filterModalControlsGrid() {
-    const searchVal = document.getElementById("modal-control-search").value.toLowerCase().trim();
-    const cards = document.querySelectorAll(".modal-ctrl-card");
-    cards.forEach(card => {
-        const matchesSearch = !searchVal || card.dataset.id.includes(searchVal) || card.dataset.name.includes(searchVal);
-        const matchesDomain = modalActiveDomain === "All" || card.dataset.domain === modalActiveDomain;
-        card.style.display = (matchesSearch && matchesDomain) ? "flex" : "none";
+    const q = ((document.getElementById("modal-control-search") || {}).value || "").toLowerCase().trim();
+    const clause = (document.getElementById("modal-clause-filter") || {}).value || "";
+    const show = (document.getElementById("modal-show-filter") || {}).value || "all";
+    document.querySelectorAll("#modal-controls-grid .modal-ctrl-card").forEach(card => {
+        const ticked = modalSelectedControls.has(card.dataset.sl);
+        const shown = (!q || card.dataset.text.includes(q))
+            && (!clause || card.dataset.clause === clause)
+            && (show === "all" || (show === "selected") === ticked);
+        card.style.display = shown ? "flex" : "none";
     });
 }
 
-function filterModalDomain(domain) {
-    modalActiveDomain = domain;
-    ["modal-filter-all", "modal-filter-iso", "modal-filter-vapt"].forEach(id => {
-        const btn = document.getElementById(id);
-        if (btn) btn.classList.remove("active");
-    });
-    if (domain === "All" && document.getElementById("modal-filter-all")) document.getElementById("modal-filter-all").classList.add("active");
-    if (domain === "ISO 27001" && document.getElementById("modal-filter-iso")) document.getElementById("modal-filter-iso").classList.add("active");
-    if (domain === "VAPT" && document.getElementById("modal-filter-vapt")) document.getElementById("modal-filter-vapt").classList.add("active");
-    filterModalControlsGrid();
-}
-
+// Select All / Clear All act on the controls the filters show.
 function selectAllModalCheckboxes(selected) {
-    const checkboxes = document.querySelectorAll(".modal-ctrl-card input[type='checkbox']");
-    modalSelectedControls.clear();
-    checkboxes.forEach(chk => {
-        chk.checked = selected;
-        const ctrlId = chk.id.replace("mchk-", "");
-        if (selected) modalSelectedControls.add(ctrlId);
+    document.querySelectorAll("#modal-controls-grid .modal-ctrl-card").forEach(card => {
+        if (card.style.display === "none") return;
+        const box = card.querySelector("input[type='checkbox']");
+        if (!box) return;
+        box.checked = selected;
+        if (selected) modalSelectedControls.add(card.dataset.sl);
+        else modalSelectedControls.delete(card.dataset.sl);
     });
     updateModalSelectedCounter();
 }
 
 function saveScopeFromModal() {
+    if (window._scopeRunLocked) {
+        closeScopeSelectorModal();
+        showToast("A scan is running on this session, so its scope cannot change until it finishes.", "warning");
+        return;
+    }
+    const boxes = _sidebarScopeBoxes();
+    boxes.forEach(cb => { cb.checked = modalSelectedControls.has(cb.value); });
+    if (typeof updateSelectedScopeCount === "function") updateSelectedScopeCount();
     closeScopeSelectorModal();
-    const count = modalSelectedControls.size;
-    alert(`✅ Scope saved successfully! ${count} controls selected for audit.`);
+    const chosen = boxes.filter(cb => cb.checked).length;
+    showToast(`Scope set: ${chosen} of ${boxes.length} controls selected.`, "success");
 }
 
 async function selectRecentSessionScope(ev) { // BUG-13 FIX: use explicit ev param instead of deprecated window.event global
