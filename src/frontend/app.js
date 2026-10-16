@@ -373,6 +373,7 @@ function logout() {
     window._currentPollSessionId = null;
     window._recentSessionsCache = [];
     findingsList = [];
+    resetVaptVersions();
     uploadedFilesList = [];
     if (progressInterval) { clearInterval(progressInterval); progressInterval = null; }
     if (window._resultsInterval) { clearInterval(window._resultsInterval); window._resultsInterval = null; }
@@ -853,6 +854,7 @@ async function switchRecentSession(sessionId, sessionTitle) {
 
     // ── Reset data state ─────────────────────────────────────────────────────────
     findingsList = [];
+    resetVaptVersions();
     uploadedFilesList = [];
     activeSeverityFilter = "";
     activeStatusFilter = "All";
@@ -1989,6 +1991,7 @@ async function startNewAuditSession(skipPrompt = false, customTitle = null) {
 
         // Data state
         findingsList = [];
+        resetVaptVersions();
         uploadedFilesList = [];
         customEvidenceMappings = null;
         customControlDocuments = null;
@@ -2722,7 +2725,7 @@ async function pollAuditResults() {
             if (_shown.length > 0) {
                 if (window._resultsInterval) { clearInterval(window._resultsInterval); window._resultsInterval = null; }
                 _noteRunScopingMode(data);
-                findingsList = _shown;
+                setSessionFindings(data, targetSessionId);
                 renderFindingsList();
                 updateKPICounters();
 
@@ -4176,21 +4179,7 @@ async function loadFindings() {
         if (banner) {
             banner.style.display = "flex";
             if (data.success && data.findings) {
-                findingsList = findingsForSession(data);
-                // VAPT retest: this session's versions. A reload of the same
-                // session keeps the version on screen; another session starts
-                // at its latest.
-                if (vaptRoundsSession !== requestSessionId) {
-                    vaptViewRound = null;
-                    vaptRetestFilter = "";
-                    vaptRoundsSession = requestSessionId;
-                }
-                vaptRounds = (isVaptOnlySession() && Array.isArray(data.vapt_rounds)) ? data.vapt_rounds : [];
-                vaptAllFindings = findingsList;
-                if (!vaptRetestActive()) { vaptViewRound = null; vaptRetestFilter = ""; }
-                if (vaptViewingOlder()) findingsList = vaptFindingsAsOf(vaptAllFindings, vaptViewRound);
-                else vaptViewRound = null;
-                renderVaptRetestBar();
+                setSessionFindings(data, requestSessionId);
                 const statusFilterEl = document.getElementById("status-filter");
                 if (statusFilterEl && statusFilterEl.value === "Compliant") {
                     const hasCompliant = findingsList.some(f => isFindingCompliant(f));
@@ -5318,6 +5307,38 @@ let vaptRoundsSession = null;
 let vaptViewRound = null;
 let vaptRetestFilter = "";
 let vaptAllFindings = [];
+
+// A session's findings as the server sent them, with its VAPT versions. Every
+// path that loads findings comes here: the "Recent" loader used to set the
+// list alone, so the version picker kept the previous session's versions (or
+// none) -- choosing v1 then showed nothing, or the latest findings under "v1".
+// A reload of the same session keeps the version on screen, unless a new
+// version has appeared since, which is then shown.
+function setSessionFindings(data, sessionId) {
+    findingsList = findingsForSession(data);
+    const before = (vaptRoundsSession === sessionId) ? vaptRounds.length : -1;
+    if (vaptRoundsSession !== sessionId) {
+        vaptViewRound = null;
+        vaptRetestFilter = "";
+        vaptRoundsSession = sessionId;
+    }
+    vaptRounds = (isVaptOnlySession() && Array.isArray(data.vapt_rounds)) ? data.vapt_rounds : [];
+    if (before >= 0 && vaptRounds.length > before) { vaptViewRound = null; vaptRetestFilter = ""; }
+    vaptAllFindings = findingsList;
+    if (!vaptRetestActive()) { vaptViewRound = null; vaptRetestFilter = ""; }
+    if (vaptViewingOlder()) findingsList = vaptFindingsAsOf(vaptAllFindings, vaptViewRound);
+    else vaptViewRound = null;
+    renderVaptRetestBar();
+}
+
+// A new or another session: no versions until its findings are loaded.
+function resetVaptVersions() {
+    vaptRounds = [];
+    vaptRoundsSession = null;
+    vaptViewRound = null;
+    vaptRetestFilter = "";
+    vaptAllFindings = [];
+}
 
 // A retested session shows each finding's final status only: Open or Closed.
 // Still open, new, reopened and not retested are all Open -- nobody has
@@ -11147,8 +11168,8 @@ async function selectRecentSessionScope(ev) { // BUG-13 FIX: use explicit ev par
             const fData = await fRes.json();
             let findingsCount = 0;
             if (fData.success && fData.findings) {
-                findingsList = findingsForSession(fData);
-                findingsCount = findingsList.length;
+                setSessionFindings(fData, activeSessionId);
+                findingsCount = vaptAllFindings.length;
                 renderFindingsList();
                 updateKPICounters();
             }
