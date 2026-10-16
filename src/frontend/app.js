@@ -728,11 +728,21 @@ function renderFilteredRecentSessionsList() {
                 <span style="font-weight: 700; color: ${isActive ? '#60a5fa' : 'var(--text-main)'}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px;" title="${shortTitle}">${shortTitle}</span>
                 ${statusPill}
             </div>
-            <div style="font-size: 0.7rem; color: var(--text-muted); display: flex; justify-content: space-between; width: 100%;">
+            <div style="font-size: 0.7rem; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; width: 100%;">
                 <span>${_n} finding${_n === 1 ? "" : "s"}${_isScan ? "" : ` &bull; <b style="color:#10b981;">${s.score_percent || 0}%</b>`}</span>
-                <span>${dateStr}</span>
+                <span style="display: flex; align-items: center; gap: 8px;">
+                    <span>${dateStr}</span>
+                    <span class="archive-session-link" role="button" tabindex="0" title="Archive: take this session off the list. Nothing is deleted."
+                        style="cursor: pointer; text-decoration: underline; font-size: 0.68rem;">Archive</span>
+                </span>
             </div>
         `;
+        const archiveLink = btn.querySelector(".archive-session-link");
+        if (archiveLink) {
+            const archive = (ev) => { ev.stopPropagation(); ev.preventDefault(); archiveRecentSession(s.session_id, s.session_title || ""); };
+            archiveLink.onclick = archive;
+            archiveLink.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") archive(ev); };
+        }
         container.appendChild(btn);
     });
 
@@ -751,6 +761,38 @@ function renderFilteredRecentSessionsList() {
 
 function filterRecentSessionsList() {
     renderFilteredRecentSessionsList();
+}
+
+// Archive from Recent Sessions. The server keeps the report, its findings and its
+// evidence and only takes the session off the list (DELETE /audit/sessions/{id}
+// archives; it never deletes). That route had no button anywhere, so sessions
+// could only pile up. Undo puts the session back with the status it had.
+async function archiveRecentSession(sessionId, title) {
+    const name = title || `session ${String(sessionId).slice(0, 8)}`;
+    if (!confirm(`Archive "${name}"?\n\nIt leaves your Recent Sessions list. Its findings, evidence and reports are kept, and you can undo this straight after.`)) return;
+    try {
+        const res = await authFetch(`${API_BASE}/audit/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            showToast(`Not archived: ${formatApiError(data.detail, `the server answered ${res.status}.`)}`, "error");
+            return;
+        }
+        window._recentSessionsCache = (window._recentSessionsCache || []).filter(x => x.session_id !== sessionId);
+        showUndoToast(`Session "${escapeHtml(name)}" archived`, () => restoreArchivedSession(sessionId, data.previous_status));
+        await loadRecentSessions();
+    } catch (err) {
+        showToast(`Not archived: ${err.message}`, "error");
+    }
+}
+
+async function restoreArchivedSession(sessionId, status) {
+    try {
+        const res = await authFetch(`${API_BASE}/audit/sessions/${encodeURIComponent(sessionId)}/restore?status=${encodeURIComponent(status || "Draft")}`, { method: "POST" });
+        if (!res.ok) throw new Error(`the server answered ${res.status}`);
+    } catch (err) {
+        showToast(`The session was not restored: ${err.message}`, "error");
+    }
+    await loadRecentSessions();
 }
 
 window._sessionScopingCache = window._sessionScopingCache || {};
