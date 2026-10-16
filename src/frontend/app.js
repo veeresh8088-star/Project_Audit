@@ -7737,13 +7737,13 @@ function renderFindingsList() {
         undoDrawer.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <span style="font-weight:700; color:#f87171; font-size:0.85rem;">🚫 Excluded / Rejected Findings & Documents (${excludedCards.length} Items)</span>
-                <span style="font-size:0.75rem; color:#94a3b8;">Auditor Safety Net (Click Restore to Undo)</span>
+                <span style="font-size:0.75rem; color:#94a3b8;">${_readOnly ? "Read only: switch to the latest version to restore one" : "Auditor Safety Net (Click Restore to Undo)"}</span>
             </div>
             <div style="display:flex; flex-direction:column; gap:8px;">
                 ${excludedCards.map(item => `
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-radius:6px; background:rgba(15,23,42,0.6); border:1px solid rgba(239,68,68,0.2);">
                         <span style="font-size:0.8rem; color:#fca5a5; font-family:monospace;">🚫 ${escapeHtml(findingTypeLabel(item.finding))} — ${escapeHtml(item.docName)}${rejectWhyHtml(item.finding)}${decidedByHtml(item.finding)}</span>
-                        <button onclick="restoreFindingCard(${item.finding.id})" style="font-size:0.74rem; padding:3px 10px; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.12); color:#34d399; font-weight:700; cursor:pointer;">↺ Restore / Undo</button>
+                        ${_readOnly ? "" : `<button onclick="restoreFindingCard(${item.finding.id})" style="font-size:0.74rem; padding:3px 10px; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.12); color:#34d399; font-weight:700; cursor:pointer;">↺ Restore / Undo</button>`}
                     </div>
                 `).join('')}
             </div>
