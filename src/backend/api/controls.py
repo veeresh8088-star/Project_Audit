@@ -179,7 +179,9 @@ def api_create_control(request: Request, req: CreateControlRequest):
             keywords=req.keywords,
             description=req.description.strip(),
             auto_generated=False,
-            created_by=req.created_by.strip(),
+            # The signed-in account. The Manage Controls form never sent a name,
+            # so every control it added was recorded as made by "auditor".
+            created_by=(user.get("username") or req.created_by or "auditor").strip(),
             is_global=req.is_global
         )
         return {"success": True, "message": "Control saved successfully", "id": new_id}
