@@ -430,6 +430,9 @@ def api_archive_session(session_id: str, request: Request):
             if not report:
                 raise HTTPException(status_code=404, detail="Session not found.")
             _assert_session_access(db, report, auth_user)
+            # A running scan's session leaves the list only when the scan ends:
+            # archived mid-run, its progress had no place left to show.
+            _assert_session_not_running(session_id, "archive it")
 
             if report.status == _ARCHIVED_STATUS:
                 return {"success": True, "message": "Session is already archived.",
