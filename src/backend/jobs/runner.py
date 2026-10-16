@@ -2628,6 +2628,13 @@ def _vapt_retest_plan(bg_key, current):
                     # Why a thrown-out finding is out, for a version that finds it again.
                     "reject_reason": getattr(_r, "reject_reason", None) or "",
                     "review_note": _r.review_note or "",
+                    # The facts it was decided on: kept out of a later version
+                    # only if that version reports exactly these (what_changed).
+                    "severity_score": getattr(_r, "severity_score", None),
+                    "cvss_vector": getattr(_r, "cvss_vector", None) or "",
+                    "verified_by": getattr(_r, "verified_by", None) or "",
+                    "verified_date": (_r.verified_date.strftime("%d %b %Y")
+                                      if getattr(_r, "verified_date", None) else ""),
                 })
             if not _rounds and _prev:
                 _rounds = [_rt.legacy_first_round(_prev, getattr(_report, "created_at", None))]
@@ -3260,7 +3267,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                     # with the decision, why and who made it; see vapt/dismissed.py.
                     try:
                         from src.backend.vapt import dismissed as _supp
-                        _carried = _supp.apply(all_findings, _supp.load(db_write, report.session_id))
+                        # A retest has already judged the findings it found
+                        # again against the auditor's decisions, field by field
+                        # (vapt/retest.compare, step 4); one reported differently
+                        # is shown again and must not be re-rejected by key here.
+                        _carried = _supp.apply([f for f in all_findings if not f.get("rejected_before")],
+                                               _supp.load(db_write, report.session_id))
                         if _carried:
                             print(f"[VAPT SUPPRESSION] {_carried} finding(s) carried forward "
                                   f"as previously thrown out by an auditor.", flush=True)
@@ -3347,6 +3359,9 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                             finding_kwargs["human_verified"] = True
                         if f.get("is_saved_to_shakthi"):
                             finding_kwargs["is_saved_to_shakthi"] = True
+                        # Rejected in an earlier version, reported differently now.
+                        if f.get("requires_human_review"):
+                            finding_kwargs["requires_human_review"] = True
                         # A retest's new finding: the version it was first found
                         # in and what that version said (see vapt_retest.compare).
                         if _retest:

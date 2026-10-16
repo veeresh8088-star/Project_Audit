@@ -5370,6 +5370,19 @@ function vaptRetestCounts() {
     return c;
 }
 
+// An older version's decisions: what the auditor rejected in it, by reason.
+function vaptDecisionsNote(round) {
+    const out = (findingsList || []).filter(f => ["rejected", "excluded", "false positive", "out of scope", "dismissed"]
+        .includes(String(f.status || "").trim().toLowerCase()));
+    if (!out.length) return "";
+    const by = {};
+    out.forEach(f => { const r = String(f.reject_reason || "no reason given").toLowerCase(); by[r] = (by[r] || 0) + 1; });
+    const parts = Object.keys(by).map(r => `${by[r]} ${escapeHtml(r)}`).join(", ");
+    return `<div class="vapt-retest-note vapt-retest-decisions" id="vapt-version-decisions">In <b>v${round}</b> the auditor rejected `
+        + `<b>${out.length}</b> finding${out.length === 1 ? "" : "s"}: ${parts}. Each is in the <b>Excluded / Rejected</b> list below, `
+        + `with the comment, who decided and when.</div>`;
+}
+
 function renderVaptRetestBar() {
     const bar = document.getElementById("vapt-retest-bar");
     const container = document.getElementById("findings-container");
@@ -5396,7 +5409,8 @@ function renderVaptRetestBar() {
     let body;
     if (viewing < latest) {
         body = `<div class="vapt-retest-note">Showing <b>v${viewing}</b> as it stood on ${escapeHtml(vaptRetestDate(cur.date))}, read only. `
-            + `Switch to <b>v${latest}</b> to review and change findings.</div>`;
+            + `Switch to <b>v${latest}</b> to review and change findings.</div>`
+            + vaptDecisionsNote(viewing);
     } else {
         const c = vaptRetestCounts();
         body = `<div class="vapt-retest-counts" role="group" aria-label="Filter by status">` + ["open", "closed"].map(k => {
@@ -5411,6 +5425,12 @@ function renderVaptRetestBar() {
                 + `again that ${kept === 1 ? "was" : "were"} rejected in an earlier version. `
                 + `${kept === 1 ? "It stays" : "They stay"} out of the report; the reason and comment are in the `
                 + `<b>Excluded / Rejected</b> list below. Restore one to report it again.</div>`;
+        }
+        const chg = Number(((cur.counts || {}).changed)) || 0;
+        if (chg > 0 && viewing > 1) {
+            body += `<div class="vapt-retest-note vapt-retest-changed">v${viewing} found <b>${chg}</b> finding${chg === 1 ? "" : "s"} `
+                + `rejected in an earlier version that ${chg === 1 ? "is" : "are"} reported differently now (CVSS, severity, host, port or CVE). `
+                + `${chg === 1 ? "It is" : "They are"} shown again, marked “Rejected in an earlier version”, for review.</div>`;
         }
     }
     bar.innerHTML = `<div class="vapt-retest-head"><label class="vapt-retest-label" for="vapt-version-select">SCAN VERSION</label>`
@@ -5541,9 +5561,13 @@ async function refreshVaptRetestChoice() {
         }
         const choice = box.dataset.choice || "retest";
         box.dataset.next = String(next);
+        const unsaved = Number(info.unsaved) || 0;
         box.innerHTML = `<div class="vapt-retest-choice-box">`
             + `<b>v${lastN}: ${Number(last.found) || 0} finding(s), ${escapeHtml(vaptRetestDate(last.date))}</b>`
             + `<span>New file: ${newFiles.map(n => escapeHtml(n)).join(", ")}</span>`
+            + (unsaved ? `<span class="vapt-retest-hint-warn" id="vapt-retest-unsaved">⚠ v${lastN} is not saved to Shakthi DB yet `
+                + `(${unsaved} finding${unsaved === 1 ? "" : "s"}). The retest will not run until it is: review v${lastN} in `
+                + `Audit Records &amp; Findings and click “Save to Shakthi DB”.</span>` : "")
             + `<label for="vapt-run-retest"><input type="radio" name="vapt-run-kind" id="vapt-run-retest" value="retest"${choice === "retest" ? " checked" : ""}>`
             + `<span><b>Retest as v${next}</b> &ndash; scan the new file only; each finding becomes Open or Closed.</span></label>`
             + `<label for="vapt-run-full"><input type="radio" name="vapt-run-kind" id="vapt-run-full" value="full"${choice === "full" ? " checked" : ""}>`
@@ -7841,6 +7865,8 @@ function renderFindingsList() {
         card.prepend(findingSelectStrip(f));
         const _notes = loopNotesHtml(f);
         if (_notes) card.children[0].insertAdjacentHTML("afterend", _notes);
+        const _before = rejectedBeforeHtml(f);
+        if (_before) card.children[0].insertAdjacentHTML("afterend", _before);
         if (_query) highlightSearchHits(card, _query);
         container.appendChild(card);
     });
@@ -7967,17 +7993,38 @@ function loopNotesHtml(f) {
 function rejectWhyHtml(f) {
     const reason = String((f && f.reject_reason) || "").trim();
     const note = String((f && f.review_note) || "").trim();
-    // VAPT retest: the latest version that found it again (it stays out).
-    const again = (Array.isArray(f && f.retest_history) ? f.retest_history : [])
-        .filter(h => h && h.state === "found" && Number(h.round) > 1)
-        .map(h => Number(h.round)).sort((a, b) => b - a)[0];
-    if (!reason && !note && !again) return "";
+    // VAPT retest: the latest version, up to the one shown, that found it again
+    // -- unchanged (it stays out) or reported differently (shown again).
+    const upto = (typeof vaptViewingOlder === "function" && vaptViewingOlder()) ? Number(vaptViewRound) : Infinity;
+    const later = (Array.isArray(f && f.retest_history) ? f.retest_history : [])
+        .filter(h => h && Number(h.round) > 1 && Number(h.round) <= upto && (h.state === "found" || h.state === "changed"))
+        .sort((a, b) => Number(b.round) - Number(a.round))[0];
+    const again = later && later.state === "found" ? Number(later.round) : 0;
+    const changedIn = later && later.state === "changed" ? later : null;
+    if (!reason && !note && !again && !changedIn) return "";
     return `<br><span class="reject-why" style="font-family:inherit; color:#94a3b8; font-size:0.76rem;">`
         + (reason ? `<b style="color:#fca5a5;">${escapeHtml(reason)}</b>` : "")
         + (reason && note ? " — " : "")
         + (note ? `“${escapeHtml(note)}”` : "")
         + (again ? `${reason || note ? " · " : ""}<span class="reject-found-again">found again in v${again}, kept out</span>` : "")
+        + (changedIn ? `${reason || note ? " · " : ""}<span class="reject-changed">reported differently in v${Number(changedIn.round)} `
+            + `(${escapeHtml((changedIn.changes || []).join("; "))}), shown again for review</span>` : "")
         + `</span>`;
+}
+
+// A VAPT finding the auditor rejected in an earlier version, reported
+// differently by this one: the decision, and what changed (vapt/retest.compare).
+function rejectedBeforeHtml(f) {
+    const h = (Array.isArray(f && f.retest_history) ? f.retest_history : []).find(e => e && e.rejected_before);
+    if (!h) return "";
+    const d = h.rejected_before || {};
+    return `<div class="rejected-before" style="margin:8px 14px 0; padding:8px 12px; border-radius:6px; background:rgba(239,68,68,0.08); `
+        + `border:1px solid rgba(239,68,68,0.35); font-size:0.8rem; color:var(--text-main);">`
+        + `<b>⚠ Rejected in an earlier version${d.reason ? " as " + escapeHtml(String(d.reason).toLowerCase()) : ""}`
+        + `${d.by ? " by " + escapeHtml(d.by) : ""}${d.on ? " on " + escapeHtml(d.on) : ""}</b>`
+        + (d.comment ? ` — “${escapeHtml(d.comment)}”` : "")
+        + `<br>Reported differently in v${Number(h.round)}: ${escapeHtml((d.changes || []).join("; "))}. `
+        + `It is shown again so it can be reviewed.</div>`;
 }
 
 // Who threw it out and when, after the reason and comment.

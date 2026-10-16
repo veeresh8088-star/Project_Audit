@@ -2020,6 +2020,20 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                         "Every file in this session was already scanned. Upload the retest "
                         "scan file, then run the retest."))
                 ev_files = _new_evs
+                # The next version is compared with the decisions saved for this
+                # one, so it waits until they are saved: review the version, click
+                # "Save to Shakthi DB", then run the retest.
+                _unsaved = db.query(Finding.id).filter(
+                    Finding.report_id == report_id,
+                    (Finding.is_saved_to_shakthi.is_(None)) | (Finding.is_saved_to_shakthi == False)  # noqa: E712
+                ).count()
+                if _unsaved:
+                    from src.backend.vapt import retest as _rt_save
+                    _rounds_save = _rt_save.load_rounds(getattr(report, "vapt_rounds_json", None))
+                    _latest_v = max((int(r["round"]) for r in _rounds_save), default=1)
+                    raise HTTPException(status_code=409, detail=(
+                        f"Save v{_latest_v} to Shakthi DB first: {_unsaved} finding(s) are not saved yet. "
+                        f"Review them and click \"Save to Shakthi DB\", then run the retest."))
             ev_file_list = [(ev.file_path, ev.filename) for ev in ev_files]
             _evidence_meta = [{"id": ev.id, "name": ev.filename} for ev in ev_files]
 
@@ -2723,7 +2737,10 @@ def api_vapt_retest_info(request: Request, session_id: str):
         with force_master():
             report = db.query(AuditReport).filter(AuditReport.session_id == session_id).first()
             if not report:
-                raise HTTPException(status_code=404, detail="Audit session not found.")
+                # A session opened but never saved has no report yet, and no
+                # versions: nothing to offer (this answered 404, an error in the
+                # browser console for every new session).
+                return {"vapt": False}
             _assert_session_access(db, report, auth_user)
             fw = (report.framework or "").upper()
             if "VAPT" not in fw or "PQC" in fw:
@@ -2741,6 +2758,11 @@ def api_vapt_retest_info(request: Request, session_id: str):
                 "rounds": [{k: r.get(k) for k in ("round", "date", "files", "found", "counts")} for r in rounds],
                 "next_round": (max(int(r["round"]) for r in rounds) + 1) if rounds else 1,
                 "new_files": [ev.filename for ev in new_files],
+                # A retest waits until these are saved to Shakthi DB (api_start_audit).
+                "unsaved": db.query(Finding.id).filter(
+                    Finding.report_id == report.id,
+                    (Finding.is_saved_to_shakthi.is_(None)) | (Finding.is_saved_to_shakthi == False)  # noqa: E712
+                ).count() if has_findings else 0,
             }
     finally:
         db.close()

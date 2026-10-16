@@ -19,7 +19,10 @@ files added since the last version and compares:
   not found, its host was NOT in this scan       -> Not retested (stays open)
   in this scan only                              -> New
   thrown out by the auditor in an earlier version,
-  found again                                    -> stays out, and says why
+  found again exactly as it was                  -> stays out, and says why
+  found again with anything changed (CVEs,
+  host / port, CVSS, severity)                   -> shown again, flagged, with
+                                                    the decision and the change
 
 THE RULE THAT KEEPS IT HONEST
 
@@ -60,6 +63,9 @@ FOUND = "found"
 NOT_FOUND = "not_found"
 NOT_SCANNED = "not_scanned"
 REPORTED_CLOSED = "reported_closed"
+# A finding the auditor threw out, reported again with something changed: it is
+# not the finding that was decided on, so it is shown again (see compare, 4).
+CHANGED = "changed"
 
 # Targets that name no system (see vapt_suppression._PLACEHOLDER_TARGETS).
 _PLACEHOLDERS = frozenset((
@@ -234,6 +240,64 @@ def cve_set(cves):
                      if str(c).strip().upper().startswith("CVE-"))
 
 
+def _severity_band(severity):
+    s = str(severity or "").strip().lower()
+    for band in ("critical", "high", "medium", "low", "info"):
+        if band in s:
+            return band
+    return s
+
+
+def _cvss_score(value):
+    try:
+        return round(float(value), 1) if value not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _cvss_vector(value):
+    return re.sub(r"\s+", "", str(value or "")).upper()
+
+
+def _places(target):
+    return frozenset(location_key(loc) for loc in split_locations(target)) - {""}
+
+
+def _fmt_score(score):
+    return ("%g" % score) if score else "none"
+
+
+def what_changed(before, after):
+    """How a finding is reported differently now: issue, CVEs, host / port, CVSS
+    score and vector, severity -- one readable line each, "CVSS 6.5 -> 7.4".
+    Empty when it is reported exactly as before. The scanner's evidence text is
+    not compared: it changes between two scans of the same thing (timestamps,
+    ordering)."""
+    changes = []
+    if norm_title(before.get("title")) != norm_title(after.get("title")):
+        changes.append('issue "%s" \u2192 "%s"' % (before.get("title") or "", after.get("title") or ""))
+    cb, ca = cve_set(before.get("cve_list")), cve_set(after.get("cve_list"))
+    if cb != ca:
+        parts = []
+        if ca - cb:
+            parts.append("added " + ", ".join(sorted(ca - cb)))
+        if cb - ca:
+            parts.append("removed " + ", ".join(sorted(cb - ca)))
+        changes.append("CVE " + "; ".join(parts))
+    pb, pa = _places(before.get("target")), _places(after.get("target"))
+    if pb != pa:
+        changes.append("host / port %s \u2192 %s" % (", ".join(sorted(pb)) or "none", ", ".join(sorted(pa)) or "none"))
+    sb, sa = _cvss_score(before.get("severity_score")), _cvss_score(after.get("severity_score"))
+    if sb != sa:
+        changes.append("CVSS %s \u2192 %s" % (_fmt_score(sb), _fmt_score(sa)))
+    vb, va = _cvss_vector(before.get("cvss_vector")), _cvss_vector(after.get("cvss_vector"))
+    if vb != va:
+        changes.append("CVSS vector %s \u2192 %s" % (vb or "none", va or "none"))
+    if _severity_band(before.get("severity")) != _severity_band(after.get("severity")):
+        changes.append("severity %s \u2192 %s" % (before.get("severity") or "none", after.get("severity") or "none"))
+    return changes
+
+
 def is_closed(status, final_result=None, report_status=None):
     st = normalise_status(status)
     if st == "CLOSED" or str(report_status or "").strip().lower() == "closed":
@@ -391,18 +455,24 @@ def compare(previous, current, round_no, date=None):
     # false negative, out of scope), found again. They were left out of the
     # matching above, so each came back as a New finding -- a duplicate the
     # auditor had to reject a second time, with nothing saying it had been
-    # decided already. Each is now matched to its decision: no new row, it stays
-    # out of the report, and the version names it with the auditor's reason so
-    # the auditor knows why it is not included. Same identity rules as above:
-    # the parser's key, else the same issue (or CVEs) at the same location.
-    excluded, excluded_updates = [], {}
+    # decided already. Same identity rules as above (the parser's key, else the
+    # same issue or CVEs at the same location), and then the auditor's rule:
+    # it is the finding they decided on only if it is reported EXACTLY as it
+    # was -- issue, CVEs, host / port, CVSS score and vector, severity
+    # (what_changed). Then it stays out: no new row, and the version names it
+    # with the auditor's reason. If anything changed it is shown again -- a New
+    # finding of this version, flagged for review, carrying the earlier
+    # decision and what changed -- and the rejected row keeps its decision.
+    excluded, excluded_updates, changed = [], {}, []
+    claimed = set()
     thrown_out = [p for p in previous if is_workflow_only(p.get("status"))]
     for p in thrown_out:
-        hit = next((i for i in by_key.get(p.get("dedup_key") or None, []) if i not in matched_cur), None)
+        hit = next((i for i in by_key.get(p.get("dedup_key") or None, [])
+                    if i not in matched_cur and i not in claimed), None)
         if hit is None:
             p_keys = {k for ident in _instances(p) for k in _loose_keys(ident, cve_set(p.get("cve_list")))}
             for i, c in enumerate(current):
-                if i in matched_cur or not p_keys:
+                if i in matched_cur or i in claimed or not p_keys:
                     continue
                 c_keys = {k for ident in _instances(c) for k in _loose_keys(ident, cve_set(c.get("cve_list")))}
                 if p_keys & c_keys:
@@ -410,15 +480,27 @@ def compare(previous, current, round_no, date=None):
                     break
         if hit is None:
             continue
-        matched_cur.add(hit)
+        claimed.add(hit)
+        diff = what_changed(p, current[hit])
         history = list(p.get("history") or []) or [{
             "round": int(p.get("first_round") or 1), "state": FOUND,
             "status": p.get("status") or "", "date": p.get("first_date") or ""}]
-        history.append({"round": int(round_no), "state": FOUND, "status": p.get("status") or "", "date": date})
-        excluded_updates[p["id"]] = {"history": history}
-        excluded.append({"id": p["id"], "title": p.get("title") or "", "target": p.get("target") or "",
-                         "status": p.get("status") or "", "reason": p.get("reject_reason") or "",
-                         "comment": p.get("review_note") or ""})
+        decision = {"id": p["id"], "title": p.get("title") or "", "target": p.get("target") or "",
+                    "status": p.get("status") or "", "reason": p.get("reject_reason") or "",
+                    "comment": p.get("review_note") or "", "by": p.get("verified_by") or "",
+                    "on": p.get("verified_date") or ""}
+        if not diff:
+            matched_cur.add(hit)
+            history.append({"round": int(round_no), "state": FOUND, "status": p.get("status") or "", "date": date})
+            excluded_updates[p["id"]] = {"history": history}
+            excluded.append(decision)
+        else:
+            history.append({"round": int(round_no), "state": CHANGED, "status": p.get("status") or "",
+                            "date": date, "changes": diff})
+            excluded_updates[p["id"]] = {"history": history}
+            current[hit]["rejected_before"] = dict(decision, changes=diff)
+            current[hit]["requires_human_review"] = True
+            changed.append(dict(decision, changes=diff))
 
     updates = {}
     for p in prev:
@@ -470,6 +552,9 @@ def compare(previous, current, round_no, date=None):
         c["first_round"] = int(round_no)
         c["history"] = [{"round": int(round_no), "state": REPORTED_CLOSED if closed else FOUND,
                          "status": c.get("status") or "", "date": date}]
+        if c.get("rejected_before"):
+            # What the card shows: decided before, reported differently now.
+            c["history"][0]["rejected_before"] = c["rejected_before"]
         new.append(c)
 
     counts = Counter(u["retest_status"] for u in updates.values() if u["retest_status"])
@@ -477,11 +562,15 @@ def compare(previous, current, round_no, date=None):
     out_counts = {s: counts.get(s, 0) for s in RETEST_STATES}
     if excluded:            # only when there are any: every other version keeps its shape
         out_counts["excluded"] = len(excluded)
+    if changed:
+        out_counts["changed"] = len(changed)
     return {
         "updates": updates,
         "new": new,
         # Found again, and still out by an earlier decision (step 4): history only.
         "excluded": excluded,
+        # Thrown out earlier, reported differently now: shown again (in "new").
+        "changed": changed,
         "excluded_updates": excluded_updates,
         "counts": out_counts,
         "hosts": sorted(scanned),
