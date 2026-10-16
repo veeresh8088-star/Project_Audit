@@ -2430,6 +2430,10 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 "id": f.id,
                 "control_id": f.control_id,
                 "control_name": ctrl_name,
+                # The auditor's own title for the finding, set in Modify. The card
+                # and the dialog read it; without it here they kept the scanner's
+                # name while the Word and PDF reports printed the auditor's.
+                "custom_heading": getattr(f, "custom_heading", None) or "",
                 "severity": sev,
                 "severity_score": _sev_score,
                 "description": desc,
