@@ -4071,14 +4071,17 @@ def api_get_company_logo(request: Request, kind: str = "auditor"):
     The window drew its preview only from a file just picked, so after a reload it
     showed the placeholder and no Reset button while every report kept using the
     saved logo: the auditor could neither see the logo in use nor remove it.
-    404 when none is saved (the reports then use the default).
+    204 (no content) when none is saved; the reports then use the default.
     """
     user = _require_auth(request)
     if user.get("role") not in ("admin", "auditor"):
         raise HTTPException(status_code=403, detail="Access denied. Auditors and admins only.")
     logo_path = _logo_asset_path(kind)
     if not os.path.exists(logo_path):
-        raise HTTPException(status_code=404, detail="No custom logo saved.")
+        # No logo saved is an answer, not a failure: a 404 here showed up as an
+        # error in the browser console every time the window opened.
+        from fastapi import Response
+        return Response(status_code=204)
     from fastapi.responses import FileResponse
     with open(logo_path, "rb") as fh:
         head = fh.read(12)

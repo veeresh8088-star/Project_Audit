@@ -35,9 +35,11 @@ def client(tmp_path, monkeypatch):
     return TestClient(app), tmp_path, role
 
 
-def test_no_saved_logo_is_a_404(client):
+def test_no_saved_logo_is_no_content(client):
+    """204, not 404: the browser logs a 404 as a failed request."""
     c, _tmp, _role = client
-    assert c.get("/api/audit/upload-logo", params={"kind": "auditor"}).status_code == 404
+    r = c.get("/api/audit/upload-logo", params={"kind": "auditor"})
+    assert r.status_code == 204 and r.content == b""
 
 
 def test_the_saved_logo_comes_back_as_saved(client):
@@ -71,3 +73,4 @@ def test_opening_the_window_shows_the_saved_logos():
                "meta-auditee-logo-preview", "auditee-logo-status-tag", "btn-reset-auditee-logo"):
         assert el in body, el
     assert 'reset.style.display = url ? "block" : "none";' in body
+    assert "if (res.status === 200) url = URL.createObjectURL(" in body
