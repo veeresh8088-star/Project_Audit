@@ -10925,14 +10925,15 @@ function closeScopeSelectorModal() {
     if (modal) modal.style.display = "none";
 }
 
-// Control mode with an uploaded checklist: the scan runs the checklist's controls
-// and resets the ticks to them when it starts (triggerAuditAnalysis), so ticks
-// changed here would not reach the run. The window says so rather than pretend.
+// Control mode with an uploaded checklist: the server builds the run from the
+// checklist's rows (_build_controls_for_audit) and does not read the ticks, so
+// ticks changed here do not change what is audited. The window says so rather
+// than pretend. (The rows carry no sl_no, so the page's own step that resets the
+// ticks to the checklist at scan start never applies; the server is what decides.)
 function _checklistScopeSize() {
     const mode = String((typeof resolveScopingMode === "function" ? resolveScopingMode() : window.currentScopingMode) || "").toUpperCase();
     const items = (typeof customEvidenceMappings !== "undefined" && customEvidenceMappings && customEvidenceMappings.excel_items) || [];
-    if (!mode.startsWith("EXCEL") || !items.length) return 0;
-    return new Set(items.map(it => parseInt(it.sl_no)).filter(n => !isNaN(n))).size;
+    return (mode.startsWith("EXCEL") && Array.isArray(items)) ? items.length : 0;
 }
 
 function populateModalControlsGrid() {
@@ -10955,16 +10956,20 @@ function populateModalControlsGrid() {
         card.dataset.sl = cb.value;
         card.dataset.text = name.toLowerCase();
         card.dataset.clause = clause;
-        card.style.cssText = "background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; cursor: pointer;";
+        // A <label>, so a click anywhere ticks it -- which means undoing the app's
+        // form-label style (capitals, wide spacing, bold). min-width: 0 lets a long
+        // name shorten with "..." instead of pushing the third column out of view.
+        card.style.cssText = "background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; cursor: pointer; text-transform: none; letter-spacing: normal; font-size: 0.78rem; font-weight: 500; color: var(--text-main);";
         const box = document.createElement("input");
         box.type = "checkbox";
         box.checked = cb.checked;
         box.style.cursor = "pointer";
+        box.style.flexShrink = "0";
         box.onchange = () => toggleModalControlSelection(cb.value, box.checked);
         const text = document.createElement("span");
         text.textContent = name;
         text.title = name;
-        text.style.cssText = "color: #f8fafc; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
+        text.style.cssText = "overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;";
         card.appendChild(box);
         card.appendChild(text);
         grid.appendChild(card);
@@ -10988,7 +10993,7 @@ function populateModalControlsGrid() {
     if (note) {
         note.style.display = fromChecklist ? "block" : "none";
         note.textContent = fromChecklist
-            ? `Control mode with an uploaded checklist: the scan runs the checklist's ${fromChecklist} control${fromChecklist === 1 ? "" : "s"}, so ticks changed here are set back to the checklist when the scan starts.`
+            ? `Control mode with an uploaded checklist: the scan audits the checklist's ${fromChecklist} row${fromChecklist === 1 ? "" : "s"}, so ticks changed here do not change what is audited.`
             : "";
     }
     updateModalSelectedCounter();
