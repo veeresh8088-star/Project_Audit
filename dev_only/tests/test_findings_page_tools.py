@@ -110,6 +110,7 @@ def test_an_older_vapt_version_is_read_only():
     poc = _fn("vaptPocBlockHtml")
     assert "readOnly ? \"\" : `<button type=\"button\" class=\"btn-add-snapshot\"" in poc
     assert "(s.id !== \"source\" && !readOnly)" in poc
+    assert '${_readOnly ? "" : `<button onclick="restoreFindingCard(' in render
 
 
 def test_the_vapt_open_filter_says_it_lists_findings_not_yet_reviewed():
