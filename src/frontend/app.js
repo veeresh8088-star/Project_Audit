@@ -436,6 +436,9 @@ async function initializeDashboard(user) {
     setDisplay("sidebar-action-setup", (isAdmin || isAuditor) ? "block" : "none");
     setDisplay("sidebar-admin-tools", isAdmin ? "block" : "none");
     setDisplay("sidebar-auditee-submissions", (isAdmin || isAuditor) ? "block" : "none");
+    // Wiping every record is the admin's alone (the server refuses anyone else);
+    // an auditor was shown the button only to be told "Access Denied".
+    setDisplay("btn-wipe-all-records", isAdmin ? "" : "none");
 
     // Setup Tabs Bar
     setupTabs(user.role);
