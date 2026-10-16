@@ -7332,13 +7332,16 @@ function togglePqcPanel() {
 // The cards a list of findings is shown as: one per cited document, with the
 // rejected / excluded ones set apart. The KPI boxes count the cards of the
 // session's whole list, whatever the filters show (renderFindingsList).
-function expandFindingCards(list) {
+function expandFindingCards(list, opts) {
     const expandedCards = [];
     const excludedCards = [];
+    // rejectedAsCards: a rejected finding is drawn as its whole card (an older
+    // VAPT version, the Rejected filters), not as a line of the Rejected list.
+    const rejectedAsCards = !!(opts && opts.rejectedAsCards);
 
     list.forEach(f => {
         const statusLower = (f.status || "").toLowerCase();
-        if (statusLower === "rejected" || statusLower === "excluded") {
+        if ((statusLower === "rejected" || statusLower === "excluded") && !(rejectedAsCards && statusLower === "rejected")) {
             excludedCards.push({ finding: f, docName: (f.source_files || "").split(',')[0] || "Document" });
             return;
         }
@@ -7438,8 +7441,11 @@ function renderFindingsList() {
             list = list.filter(f => !isFindingCompliant(f) && !isFindingInformational(f) && !isFindingClosed(f));
         } else if (valLower.includes("accepted")) {
             list = list.filter(f => (f.status || "").toLowerCase() === "accepted");
-        } else if (valLower.includes("rejected")) {
-            list = list.filter(f => (f.status || "").toLowerCase() === "rejected");
+        } else if (valLower.startsWith("rejected")) {
+            // "Rejected", or one reason: "Rejected:False positive" ...
+            const _why = valLower.includes(":") ? valLower.slice(valLower.indexOf(":") + 1).trim() : "";
+            list = list.filter(f => (f.status || "").toLowerCase() === "rejected"
+                && (!_why || String(f.reject_reason || "").trim().toLowerCase() === _why));
         } else if (valLower.includes("open") || valLower.includes("unreviewed")) {
             // "Unreviewed / Open Gaps": a gap nobody has acted on yet.
             //
@@ -7501,10 +7507,14 @@ function renderFindingsList() {
     }
 
     // Expand findings so that EVERY cited document gets its own 1-document finding card
-    const { expandedCards, excludedCards } = expandFindingCards(list);
-    // "Select all shown" ticks the open cards only -- not the findings in the
-    // Excluded / Rejected list, which Accept all would otherwise un-reject.
-    window._shownFindingIds = new Set(expandedCards.map(c => c.originalFinding.id));
+    // Rejected findings in full: in an older VAPT version (read only), and when
+    // a Rejected filter is chosen. Elsewhere they are lines of the Rejected list.
+    const _rejectedAsCards = _readOnly || valLower.startsWith("rejected");
+    const { expandedCards, excludedCards } = expandFindingCards(list, { rejectedAsCards: _rejectedAsCards });
+    // "Select all shown" ticks the open cards only -- not rejected findings,
+    // which Accept all would otherwise un-reject.
+    window._shownFindingIds = new Set(expandedCards.filter(c => !isRejectedFinding(c.originalFinding))
+        .map(c => c.originalFinding.id));
 
     expandedCards.forEach(item => {
         const f = item.originalFinding;
@@ -8061,11 +8071,18 @@ function renderFindingsList() {
                 </div>
             `;
         }
-        if (!_readOnly) card.prepend(findingSelectStrip(f));
+        const _rejected = isRejectedFinding(f);
+        if (!_readOnly && !_rejected) card.prepend(findingSelectStrip(f));
         const _notes = loopNotesHtml(f);
         if (_notes && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _notes);
         const _before = rejectedBeforeHtml(f);
         if (_before && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _before);
+        if (_rejected) {
+            // Its whole card, marked: why, by whom, when -- and Restore on the
+            // latest version. Its Accept / Modify / Reject are not offered.
+            card.insertAdjacentHTML("afterbegin", rejectedBannerHtml(f, _readOnly));
+            card.querySelectorAll(".finding-actions").forEach(el => { el.style.display = "none"; });
+        }
         if (_query) highlightSearchHits(card, _query);
         container.appendChild(card);
         loadSnapshotImages(card);
@@ -8225,6 +8242,18 @@ function rejectedBeforeHtml(f) {
         + (d.comment ? ` — “${escapeHtml(d.comment)}”` : "")
         + `<br>Reported differently in v${Number(h.round)}: ${escapeHtml((d.changes || []).join("; "))}. `
         + `It is shown again so it can be reviewed.</div>`;
+}
+
+function isRejectedFinding(f) {
+    return String((f && f.status) || "").trim().toLowerCase() === "rejected";
+}
+
+// The top of a rejected finding's card: rejected, why, by whom and when.
+function rejectedBannerHtml(f, readOnly) {
+    const restore = readOnly ? "" : `<button type="button" onclick="restoreFindingCard(${Number(f.id) || 0})" style="margin-left:auto; font-size:0.74rem; padding:3px 10px; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.12); color:#059669; font-weight:700; cursor:pointer;">↺ Restore / Undo</button>`;
+    return `<div class="rejected-banner" style="display:flex; align-items:flex-start; gap:10px; margin:8px 14px 0; padding:8px 12px; border-radius:6px; background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.35); font-size:0.8rem; color:var(--text-main);">`
+        + `<div><b style="color:#dc2626;">🚫 Rejected${f.reject_reason ? " — " + escapeHtml(f.reject_reason) : ""}</b>`
+        + `${rejectWhyHtml(Object.assign({}, f, { reject_reason: "" }))}${decidedByHtml(f)}</div>${restore}</div>`;
 }
 
 // Who threw it out and when, after the reason and comment.
