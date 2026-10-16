@@ -40,6 +40,8 @@ class AuditState(TypedDict):
     # upload identically-named files never collide (see save_document_chunks /
     # _vec_native_search in retrieval.py). None only if resolution failed.
     report_id: Optional[int]
+    # This session's id: the knowledge loop reads only this session's decisions.
+    session_id: Optional[str]
     
     # State tracking
     retrieved_context: str
@@ -339,7 +341,7 @@ def generate_node(state: AuditState) -> Dict[str, Any]:
     _update_progress(state, "Drafting compliance finding", 0.3)
     from src.backend.iso.feedback import get_auditor_feedback_few_shot as _get_auditor_feedback_few_shot
     
-    feedback_block = _get_auditor_feedback_few_shot([state["control_id"]])
+    feedback_block = _get_auditor_feedback_few_shot([state["control_id"]], session_id=state.get("session_id"))
     feedback_section = f"\nAUDITOR KNOWLEDGE LOOP GUIDELINES:\n{feedback_block}\n" if feedback_block else ""
 
     # generator_chain is constructed inside this same try/except now -- previously

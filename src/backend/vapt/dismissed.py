@@ -40,7 +40,18 @@ from the Reject window), who decided it and when. The report leaves it out by th
 same rule as any other rejected finding, and restoring it clears the suppression
 so later scans report it again. Nothing disappears without a record an auditor
 can see and undo.
+
+FRAMEWORK AUDITS (ISO 27001, NIST, SOC 2, DPDP ...)
+
+The same memory serves them, per session as well. A rerun of an ISO session
+deleted the findings and wrote new ones, so a result the auditor had rejected
+came back, and was rejected again. The key is the control, the verdict the
+audit reached and the control's wording (control_key): a rerun that reaches the
+same verdict on the same control repeats the result the auditor threw out and
+is carried forward; a different verdict is a new result and is shown. The model
+is not told about rejections at all (src/backend/iso/feedback.py).
 """
+import hashlib
 from datetime import datetime, timezone
 
 from src.backend.shared.finding_status import is_thrown_out  # noqa: F401  (re-exported)
@@ -62,10 +73,25 @@ def target_of(dedup_key):
     return key[key.rfind(marker) + len(marker):].strip().lower() if marker in key else ""
 
 
+def control_key(control_id, verdict, name=""):
+    """The memory key of a framework audit's finding: its control, the verdict
+    the audit reached, and the control's wording -- for a Checklist item that
+    is the question itself, so Q1 of one checklist is not Q1 of another."""
+    cid = str(control_id or "").strip()
+    verdict = str(verdict or "").strip().upper()
+    if not cid or not verdict:
+        return ""
+    words = hashlib.sha1(str(name or "").strip().lower().encode("utf-8")).hexdigest()[:12]
+    return f"control:{cid}|verdict:{verdict}|name:{words}"
+
+
 def is_suppressible(dedup_key):
-    """True when the key names a specific target and so identifies one instance."""
+    """True when the key identifies one instance: a VAPT finding on a specific
+    target, or a framework audit's result on one control."""
     if not dedup_key:
         return False
+    if str(dedup_key).startswith("control:"):
+        return True
     return target_of(dedup_key) not in _PLACEHOLDER_TARGETS
 
 
@@ -102,6 +128,28 @@ def clear(db, dedup_key, source_session=""):
         VaptSuppression.dedup_key == _scoped(source_session, dedup_key)).delete()
 
 
+def clear_control(db, control_id, source_session=""):
+    """Forget every decision on this control in this session, whatever verdict
+    it was made on -- the auditor has restored or changed the finding."""
+    from src.database.db import VaptSuppression
+    if not control_id or not source_session:
+        return 0
+    prefix = f"{source_session}|control:{str(control_id).strip()}|"
+    return db.query(VaptSuppression).filter(
+        VaptSuppression.dedup_key.startswith(prefix, autoescape=True)).delete(synchronize_session=False)
+
+
+def clear_control(db, control_id, source_session=""):
+    """Forget every decision on this control in this session, whatever verdict
+    it was made on -- the auditor has restored or changed the finding."""
+    from src.database.db import VaptSuppression
+    if not control_id or not source_session:
+        return 0
+    prefix = f"{source_session}|control:{str(control_id).strip()}|"
+    return db.query(VaptSuppression).filter(
+        VaptSuppression.dedup_key.startswith(prefix, autoescape=True)).delete(synchronize_session=False)
+
+
 def load(db, session_id):
     """This session's suppressions, keyed by the parser's dedup_key."""
     from src.database.db import VaptSuppression
@@ -112,13 +160,13 @@ def load(db, session_id):
     return {r.dedup_key[len(prefix):]: r for r in rows}
 
 
-def note_for(s):
+def note_for(s, run="scan"):
     """What a carried-forward finding says about the decision behind it."""
     when = s.created_at.strftime("%d %b %Y") if getattr(s, "created_at", None) else "an earlier scan"
     who = getattr(s, "decided_by", "") or "an auditor"
     why = f" as {s.reason.lower()}" if getattr(s, "reason", None) else ""
     said = f': "{s.comment}"' if getattr(s, "comment", None) else ""
-    return (f"Carried forward: rejected in an earlier scan of this session{why} by {who} on {when}{said}. "
+    return (f"Carried forward: rejected in an earlier {run} of this session{why} by {who} on {when}{said}. "
             f"It is left out of the report. Restore it to report it again.")
 
 

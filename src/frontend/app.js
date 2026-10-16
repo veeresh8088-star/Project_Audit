@@ -7943,19 +7943,23 @@ function highlightSearchHits(root, query) {
     });
 }
 
-// What auditors decided about this control in earlier audits -- a gap the audit
-// missed, or out of scope -- shown to the auditor, not told to the model.
+// This session's earlier rejections of this control, when a rerun reached a
+// different result -- shown to the auditor, not told to the model. (A rerun
+// that reaches the rejected result again is carried forward as rejected.)
 function loopNotesHtml(f) {
     const notes = Array.isArray(f && f.loop_notes) ? f.loop_notes : [];
     if (!notes.length) return "";
     const items = notes.map(n => {
-        const what = String(n.reason || "").toLowerCase() === "false negative"
-            ? "found a gap an earlier audit of this control missed" : "marked this control out of scope";
+        const reason = String(n.reason || "").toLowerCase();
+        const was = n.verdict ? ` (${escapeHtml(String(n.verdict).replace(/_/g, " ").toLowerCase())})` : "";
+        const what = reason === "false negative" ? `found a gap the earlier result${was} missed`
+            : reason === "out of scope" ? "marked this control out of scope"
+            : `rejected the earlier result${was} as a false positive`;
         return `<li>${n.date ? escapeHtml(n.date) + ": " : ""}an auditor ${what}`
             + (n.comment ? ` — “${escapeHtml(n.comment)}”` : "") + `</li>`;
     }).join("");
     return `<div class="loop-notes" style="margin:8px 14px 0; padding:8px 12px; border-radius:6px; background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.35); font-size:0.8rem; color:var(--text-main);">`
-        + `<b>🧠 Earlier auditor decisions on this control</b> — check them against the evidence before accepting:`
+        + `<b>🧠 Earlier decisions on this control in this session</b> — check them against the evidence before accepting:`
         + `<ul style="margin:4px 0 0 18px; padding:0;">${items}</ul></div>`;
 }
 
