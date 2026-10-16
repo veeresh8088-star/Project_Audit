@@ -259,14 +259,15 @@ These cost real time on this project; don't repeat them.
 - **`feature/vapt-retest`** — VAPT retest: upload a newer scan into the same
   session, findings compared version by version (still open / fixed / new / not
   retested / reopened), version bar, per-version exports; plus the "how to
-  retest" hint after a scan. The mentor wants it kept off Developer until
-  approved. Cherry-picks of the Developer crash fixes are on it.
+  retest" hint after a scan. **Merged into Developer and main on 2026-10-16**
+  at the owner's request: Developer, main and feature/vapt-retest are kept
+  identical from then on -- every change goes to all three.
 - **`feature/iec-62443`** — "IEC 62443 – Industrial Communication Networks:
   Network and System Security (121 controls)" in both Target Framework
   dropdowns; the page and `/audit/start` refuse the run until controls with
   `standard` "IEC62443" exist. Waiting for the 121-control list from the mentor.
 
-Merging either feature will conflict on the `app.js?v=` / `style.css?v=` keys
+Merging feature/iec-62443 will conflict on the `app.js?v=` / `style.css?v=` keys
 in `index.html` and near `loadFrameworkControls`' filter: resolve by hand.
 
 **To do next**

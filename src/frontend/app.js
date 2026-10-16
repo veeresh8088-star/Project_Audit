@@ -373,6 +373,7 @@ function logout() {
     window._currentPollSessionId = null;
     window._recentSessionsCache = [];
     findingsList = [];
+    resetVaptVersions();
     uploadedFilesList = [];
     if (progressInterval) { clearInterval(progressInterval); progressInterval = null; }
     if (window._resultsInterval) { clearInterval(window._resultsInterval); window._resultsInterval = null; }
@@ -895,6 +896,7 @@ async function switchRecentSession(sessionId, sessionTitle) {
 
     // ── Reset data state ─────────────────────────────────────────────────────────
     findingsList = [];
+    resetVaptVersions();
     uploadedFilesList = [];
     activeSeverityFilter = "";
     activeStatusFilter = "All";
@@ -2071,6 +2073,7 @@ async function startNewAuditSession(skipPrompt = false, customTitle = null) {
 
         // Data state
         findingsList = [];
+        resetVaptVersions();
         uploadedFilesList = [];
         customEvidenceMappings = null;
         customControlDocuments = null;
@@ -2804,7 +2807,7 @@ async function pollAuditResults() {
             if (_shown.length > 0) {
                 if (window._resultsInterval) { clearInterval(window._resultsInterval); window._resultsInterval = null; }
                 _noteRunScopingMode(data);
-                findingsList = _shown;
+                setSessionFindings(data, targetSessionId);
                 renderFindingsList();
                 updateKPICounters();
 
@@ -3383,9 +3386,8 @@ function syncControlsScopeFromFindings(findings) {
 
     // A VAPT session's findings name the categories that had a vulnerability,
     // not the categories that were scanned. Ticking only those narrowed the next
-    // run: a reopened scan showed 1 of 15 categories, and a new scan of the same
-    // session dropped every finding in a category the first one found clean. A
-    // VAPT session's scope stays as the auditor set it.
+    // run, so a retest left out every new finding in a category the first scan
+    // found clean. A VAPT session's scope stays as the auditor set it.
     if (isVaptOnlySession()) return;
 
     // An empty findings list means "the scan has not produced anything yet", which
@@ -3756,6 +3758,8 @@ async function loadEvidenceFileList() {
                 b.style.opacity = "0.5";
             });
         }
+        // VAPT retest: offer it when files arrived that no version scanned.
+        refreshVaptRetestChoice();
     } catch (err) {
         console.error("Error loading evidence file list:", err);
     }
@@ -3909,7 +3913,10 @@ async function triggerAuditAnalysis() {
                 username: currentUser ? currentUser.username : null,
                 // Only meaningful in Scanner mode; the checkbox is hidden
                 // otherwise, so this is false whenever it doesn't apply.
-                ai_recommendations: !!(document.getElementById("ai-recommendations-toggle") || {}).checked
+                ai_recommendations: !!(document.getElementById("ai-recommendations-toggle") || {}).checked,
+                // VAPT retest: only when the Scan Workspace offered it and
+                // the auditor kept "Retest" chosen.
+                vapt_retest: vaptRetestSelected()
             })
         });
 
@@ -3949,6 +3956,8 @@ async function triggerAuditAnalysis() {
         // The scan never started -- a 409 from the re-run guard lands here --
         // so releasing the inputs is what lets the auditor act on the refusal.
         if (typeof _setRunLockedInputs === "function") _setRunLockedInputs(false);
+        // A refused retest keeps its label ("Run Retest Scan (v2)").
+        if (typeof syncRunButtonForRetest === "function") syncRunButtonForRetest();
         const msg = String(err.message || "");
         if (msg.toLowerCase().includes("failed to fetch") || msg.toLowerCase().includes("networkerror")) {
             alert("Server Connection Error: The local backend service is starting up or temporarily offline. Please wait a few seconds and click 'Start Scan' again.");
@@ -4062,6 +4071,8 @@ async function pollAuditProgress() {
 
             // Auto-load audit records findings and switch to records view
             await loadFindings();
+            // The files just scanned are no longer new: withdraw the retest offer.
+            refreshVaptRetestChoice();
 
             if (activeSessionId !== targetSessionId) return;
 
@@ -4258,7 +4269,7 @@ async function loadFindings() {
         if (banner) {
             banner.style.display = "flex";
             if (data.success && data.findings) {
-                findingsList = findingsForSession(data);
+                setSessionFindings(data, requestSessionId);
                 const statusFilterEl = document.getElementById("status-filter");
                 if (statusFilterEl && statusFilterEl.value === "Compliant") {
                     const hasCompliant = findingsList.some(f => isFindingCompliant(f));
@@ -4295,6 +4306,9 @@ async function loadFindings() {
                 }
             } else {
                 syncControlsScopeFromFindings([]);
+                vaptRounds = [];
+                vaptAllFindings = [];
+                renderVaptRetestBar();
                 banner.style.background = "rgba(30, 41, 59, 0.6)";
                 banner.style.borderColor = "rgba(148, 163, 184, 0.25)";
                 banner.style.color = "#cbd5e1";
@@ -5372,6 +5386,330 @@ function isFindingInformational(f) {
     const sev = (f.severity || "").toUpperCase();
     const st = (f.status || "").toUpperCase();
     return sev.includes("INFO") || st.includes("INFO");
+}
+
+// ── VAPT retest (src/backend/vapt/retest.py) ─────────────────────────────────
+// A VAPT session scanned more than once: its versions (v1, v2 ...), which one
+// is on screen (null = the latest), and the retest status the counts filter
+// on. Every other session has no versions and none of this shows.
+let vaptRounds = [];
+let vaptRoundsSession = null;
+let vaptViewRound = null;
+let vaptRetestFilter = "";
+let vaptAllFindings = [];
+
+// A session's findings as the server sent them, with its VAPT versions. Every
+// path that loads findings comes here: the "Recent" loader used to set the
+// list alone, so the version picker kept the previous session's versions (or
+// none) -- choosing v1 then showed nothing, or the latest findings under "v1".
+// A reload of the same session keeps the version on screen, unless a new
+// version has appeared since, which is then shown.
+function setSessionFindings(data, sessionId) {
+    findingsList = findingsForSession(data);
+    const before = (vaptRoundsSession === sessionId) ? vaptRounds.length : -1;
+    if (vaptRoundsSession !== sessionId) {
+        vaptViewRound = null;
+        vaptRetestFilter = "";
+        vaptRoundsSession = sessionId;
+    }
+    vaptRounds = (isVaptOnlySession() && Array.isArray(data.vapt_rounds)) ? data.vapt_rounds : [];
+    if (before >= 0 && vaptRounds.length > before) { vaptViewRound = null; vaptRetestFilter = ""; }
+    vaptAllFindings = findingsList;
+    if (!vaptRetestActive()) { vaptViewRound = null; vaptRetestFilter = ""; }
+    if (vaptViewingOlder()) findingsList = vaptFindingsAsOf(vaptAllFindings, vaptViewRound);
+    else vaptViewRound = null;
+    renderVaptRetestBar();
+}
+
+// A new or another session: no versions until its findings are loaded.
+function resetVaptVersions() {
+    vaptRounds = [];
+    vaptRoundsSession = null;
+    vaptViewRound = null;
+    vaptRetestFilter = "";
+    vaptAllFindings = [];
+}
+
+// A retested session shows each finding's final status only: Open or Closed.
+// Still open, new, reopened and not retested are all Open -- nobody has
+// confirmed a fix; fixed (host rescanned, not found) and reported closed are
+// Closed. Five categories side by side read as a comparison, and reviewers
+// asked for the outcome. Closed is isFindingClosed(), as the report counts it.
+const VAPT_FINAL_STATUS = {
+    open:   { text: "Open",   fg: "#dc2626", bg: "rgba(239,68,68,0.12)", hint: "still to be fixed" },
+    closed: { text: "Closed", fg: "#15803d", bg: "rgba(34,197,94,0.15)", hint: "fixed, or reported closed" },
+};
+
+function vaptFinalStatusKey(f) { return isFindingClosed(f) ? "closed" : "open"; }
+
+// The findings a report lists: not rejected, dismissed or out of scope
+// (report_exporter._excluded_from_report), so the two counts match the report.
+function vaptInReport(f) {
+    const st = String((f && f.status) || "").toUpperCase().trim().replace(/[-\s]/g, "_");
+    return _WORKFLOW_ONLY_STATUSES.indexOf(st) === -1;
+}
+
+function vaptRetestActive() { return isVaptOnlySession() && vaptRounds.length >= 2; }
+function vaptLatestRound() {
+    return vaptRounds.length ? Math.max(...vaptRounds.map(r => Number(r.round) || 0)) : 1;
+}
+function vaptViewingOlder() { return vaptRetestActive() && !!vaptViewRound && vaptViewRound < vaptLatestRound(); }
+
+function vaptRetestDate(iso) {
+    const d = new Date(String(iso || "").slice(0, 10) + "T00:00:00Z");
+    return isNaN(d.getTime()) ? String(iso || "") :
+        d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+// The findings as version k stood: those found by then, each with the status
+// that version gave it (as vapt_retest.view_as_of_round does for the report).
+function vaptFindingsAsOf(list, k) {
+    return list.filter(f => (Number(f.first_round) || 1) <= k).map(f => {
+        let best = null;
+        (Array.isArray(f.retest_history) ? f.retest_history : []).forEach(h => {
+            const r = Number(h && h.round) || 0;
+            if (r <= k && (!best || r >= best.round)) best = { round: r, status: h.status };
+        });
+        const status = (best && best.status) || f.status;
+        const closed = String(status || "").trim().toLowerCase() === "closed";
+        const fr = closed ? "CLOSED" : (String(f.final_result || "").toUpperCase() === "CLOSED" ? "" : f.final_result);
+        return Object.assign({}, f, { status: status, final_result: fr });
+    });
+}
+
+function vaptRetestCounts() {
+    const c = { open: 0, closed: 0 };
+    vaptAllFindings.filter(vaptInReport).forEach(f => { c[vaptFinalStatusKey(f)] += 1; });
+    return c;
+}
+
+// An older version's decisions: what the auditor rejected in it, by reason.
+function vaptDecisionsNote(round) {
+    const out = (findingsList || []).filter(f => ["rejected", "excluded", "false positive", "out of scope", "dismissed"]
+        .includes(String(f.status || "").trim().toLowerCase()));
+    if (!out.length) return "";
+    const by = {};
+    out.forEach(f => { const r = String(f.reject_reason || "no reason given").toLowerCase(); by[r] = (by[r] || 0) + 1; });
+    const parts = Object.keys(by).map(r => `${by[r]} ${escapeHtml(r)}`).join(", ");
+    return `<div class="vapt-retest-note vapt-retest-decisions" id="vapt-version-decisions">In <b>v${round}</b> the auditor rejected `
+        + `<b>${out.length}</b> finding${out.length === 1 ? "" : "s"}: ${parts}. Each is shown below in full, marked `
+        + `<b>Rejected</b>, with the reason, the comment, who decided and when.</div>`;
+}
+
+function renderVaptRetestBar() {
+    const bar = document.getElementById("vapt-retest-bar");
+    const container = document.getElementById("findings-container");
+    if (container) container.classList.toggle("vapt-history-view", vaptViewingOlder());
+    renderVaptExportVersion();
+    if (!bar) return;
+    if (!vaptRetestActive()) {
+        bar.style.display = "none";
+        bar.innerHTML = "";
+        return;
+    }
+    const latest = vaptLatestRound();
+    const viewing = vaptViewRound || latest;
+    const byRound = {};
+    vaptRounds.forEach(r => { byRound[Number(r.round)] = r; });
+    const cur = byRound[viewing] || {};
+    // One dropdown, latest first: a row of buttons ran off the panel after a
+    // few retests.
+    const options = vaptRounds.slice().reverse().map(r => {
+        const n = Number(r.round);
+        return `<option value="${n}"${n === viewing ? " selected" : ""}>v${n} · ${n === 1 ? "first scan" : "retest"}${n === latest ? " (latest)" : ""}`
+            + ` · ${escapeHtml(vaptRetestDate(r.date))} · ${Number(r.found) || 0} found</option>`;
+    }).join("");
+    let body;
+    if (viewing < latest) {
+        body = `<div class="vapt-retest-note">Showing <b>v${viewing}</b> as it stood on ${escapeHtml(vaptRetestDate(cur.date))}, read only. `
+            + `Switch to <b>v${latest}</b> to review and change findings.</div>`
+            + vaptDecisionsNote(viewing);
+    } else {
+        const c = vaptRetestCounts();
+        body = `<div class="vapt-retest-counts" role="group" aria-label="Filter by status">` + ["open", "closed"].map(k => {
+            const L = VAPT_FINAL_STATUS[k];
+            return `<button type="button" id="vapt-retest-${k}" class="vapt-retest-count" aria-pressed="${vaptRetestFilter === k}" `
+                + `onclick="toggleVaptRetestFilter('${k}')" style="color:${L.fg}; background:${L.bg};">`
+                + `<span class="n">${Number(c[k]) || 0}</span><span class="l">${escapeHtml(L.text)}</span><span class="d">${escapeHtml(L.hint)}</span></button>`;
+        }).join("") + `</div>`;
+        const kept = Number(((cur.counts || {}).excluded)) || 0;
+        if (kept > 0 && viewing > 1) {
+            body += `<div class="vapt-retest-note vapt-retest-excluded">v${viewing} found <b>${kept}</b> finding${kept === 1 ? "" : "s"} `
+                + `again that ${kept === 1 ? "was" : "were"} rejected in an earlier version. `
+                + `${kept === 1 ? "It stays" : "They stay"} out of the report; the reason and comment are in the `
+                + `<b>Excluded / Rejected</b> list below. Restore one to report it again.</div>`;
+        }
+        const chg = Number(((cur.counts || {}).changed)) || 0;
+        if (chg > 0 && viewing > 1) {
+            body += `<div class="vapt-retest-note vapt-retest-changed">v${viewing} found <b>${chg}</b> finding${chg === 1 ? "" : "s"} `
+                + `rejected in an earlier version that ${chg === 1 ? "is" : "are"} reported differently now (CVSS, severity, host, port or CVE). `
+                + `${chg === 1 ? "It is" : "They are"} shown again, marked “Rejected in an earlier version”, for review.</div>`;
+        }
+    }
+    bar.innerHTML = `<div class="vapt-retest-head"><label class="vapt-retest-label" for="vapt-version-select">SCAN VERSION</label>`
+        + `<select id="vapt-version-select" class="vapt-version-select" onchange="setVaptViewRound(this.value)">${options}</select></div>${body}`;
+    bar.style.display = "block";
+}
+
+// Report Exporter: which version to download, latest first (the default).
+// Each version exports as it stood -- what it had found, with its status then.
+function renderVaptExportVersion() {
+    const box = document.getElementById("vapt-export-version");
+    const sel = document.getElementById("vapt-export-round");
+    if (!box || !sel) return;
+    if (!vaptRetestActive()) {
+        box.style.display = "none";
+        sel.innerHTML = "";
+        return;
+    }
+    // An earlier version the auditor picked stays picked; the latest moves on
+    // to the new latest when a retest adds a version. The latest was kept as
+    // its number, so after v3 the export still gave v2's report.
+    const keep = sel.value;
+    const keptLatest = Number(keep) === Number(sel.dataset.latest || 0);
+    const latest = vaptLatestRound();
+    sel.innerHTML = vaptRounds.slice().reverse().map(r => {
+        const n = Number(r.round);
+        return `<option value="${n}">v${n} · ${n === 1 ? "first scan" : "retest"}${n === latest ? " (latest)" : ""}`
+            + ` · ${escapeHtml(vaptRetestDate(r.date))} · ${Number(r.found) || 0} found</option>`;
+    }).join("");
+    if (keep && !keptLatest && sel.querySelector(`option[value="${keep}"]`)) sel.value = keep;
+    sel.dataset.latest = String(latest);
+    box.style.display = "flex";
+}
+
+// The chosen version for the export URLs: nothing for the latest.
+function vaptExportParams() {
+    const box = document.getElementById("vapt-export-version");
+    const sel = document.getElementById("vapt-export-round");
+    if (!box || box.style.display === "none" || !sel || !vaptRetestActive()) return "";
+    const n = Number(sel.value);
+    return (n && n < vaptLatestRound()) ? `&version=${encodeURIComponent(n)}` : "";
+}
+
+function setVaptViewRound(n) {
+    vaptViewRound = (Number(n) >= vaptLatestRound()) ? null : Number(n);
+    vaptRetestFilter = "";
+    findingsList = vaptViewRound ? vaptFindingsAsOf(vaptAllFindings, vaptViewRound) : vaptAllFindings;
+    renderVaptRetestBar();
+    renderFindingsList();
+    calculateSeverityStats();
+}
+
+function toggleVaptRetestFilter(k) {
+    vaptRetestFilter = (vaptRetestFilter === k) ? "" : k;
+    renderVaptRetestBar();
+    renderFindingsList();
+}
+
+const VAPT_HISTORY_WORDS = {
+    found: "Found", not_found: "Not found (host rescanned)",
+    not_scanned: "Host not scanned", reported_closed: "Reported closed",
+};
+const VAPT_HISTORY_NOTES = {
+    fixed: "Closed by the retest. Reopen it with Modify if the scanner only missed it.",
+    not_retested: "Its host was not part of the latest retest, so it stays open until a later scan covers it.",
+    new: "Found in the retest; it was not in the earlier scan.",
+    reopened: "It had been closed and was found again.",
+};
+
+function vaptRetestHistoryHtml(f) {
+    if (!vaptRetestActive() || vaptViewingOlder()) return "";
+    const hist = (Array.isArray(f.retest_history) ? f.retest_history : []).slice()
+        .sort((a, b) => (Number(a.round) || 0) - (Number(b.round) || 0));
+    if (!hist.length) return "";
+    const dates = {};
+    vaptRounds.forEach(r => { dates[Number(r.round)] = r.date; });
+    const steps = hist.map(h => `<span class="vapt-step">v${Number(h.round) || "?"} · ${escapeHtml(vaptRetestDate(dates[Number(h.round)] || h.date))}: `
+        + `<b>${escapeHtml(VAPT_HISTORY_WORDS[h.state] || h.state || "")}</b></span>`).join(`<span class="vapt-step-arrow">→</span>`);
+    const note = VAPT_HISTORY_NOTES[f.retest_status] || "";
+    return `<div class="vapt-retest-history"><label>↻ Retest history</label><div class="vapt-steps">${steps}</div>`
+        + (note ? `<p>${escapeHtml(note)}</p>` : "") + `</div>`;
+}
+
+// Scan Workspace: offer the retest when a VAPT session that already has
+// findings has files no version has scanned yet.
+async function refreshVaptRetestChoice() {
+    const box = document.getElementById("vapt-retest-choice");
+    if (!box) return;
+    const sid = activeSessionId;
+    const hide = () => {
+        box.style.display = "none";
+        box.innerHTML = "";
+        box.dataset.next = "";
+        syncRunButtonForRetest();
+    };
+    if (!sid) return hide();
+    try {
+        const res = await authFetch(`${API_BASE}/audit/vapt/retest-info?session_id=${encodeURIComponent(sid)}`);
+        if (!res.ok) return hide();
+        const info = await res.json();
+        if (activeSessionId !== sid) return;
+        const newFiles = Array.isArray(info.new_files) ? info.new_files : [];
+        if (!info.vapt || !info.has_findings) return hide();
+        const rounds = Array.isArray(info.rounds) ? info.rounds : [];
+        const last = rounds[rounds.length - 1] || {};
+        const lastN = Number(last.round) || 1;
+        const next = Number(info.next_round) || lastN + 1;
+        if (!newFiles.length) {
+            // Scanned, and nothing new to compare yet. This used to show
+            // nothing at all: an auditor who uploaded the same report again saw
+            // no retest option, pressed Run, and replaced v1 with a fresh full
+            // scan. Say how a retest starts, and what Run does meanwhile. No
+            // next version is set, so Run stays an ordinary run.
+            box.dataset.next = "";
+            const found = rounds.length ? `${Number(last.found) || 0} finding(s)` : "findings";
+            const when = last.date ? `, ${escapeHtml(vaptRetestDate(last.date))}` : "";
+            box.innerHTML = `<div class="vapt-retest-choice-box vapt-retest-hint">`
+                + `<b>v${lastN} scanned: ${found}${when}.</b>`
+                + `<span>To retest, upload the <b>new</b> scan report of the same targets (a different file from v${lastN}'s). `
+                + `Each finding is then marked Open or Closed.</span>`
+                + `<span class="vapt-retest-hint-warn">Run Audit Scan without a new file scans v${lastN}'s files again from the start and replaces unsaved findings.</span>`
+                + `<button type="button" class="btn-secondary" id="vapt-retest-upload-btn" `
+                + `onclick="document.getElementById('evidence-file-input-panel').click()">Upload retest file</button>`
+                + `</div>`;
+            box.style.display = "block";
+            syncRunButtonForRetest();
+            return;
+        }
+        const choice = box.dataset.choice || "retest";
+        box.dataset.next = String(next);
+        const unsaved = Number(info.unsaved) || 0;
+        box.innerHTML = `<div class="vapt-retest-choice-box">`
+            + `<b>v${lastN}: ${Number(last.found) || 0} finding(s), ${escapeHtml(vaptRetestDate(last.date))}</b>`
+            + `<span>New file: ${newFiles.map(n => escapeHtml(n)).join(", ")}</span>`
+            + (unsaved ? `<span class="vapt-retest-hint-warn" id="vapt-retest-unsaved">⚠ v${lastN} is not saved to Shakthi DB yet `
+                + `(${unsaved} finding${unsaved === 1 ? "" : "s"}). The retest will not run until it is: review v${lastN} in `
+                + `Audit Records &amp; Findings and click “Save to Shakthi DB”.</span>` : "")
+            + `<label for="vapt-run-retest"><input type="radio" name="vapt-run-kind" id="vapt-run-retest" value="retest"${choice === "retest" ? " checked" : ""}>`
+            + `<span><b>Retest as v${next}</b> &ndash; scan the new file only; each finding becomes Open or Closed.</span></label>`
+            + `<label for="vapt-run-full"><input type="radio" name="vapt-run-kind" id="vapt-run-full" value="full"${choice === "full" ? " checked" : ""}>`
+            + `<span><b>Start over</b> &ndash; scan all files again; versions reset.</span></label>`
+            + `</div>`;
+        box.style.display = "block";
+        box.querySelectorAll("input[name='vapt-run-kind']").forEach(r => r.addEventListener("change", () => {
+            box.dataset.choice = r.value;
+            syncRunButtonForRetest();
+        }));
+        syncRunButtonForRetest();
+    } catch (e) {
+        hide();
+    }
+}
+
+function vaptRetestSelected() {
+    const box = document.getElementById("vapt-retest-choice");
+    if (!box || box.style.display === "none" || !box.dataset.next) return false;
+    const r = box.querySelector("input[name='vapt-run-kind']:checked");
+    return !!r && r.value === "retest";
+}
+
+function syncRunButtonForRetest() {
+    const btn = document.getElementById("run-analysis-btn");
+    if (!btn || btn.disabled) return;
+    const box = document.getElementById("vapt-retest-choice");
+    const label = vaptRetestSelected() ? `Run Retest Scan (v${Number(box.dataset.next) || 2})` : "Run Audit Scan";
+    btn.innerHTML = `<span>▶</span> <span>${escapeHtml(label)}</span>`;
 }
 
 // The framework of the session on the Audit Records page, as /audit/findings
@@ -7213,6 +7551,11 @@ function renderFindingsList() {
         }
     }
 
+    // VAPT retest: the Still open / Fixed / New / Not retested counts.
+    if (vaptRetestFilter && vaptRetestActive() && !vaptViewingOlder()) {
+        list = list.filter(f => vaptFinalStatusKey(f) === vaptRetestFilter);
+    }
+
     if (activeSeverityFilter && activeSeverityFilter !== "all") {
         // Compare bands, not substrings. The KPI box passes its whole label
         // ("P4 Low"), and asking whether the severity contains that exact pair of
@@ -7576,6 +7919,7 @@ function renderFindingsList() {
                 </div>
 
                 <div class="finding-body">
+                    ${vaptRetestHistoryHtml(f)}
                     <div class="finding-detail-row" style="border-left: 3px solid #f87171; padding-left: 10px; margin-bottom: 10px;">
                         <label style="color:#f87171; font-weight:700; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:2px;">🎯 Target Host & Scope</label>
                         <p style="font-family: monospace; font-size: 0.92rem; color: var(--text-primary); font-weight: 700; margin: 2px 0;">
@@ -7821,6 +8165,8 @@ function renderFindingsList() {
         if (!_readOnly && !_rejected) card.prepend(findingSelectStrip(f));
         const _notes = loopNotesHtml(f);
         if (_notes && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _notes);
+        const _before = rejectedBeforeHtml(f);
+        if (_before && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _before);
         if (_rejected) {
             // Its whole card, marked: why, by whom, when -- and Restore on the
             // latest version. Its Accept / Modify / Reject are not offered.
@@ -7954,12 +8300,38 @@ function loopNotesHtml(f) {
 function rejectWhyHtml(f) {
     const reason = String((f && f.reject_reason) || "").trim();
     const note = String((f && f.review_note) || "").trim();
-    if (!reason && !note) return "";
+    // VAPT retest: the latest version, up to the one shown, that found it again
+    // -- unchanged (it stays out) or reported differently (shown again).
+    const upto = (typeof vaptViewingOlder === "function" && vaptViewingOlder()) ? Number(vaptViewRound) : Infinity;
+    const later = (Array.isArray(f && f.retest_history) ? f.retest_history : [])
+        .filter(h => h && Number(h.round) > 1 && Number(h.round) <= upto && (h.state === "found" || h.state === "changed"))
+        .sort((a, b) => Number(b.round) - Number(a.round))[0];
+    const again = later && later.state === "found" ? Number(later.round) : 0;
+    const changedIn = later && later.state === "changed" ? later : null;
+    if (!reason && !note && !again && !changedIn) return "";
     return `<br><span class="reject-why" style="font-family:inherit; color:#94a3b8; font-size:0.76rem;">`
         + (reason ? `<b style="color:#fca5a5;">${escapeHtml(reason)}</b>` : "")
         + (reason && note ? " — " : "")
         + (note ? `“${escapeHtml(note)}”` : "")
+        + (again ? `${reason || note ? " · " : ""}<span class="reject-found-again">found again in v${again}, kept out</span>` : "")
+        + (changedIn ? `${reason || note ? " · " : ""}<span class="reject-changed">reported differently in v${Number(changedIn.round)} `
+            + `(${escapeHtml((changedIn.changes || []).join("; "))}), shown again for review</span>` : "")
         + `</span>`;
+}
+
+// A VAPT finding the auditor rejected in an earlier version, reported
+// differently by this one: the decision, and what changed (vapt/retest.compare).
+function rejectedBeforeHtml(f) {
+    const h = (Array.isArray(f && f.retest_history) ? f.retest_history : []).find(e => e && e.rejected_before);
+    if (!h) return "";
+    const d = h.rejected_before || {};
+    return `<div class="rejected-before" style="margin:8px 14px 0; padding:8px 12px; border-radius:6px; background:rgba(239,68,68,0.08); `
+        + `border:1px solid rgba(239,68,68,0.35); font-size:0.8rem; color:var(--text-main);">`
+        + `<b>⚠ Rejected in an earlier version${d.reason ? " as " + escapeHtml(String(d.reason).toLowerCase()) : ""}`
+        + `${d.by ? " by " + escapeHtml(d.by) : ""}${d.on ? " on " + escapeHtml(d.on) : ""}</b>`
+        + (d.comment ? ` — “${escapeHtml(d.comment)}”` : "")
+        + `<br>Reported differently in v${Number(h.round)}: ${escapeHtml((d.changes || []).join("; "))}. `
+        + `It is shown again so it can be reviewed.</div>`;
 }
 
 function isRejectedFinding(f) {
@@ -10123,8 +10495,10 @@ async function exportFindingsPDF() {
         return;
     }
     const brandingParams = getBrandingQueryParams();
-    const exportUrl = `${API_BASE}/audit/export/pdf?session_id=${encodeURIComponent(activeSessionId)}${brandingParams}`;
-    const fname = `Audit_Report_${activeSessionId.slice(0, 6).toUpperCase()}.pdf`;
+    const versionParam = vaptExportParams();
+    const exportUrl = `${API_BASE}/audit/export/pdf?session_id=${encodeURIComponent(activeSessionId)}${brandingParams}${versionParam}`;
+    const vTag = versionParam ? `_v${versionParam.split("=")[1]}` : "";
+    const fname = `Audit_Report_${activeSessionId.slice(0, 6).toUpperCase()}${vTag}.pdf`;
     await downloadFileWithLoader("btn-export-pdf", "txt-export-pdf", "Export Formal PDF Report", exportUrl, fname, "PDF");
 }
 
@@ -10134,8 +10508,10 @@ async function exportFindingsDOCX() {
         return;
     }
     const brandingParams = getBrandingQueryParams();
-    const exportUrl = `${API_BASE}/audit/export/docx?session_id=${encodeURIComponent(activeSessionId)}${brandingParams}`;
-    const fname = `Audit_Report_${activeSessionId.slice(0, 6).toUpperCase()}.docx`;
+    const versionParam = vaptExportParams();
+    const exportUrl = `${API_BASE}/audit/export/docx?session_id=${encodeURIComponent(activeSessionId)}${brandingParams}${versionParam}`;
+    const vTag = versionParam ? `_v${versionParam.split("=")[1]}` : "";
+    const fname = `Audit_Report_${activeSessionId.slice(0, 6).toUpperCase()}${vTag}.docx`;
     await downloadFileWithLoader("btn-export-docx", "txt-export-docx", "Export Editable Word Report", exportUrl, fname, "Word");
 }
 
@@ -10720,8 +11096,8 @@ async function selectRecentSessionScope(ev) { // BUG-13 FIX: use explicit ev par
             const fData = await fRes.json();
             let findingsCount = 0;
             if (fData.success && fData.findings) {
-                findingsList = findingsForSession(fData);
-                findingsCount = findingsList.length;
+                setSessionFindings(fData, activeSessionId);
+                findingsCount = vaptAllFindings.length;
                 renderFindingsList();
                 updateKPICounters();
             }

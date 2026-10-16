@@ -240,12 +240,12 @@ Only paths and names changed -- no logic.
 | `tests/test_vapt_delivery_robustness.py` | `dev_only/tests/test_vapt_delivery_robustness.py` |
 | `tests/test_vapt_description_points.py` | `dev_only/tests/test_vapt_description_points.py` |
 | `tests/test_vapt_empty_report_totals.py` | `dev_only/tests/test_vapt_empty_report_totals.py` |
+| `tests/test_vapt_export_latest_version.py` | `dev_only/tests/test_vapt_export_latest_version.py` |
 | `tests/test_vapt_file_type_matrix.py` | `dev_only/tests/test_vapt_file_type_matrix.py` |
 | `tests/test_vapt_full_poc.py` | `dev_only/tests/test_vapt_full_poc.py` |
 | `tests/test_vapt_informational_findings.py` | `dev_only/tests/test_vapt_informational_findings.py` |
 | `tests/test_vapt_llm_eval.py` | `dev_only/tests/test_vapt_llm_eval.py` |
 | `tests/test_vapt_modify_dialog.py` | `dev_only/tests/test_vapt_modify_dialog.py` |
-| `tests/test_vapt_narrative_cleared.py` | `dev_only/tests/test_vapt_narrative_cleared.py` |
 | `tests/test_vapt_overall_score.py` | `dev_only/tests/test_vapt_overall_score.py` |
 | `tests/test_vapt_parser_report_accuracy.py` | `dev_only/tests/test_vapt_parser_report_accuracy.py` |
 | `tests/test_vapt_parsers.py` | `dev_only/tests/test_vapt_parsers.py` |
@@ -256,6 +256,15 @@ Only paths and names changed -- no logic.
 | `tests/test_vapt_report_accuracy.py` | `dev_only/tests/test_vapt_report_accuracy.py` |
 | `tests/test_vapt_report_export.py` | `dev_only/tests/test_vapt_report_export.py` |
 | `tests/test_vapt_report_layout_fixes.py` | `dev_only/tests/test_vapt_report_layout_fixes.py` |
+| `tests/test_vapt_retest.py` | `dev_only/tests/test_vapt_retest.py` |
+| `tests/test_vapt_retest_cut_titles.py` | `dev_only/tests/test_vapt_retest_cut_titles.py` |
+| `tests/test_vapt_retest_flow.py` | `dev_only/tests/test_vapt_retest_flow.py` |
+| `tests/test_vapt_retest_hint.py` | `dev_only/tests/test_vapt_retest_hint.py` |
+| `tests/test_vapt_retest_narrative_versions.py` | `dev_only/tests/test_vapt_retest_narrative_versions.py` |
+| `tests/test_vapt_retest_open_closed_ui.py` | `dev_only/tests/test_vapt_retest_open_closed_ui.py` |
+| `tests/test_vapt_retest_overview_wording.py` | `dev_only/tests/test_vapt_retest_overview_wording.py` |
+| `tests/test_vapt_retest_repeated_issue.py` | `dev_only/tests/test_vapt_retest_repeated_issue.py` |
+| `tests/test_vapt_retest_scope.py` | `dev_only/tests/test_vapt_retest_scope.py` |
 | `tests/test_vapt_source_accuracy.py` | `dev_only/tests/test_vapt_source_accuracy.py` |
 | `tests/test_vapt_suppression.py` | `dev_only/tests/test_vapt_suppression.py` |
 | `tests/test_vapt_word_narrative.py` | `dev_only/tests/test_vapt_word_narrative.py` |
@@ -396,6 +405,7 @@ Only paths and names changed -- no logic.
 | `src/core/text_validation.py` | `src/backend/security/clean_text.py` |
 | `src/core/token_tracker.py` | `src/backend/ai/tokens.py` |
 | `src/core/validator.py` | `src/backend/iso/checker.py` |
+| `src/core/vapt_retest.py` | `src/backend/vapt/retest.py` |
 | `src/core/vapt_suppression.py` | `src/backend/vapt/dismissed.py` |
 
 ## src/database

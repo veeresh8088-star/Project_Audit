@@ -2597,34 +2597,118 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
             _bg_store["progress"].pop(bg_key, None)
             _bg_stop_flags.pop(bg_key, None)  # Clear stop flag on thread exit
 
+def _vapt_retest_plan(bg_key, current):
+    """Compare this retest's findings with the session's saved ones.
 
-def _clear_report_narrative(bg_key):
-    """Forget the AI executive summary of an earlier run of this session.
+    Returns (plan, round_no, earlier_rounds, current_state): the comparison
+    (src/backend/vapt/retest.compare), this version's number, the versions before
+    it (version 1 reconstructed for a session scanned before versions were
+    recorded), and every finding as it will stand afterwards -- for the
+    executive summary, which describes the session, not only what is new.
+    """
+    from src.backend.vapt import retest as _rt
+    with force_master():
+        _db = SessionLocal()
+        try:
+            _report = _db.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
+            _rows = _db.query(Finding).filter(Finding.report_id == _report.id).all() if _report else []
+            _rounds = _rt.load_rounds(getattr(_report, "vapt_rounds_json", None)) if _report else []
+            _prev = []
+            for _r in _rows:
+                _prev.append({
+                    "id": _r.id, "dedup_key": _r.dedup_key, "title": _r.control_name or "",
+                    "target": _rt.target_of(getattr(_r, "target", None), _r.evidence_snippet),
+                    "cve_list": getattr(_r, "cve_refs", None) or "", "status": _r.status,
+                    "final_result": _r.final_result, "severity": _r.severity,
+                    "first_round": getattr(_r, "first_round", None),
+                    "retest_status": getattr(_r, "retest_status", None),
+                    "history": _rt.parse_history(getattr(_r, "retest_history", None)),
+                    "source_files": _r.source_files or "",
+                    "source_tool": getattr(_r, "source_tool", None) or "",
+                    # Why a thrown-out finding is out, for a version that finds it again.
+                    "reject_reason": getattr(_r, "reject_reason", None) or "",
+                    "review_note": _r.review_note or "",
+                    # The facts it was decided on: kept out of a later version
+                    # only if that version reports exactly these (what_changed).
+                    "severity_score": getattr(_r, "severity_score", None),
+                    "cvss_vector": getattr(_r, "cvss_vector", None) or "",
+                    "verified_by": getattr(_r, "verified_by", None) or "",
+                    "verified_date": (_r.verified_date.strftime("%d %b %Y")
+                                      if getattr(_r, "verified_date", None) else ""),
+                })
+            if not _rounds and _prev:
+                _rounds = [_rt.legacy_first_round(_prev, getattr(_report, "created_at", None))]
+        finally:
+            _db.close()
+    _dates = {int(r["round"]): r.get("date") or "" for r in _rounds}
+    for _p in _prev:
+        _p["first_date"] = _dates.get(int(_p.get("first_round") or 1), "")
+    _round_no = (max(int(r["round"]) for r in _rounds) + 1) if _rounds else 1
+    _plan = _rt.compare(_prev, current, _round_no)
 
-    A scan without AI recommendations writes none, and the report row kept the
-    previous AI run's: rescanned without AI, the report printed a summary of
-    findings it no longer had. The report now keeps its standard text.
+    _state = []
+    for _p in _prev:
+        _ch = _plan["updates"].get(_p["id"])
+        if not _ch:
+            continue                       # rejected / out of scope
+        _state.append({"title": _p["title"], "severity": _p["severity"], "target": _p["target"],
+                       "cve_list": list(_rt.cve_set(_p["cve_list"])), "source_tool": _p["source_tool"],
+                       "status": _ch["status"] or _p["status"]})
+    _state.extend(_plan["new"])
+    return _plan, _round_no, _rounds, _state
+
+
+def _save_report_narrative(bg_key, narrative, round_no):
+    """Record the executive summary written for this version, or that it has none.
+
+    The report row kept one summary, rewritten by each AI run: v1 exported as
+    it stood after a retest printed v2's summary ("no high-severity issues ...
+    TLS 1.0" on a report whose High was SWEET32), and a run without AI
+    recommendations left the previous run's summary on a report it no longer
+    described. Each version's summary is kept under "by_round" (the latest run's
+    also at the top level, as before); version 1 -- a first scan or a start-over
+    -- begins the record afresh. Read by audit._load_report_narrative.
     """
     if not bg_key:
         return
+    entry = None
+    if narrative:
+        entry = {"overview": narrative.get("overview", ""), "recommendations": narrative.get("recommendations", "")}
     try:
-        with _bg_lock:
-            (_bg_store.get("report_narrative") or {}).pop(bg_key, None)
         with force_master():
             db = SessionLocal()
             try:
                 rep = db.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
-                if rep is not None and rep.report_narrative_json:
-                    rep.report_narrative_json = None
+                by_round = {}
+                if rep is not None and int(round_no) > 1:
+                    try:
+                        old = json.loads(rep.report_narrative_json or "{}")
+                        if isinstance(old, dict) and isinstance(old.get("by_round"), dict):
+                            by_round = dict(old["by_round"])
+                    except Exception:
+                        by_round = {}
+                by_round.pop(str(round_no), None)
+                if entry:
+                    by_round[str(round_no)] = entry
+                record = (dict(entry, by_round=by_round) if entry else
+                          ({"overview": "", "recommendations": "", "by_round": by_round} if by_round else None))
+                with _bg_lock:
+                    if record:
+                        _bg_store.setdefault("report_narrative", {})[bg_key] = record
+                    else:
+                        (_bg_store.get("report_narrative") or {}).pop(bg_key, None)
+                if rep is not None:
+                    rep.report_narrative_json = json.dumps(record) if record else None
                     db.commit()
             finally:
                 db.close()
-    except Exception as _clear_err:
-        print(f"[VAPT/PQC] Earlier executive summary not cleared: {_clear_err}", flush=True)
+    except Exception as _persist_err:
+        print(f"[VAPT/PQC] Executive summary not recorded for version {round_no}: {_persist_err}", flush=True)
 
 
 def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=None,
-                                framework="", ai_recommendations=False, ai_model=None):
+                                framework="", ai_recommendations=False, ai_model=None,
+                                retest=False, evidence_files=None):
     # `framework` decides which parser family parse_tool_file() is allowed to use.
     # It used to be absent entirely, so every call below passed the literal "vapt"
     # -- including calls made for a PQC session, since PQC is a technical-mode scan
@@ -2640,6 +2724,16 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
     _pending_snaps = {}
     resolved_ctrls = set()
     _seen_dedup_keys = set()
+    # VAPT sessions record each scan as a version; `retest` compares this one
+    # with the session's saved findings (src/backend/vapt/retest.py). PQC keeps
+    # exactly the behaviour it had.
+    _versions = _dispatch_framework == "vapt"
+    _retest = bool(retest) and _versions
+    _retest_plan = _retest_round = None
+    _retest_prev_rounds = []
+    _retest_state = []
+    _scanned_names = [str(fd.get("name") or "") for fd in (files_data or []) if isinstance(fd, dict)]
+    _scanned_ids = [e.get("id") for e in (evidence_files or []) if isinstance(e, dict)]
 
     def _vapt_progress(percent, text, **extra):
         """Publish a progress tick for this scan.
@@ -2676,10 +2770,14 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # run -- without this, re-running a scan on the same session (e.g. after
         # uploading more evidence) re-inserted every finding from files that were
         # already scanned before, since in-memory dedup alone only sees the current run.
+        #
+        # Not for a retest: it has to see everything the new files report,
+        # including what the session already holds -- "found again" is its answer.
         try:
             with force_master():
                 _db_seed = SessionLocal()
-                _existing_report = _db_seed.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
+                _existing_report = (None if _retest else
+                                    _db_seed.query(AuditReport).filter(AuditReport.session_id == bg_key).first())
                 if _existing_report:
                     _existing_keys = _db_seed.query(Finding.dedup_key).filter(
                         Finding.report_id == _existing_report.id,
@@ -3004,6 +3102,21 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         _vapt_progress(48, f"{len(all_findings)} finding(s) parsed and mapped "
                            f"to controls.")
 
+        # A retest: compare the new files' findings with the session's saved
+        # ones. From here on all_findings is only what is NEW -- the rows the
+        # session already holds are updated in place when the scan is saved.
+        if _retest:
+            _retest_plan, _retest_round, _retest_prev_rounds, _retest_state = _vapt_retest_plan(bg_key, all_findings)
+            _c = _retest_plan["counts"]
+            print(f"[VAPT RETEST] v{_retest_round}: {_retest_plan['found']} finding(s) in the new file(s); "
+                  f"still open {_c['still_open']}, fixed {_c['fixed']}, new {_c['new']}, "
+                  f"not retested {_c['not_retested']}, reopened {_c['reopened']}, "
+                  f"kept out by an earlier decision {_c.get('excluded', 0)}; "
+                  f"hosts scanned: {', '.join(_retest_plan['hosts']) or 'none'}", flush=True)
+            _vapt_progress(50, f"Retest v{_retest_round} compared with v{_retest_round - 1}: "
+                               f"{_c['still_open']} still open, {_c['fixed']} fixed, {_c['new']} new.")
+            all_findings = _retest_plan["new"]
+
         if ai_recommendations and all_findings:
             try:
                 from src.backend.vapt.fixes import enrich_remediations
@@ -3054,10 +3167,17 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # seconds; it briefly also asked a running model for this summary, and
         # waited on it for minutes -- up to 15 when an ISO audit held the model
         # (5 queued for a slot, 10 writing). Without the tick the report keeps
-        # its standard summary text -- not an earlier run's (_clear_report_narrative).
-        if not (all_findings and ai_recommendations):
-            _clear_report_narrative(bg_key)
-        if all_findings and ai_recommendations:
+        # its standard summary text.
+        # A retest's summary describes the session as it now stands -- what is
+        # still open as well as what is new -- not only this version's new rows.
+        _narrative_source = _retest_state if _retest else all_findings
+        # The version this run records (a retest's number, else 1) and whether
+        # it gets a summary: a run without one records that it has none, so the
+        # report does not print an earlier run's (_save_report_narrative).
+        _narr_round = int(_retest_round) if (_retest and _retest_round) else 1
+        if not (_narrative_source and ai_recommendations):
+            _save_report_narrative(bg_key, None, _narr_round)
+        if _narrative_source and ai_recommendations:
             _model = _resolve_llm_model(ai_model) if ai_model else "gemma4:e4b"
             _vapt_progress(90, "Writing executive summary and tactical recommendations...")
 
@@ -3076,27 +3196,15 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 # its severity would be counted as an open one. (None open: no
                 # narrative, and the report keeps its standard text.)
                 _narrative = generate_report_narrative(
-                    [f for f in all_findings if f.get("status") != "Closed"],
+                    [f for f in _narrative_source if f.get("status") != "Closed"],
                     model=_model, session_id=bg_key
                 )
                 if _narrative:
-                    _bg_store.setdefault("report_narrative", {})[bg_key] = _narrative
                     # Persisted as well as cached: _bg_store is in-memory, so without
                     # this the same report exported after a restart -- or simply a week
                     # later -- would silently fall back to the static boilerplate and
                     # not match the document the auditor already sent the client.
-                    try:
-                        with force_master():
-                            _db_n = SessionLocal()
-                            _rep_n = _db_n.query(AuditReport).filter(
-                                AuditReport.session_id == bg_key).first()
-                            if _rep_n:
-                                _rep_n.report_narrative_json = json.dumps(_narrative)
-                                _db_n.commit()
-                            _db_n.close()
-                    except Exception as _persist_err:
-                        print(f"[VAPT/PQC] Executive summary generated but not persisted "
-                              f"(kept in memory for this export): {_persist_err}", flush=True)
+                    _save_report_narrative(bg_key, _narrative, _narr_round)
                     print(f"[VAPT/PQC] Executive summary generated "
                           f"({len(_narrative.get('overview',''))} chars).", flush=True)
             except Exception as _narr_err:
@@ -3174,7 +3282,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                     # with the decision, why and who made it; see vapt/dismissed.py.
                     try:
                         from src.backend.vapt import dismissed as _supp
-                        _carried = _supp.apply(all_findings, _supp.load(db_write, report.session_id))
+                        # A retest has already judged the findings it found
+                        # again against the auditor's decisions, field by field
+                        # (vapt/retest.compare, step 4); one reported differently
+                        # is shown again and must not be re-rejected by key here.
+                        _carried = _supp.apply([f for f in all_findings if not f.get("rejected_before")],
+                                               _supp.load(db_write, report.session_id))
                         if _carried:
                             print(f"[VAPT SUPPRESSION] {_carried} finding(s) carried forward "
                                   f"as previously thrown out by an auditor.", flush=True)
@@ -3261,6 +3374,15 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                             finding_kwargs["human_verified"] = True
                         if f.get("is_saved_to_shakthi"):
                             finding_kwargs["is_saved_to_shakthi"] = True
+                        # Rejected in an earlier version, reported differently now.
+                        if f.get("requires_human_review"):
+                            finding_kwargs["requires_human_review"] = True
+                        # A retest's new finding: the version it was first found
+                        # in and what that version said (see vapt_retest.compare).
+                        if _retest:
+                            finding_kwargs["retest_status"] = f.get("retest_status")
+                            finding_kwargs["first_round"] = f.get("first_round")
+                            finding_kwargs["retest_history"] = json.dumps(f.get("history") or [])
                         # Strip NUL bytes (0x00) from every text field -- PDFs, HTML, and OCR
                         # text occasionally extract with embedded NUL bytes, which SQLite/
                         # Postgres both reject outright ("string literal cannot contain NUL
@@ -3279,12 +3401,55 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                 _new_row.poc_snapshots = _snap_mod.dump([
                                     _snap_mod.store(report.id, _new_row.id, _s["data"], _s["ext"],
                                                     _s.get("description") or "", source="report",
-                                                    source_file=f.get("source_files") or "", page=_s.get("page"))
+                                                    source_file=f.get("source_files") or "", page=_s.get("page"),
+                                                    round_no=(_retest_round if _retest else 1))
                                     for _s in _pending_snaps[id(f)]])
                             except Exception as _snap_err:
                                 print(f"[VAPT SNAPSHOTS] Not saved for '{finding_kwargs.get('control_name')}': "
                                       f"{_snap_err}", flush=True)
                     
+
+                    # The session's versions (VAPT only), in the same commit as
+                    # the findings they describe.
+                    if _versions:
+                        from src.backend.vapt import retest as _rt
+                        if _retest:
+                            # The saved findings, as this retest found them.
+                            for _fid, _ch in _retest_plan["updates"].items():
+                                _row = db_write.get(Finding, _fid)
+                                if _row is None:
+                                    continue
+                                _row.retest_status = _ch["retest_status"]
+                                _row.retest_history = json.dumps(_ch["history"])
+                                if _ch["status"]:
+                                    _row.status = _ch["status"]
+                                    _row.final_result = _ch["final_result"] or None
+                            # Thrown out earlier and found again: the version is
+                            # recorded; the auditor's decision stands.
+                            for _fid, _ch in (_retest_plan.get("excluded_updates") or {}).items():
+                                _row = db_write.get(Finding, _fid)
+                                if _row is not None:
+                                    _row.retest_history = json.dumps(_ch["history"])
+                            report.vapt_rounds_json = json.dumps(_retest_prev_rounds + [_rt.round_entry(
+                                _retest_round, _scanned_names, _scanned_ids, _retest_plan["hosts"],
+                                _retest_plan["found"], counts=_retest_plan["counts"])])
+                        else:
+                            # A scan of the whole session is its first version,
+                            # whatever versions it had before: the findings they
+                            # compared have just been replaced. Rows kept from
+                            # before (saved to Shakthi) carry no stale history.
+                            db_write.query(Finding).filter(
+                                Finding.report_id == report.id,
+                                (Finding.retest_status.isnot(None)) | (Finding.retest_history.isnot(None))
+                                | (Finding.first_round.isnot(None))
+                            ).update({Finding.retest_status: None, Finding.retest_history: None,
+                                      Finding.first_round: None}, synchronize_session=False)
+                            _hosts = set()
+                            for _f in all_findings:
+                                _hosts |= _rt.hosts_of(_f.get("target"))
+                            report.vapt_rounds_json = json.dumps([_rt.round_entry(
+                                1, _scanned_names, _scanned_ids, _hosts, len(all_findings))])
+
                     # Update Compliance Score
                     db_write.query(ComplianceScore).filter(ComplianceScore.report_id == report.id).delete()
                     in_scope = [f for f in all_findings if f.get("status") in ("Compliant", "Partially Compliant", "Non-Compliant")]
@@ -3313,6 +3478,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # -- N finding(s)" here and show none, with the cause only in the log.
         if _save_error:
             _vapt_progress(100, "Scan finished, but its findings could not be saved.")
+        elif _retest:
+            _c = _retest_plan["counts"]
+            _vapt_progress(100, f"Retest v{_retest_round} complete -- {_c['still_open']} still open, "
+                                f"{_c['fixed']} fixed, {_c['new']} new, {_c['not_retested']} not retested"
+                                + (f", {_c['excluded']} kept out as rejected earlier" if _c.get("excluded") else "")
+                                + ".")
         else:
             _vapt_progress(100, f"Scan complete -- {len(all_findings)} finding(s).")
 
@@ -3325,6 +3496,8 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 "error": _save_error,
                 "completed": True
             }
+            if _retest and not _save_error:
+                _bg_results[bg_key]["retest"] = {"round": _retest_round, "counts": _retest_plan["counts"]}
         with _bg_lock:
             _bg_running.discard(bg_key)
     except Exception as e:
