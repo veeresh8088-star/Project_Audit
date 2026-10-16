@@ -7543,6 +7543,10 @@ async function putFindingStatus(id, status, extra) {
             f.human_verified = true;
             if (extra && "reject_reason" in extra) f.reject_reason = extra.reject_reason;
             if (extra && "comment" in extra) f.review_note = extra.comment;
+            // As the server recorded it (verified_by / verified_date), so the
+            // Rejected list says who and when without a reload.
+            f.verified_by = (currentUser && currentUser.username) || f.verified_by || "";
+            f.verified_date = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
         }
         return true;
     } catch (e) {
