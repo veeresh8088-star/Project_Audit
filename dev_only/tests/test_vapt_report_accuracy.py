@@ -683,3 +683,15 @@ def test_a_subsystem_column_is_the_findings_target_so_two_rows_stay_two():
     assert rows == [("Backend F5", "MEDIUM"), ("IDAP", "MEDIUM")], rows
     keys = {f.dedup_key() for f in a + i if f.title.lower() == "clear text data transmission"}
     assert len(keys) == 2, keys
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("SSL Self-Signed Certificate", "self-signed certificate"),
+    ("SSL Weak Cipher Suites Supported", "Disable RC4, DES, 3DES"),
+    ("SSL Certificate Signed Using Weak Hashing Algorithm (SHA1)", "Replace MD5/SHA-1"),
+])
+def test_the_most_specific_guidance_wins(title, expected):
+    """In table order "ssl" came first, so a self-signed certificate was told to
+    upgrade to TLS 1.2 and disable TLS 1.0."""
+    text = _guidance(title, [], remediation="Fix it.")
+    assert expected in text and "Upgrade to TLS 1.2+" not in text
