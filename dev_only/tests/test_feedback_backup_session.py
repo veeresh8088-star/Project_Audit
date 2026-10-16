@@ -90,5 +90,6 @@ def test_the_same_decision_in_another_session_is_not_a_duplicate(api):
     first = client.post("/api/audit/feedback/import", files={"file": ("b.json", io.BytesIO(body), "application/json")}).json()
     again = client.post("/api/audit/feedback/import", files={"file": ("b.json", io.BytesIO(body), "application/json")}).json()
     assert first["linked"] == 1 and again["linked"] == 0             # the second import is the duplicate
+    assert "belong to a session" not in again["message"]              # nothing imported, nothing to say
     assert _rows(S).count(("8.13 Information Backup", "sess-two")) == 1
     assert ("8.13 Information Backup", "sess-here") in _rows(S)

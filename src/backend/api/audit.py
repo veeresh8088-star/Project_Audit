@@ -3484,9 +3484,10 @@ def api_import_feedback(request: Request, file: UploadFile = File(...)):
             return {
                 "success": True,
                 "message": (f"Successfully imported {imported_count} auditor feedback record(s) into knowledge memory "
-                            f"({skipped_count} skipped as invalid or duplicate). {linked_count} of them belong to a session "
-                            f"on this appliance and teach that session again; "
-                            f"{imported_count - linked_count} are kept as records only (their session is not here)."),
+                            f"({skipped_count} skipped as invalid or duplicate)."
+                            + (f" {linked_count} of them belong to a session on this appliance and teach that "
+                               f"session again; {imported_count - linked_count} are kept as records only "
+                               f"(their session is not here)." if imported_count else "")),
                 "linked": linked_count
             }
 
