@@ -846,8 +846,10 @@
                     <div id="bulk-action-bar" style="display:none; position:sticky; top:0; z-index:20; align-items:center; gap:10px; margin-bottom:12px; padding:10px 14px; border-radius:8px; background:rgba(37,99,235,0.10); border:1px solid rgba(37,99,235,0.35);">
                         <span id="bulk-selected-count" style="font-weight:700; font-size:0.85rem; color:var(--text-main);">0 findings selected</span>
                         <span style="flex:1;"></span>
-                        <button type="button" class="btn-secondary" onclick="bulkAcceptSelected()" style="color:#10b981; font-weight:700; border-color:rgba(16,185,129,0.4); padding:5px 12px; border-radius:5px; cursor:pointer;">✓ Accept all</button>
-                        <button type="button" class="btn-danger" onclick="bulkRejectSelected()" style="font-weight:700; padding:5px 12px; border-radius:5px; cursor:pointer;">✕ Reject all</button>
+                        <button type="button" class="btn-secondary bulk-latest-only" onclick="bulkAcceptSelected()" style="color:#10b981; font-weight:700; border-color:rgba(16,185,129,0.4); padding:5px 12px; border-radius:5px; cursor:pointer;">✓ Accept all</button>
+                        <button type="button" class="btn-danger bulk-latest-only" onclick="bulkRejectSelected()" style="font-weight:700; padding:5px 12px; border-radius:5px; cursor:pointer;">✕ Reject all</button>
+                        <!-- An older VAPT version: what was rejected there goes back into the latest version. -->
+                        <button type="button" id="bulk-restore-latest" class="btn-secondary bulk-older-only" onclick="bulkRestoreSelectedToLatest()" style="display:none; color:#059669; font-weight:700; border-color:rgba(16,185,129,0.4); padding:5px 12px; border-radius:5px; cursor:pointer;">↺ Restore selected to latest</button>
                         <button type="button" class="btn-secondary" onclick="clearFindingSelection()" style="font-weight:600; padding:5px 12px; border-radius:5px; cursor:pointer;">Clear</button>
                     </div>
 
@@ -2253,7 +2255,7 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261016_v430030"></script>
+    <script src="/static/app.js?v=20261017_v430034"></script>
 </body>
 
 </html>

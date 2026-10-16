@@ -3007,6 +3007,107 @@ def api_add_manual_vulnerability(req: ManualVulnerabilityRequest, request: Reque
         db.close()
 
 
+class RestoreToLatestRequest(BaseModel):
+    from_round: int
+    status: str
+
+
+@router.post("/findings/{finding_id}/restore-to-latest")
+def api_restore_finding_to_latest(finding_id: int, req: RestoreToLatestRequest, request: Request):
+    """Undo, from an older VAPT version, a rejection the later versions kept.
+
+    An older version is shown read only, and a finding rejected there and found
+    again unchanged stays out of every later version (vapt/retest.compare, step
+    4) -- there was no way back from the version where the decision was made.
+    This puts the finding back into the latest version, open for review and
+    marked with where it came from, and lifts the session's memory of the
+    rejection (the normal update path) so later versions do not keep it out.
+
+    The older versions keep showing it as rejected then, with the reason, the
+    comment and who decided: those live on the finding and the update clears
+    them, so they are copied into the earlier versions' history first.
+    """
+    from src.backend.shared.finding_status import is_thrown_out as _thrown_out
+    from src.backend.vapt import retest as _rt
+    auth_user = _require_auth(request)
+    if _thrown_out(req.status):
+        raise HTTPException(status_code=400, detail="Restore needs the status the finding returns to, not a rejection.")
+
+    def _history(row):
+        try:
+            h = json.loads(row.retest_history or "[]")
+        except (TypeError, ValueError):
+            h = []
+        return [e for e in h if isinstance(e, dict)] if isinstance(h, list) else []
+
+    db = SessionLocal()
+    try:
+        with force_master():
+            finding = db.query(Finding).filter(Finding.id == finding_id).first()
+            if not finding:
+                raise HTTPException(status_code=404, detail="Finding not found.")
+            report = db.query(AuditReport).filter(AuditReport.id == finding.report_id).first()
+            if not report:
+                raise HTTPException(status_code=404, detail="Session not found.")
+            _assert_session_access(db, report, auth_user)
+            _assert_session_not_running(report.session_id, "restore a finding")
+            rounds = _rt.load_rounds(getattr(report, "vapt_rounds_json", None))
+            latest = max((int(r["round"]) for r in rounds), default=1)
+            k = int(req.from_round)
+            if not 1 <= k < latest:
+                raise HTTPException(status_code=400, detail=(
+                    f"v{k} is not an earlier version of this session (the latest is v{latest})."))
+            if not _thrown_out(finding.status):
+                raise HTTPException(status_code=409, detail=(
+                    f"This finding is not rejected any more: it is already in v{latest}."))
+            decision = {"status": finding.status, "reason": finding.reject_reason or "",
+                        "comment": finding.review_note or "", "by": finding.verified_by or "",
+                        "on": finding.verified_date.strftime("%d %b %Y") if finding.verified_date else ""}
+
+            # The earlier versions keep the decision as it was.
+            history = _history(finding)
+            if not any(int(e.get("round") or 0) < latest for e in history):
+                history.insert(0, {"round": int(finding.first_round or 1), "state": _rt.FOUND,
+                                   "status": finding.status, "date": ""})
+            for e in history:
+                if int(e.get("round") or 0) < latest and _thrown_out(e.get("status")) and not e.get("decision"):
+                    e["decision"] = decision
+            finding.retest_history = json.dumps(history)
+            db.commit()
+            session_id = report.session_id
+    finally:
+        db.close()
+
+    # The status change itself, exactly as Restore in the latest version makes
+    # it: the reason and comment cleared, who and when recorded, the knowledge
+    # loop told, and the session's memory of the rejection lifted.
+    api_update_finding(finding_id, UpdateFindingRequest(status=req.status), request)
+
+    db = SessionLocal()
+    try:
+        with force_master():
+            finding = db.query(Finding).filter(Finding.id == finding_id).first()
+            history = _history(finding)
+            entry = next((e for e in history if int(e.get("round") or 0) == latest), None)
+            if entry is None:
+                entry = {"round": latest, "state": "restored", "date": _rt.today()}
+                history.append(entry)
+            entry["status"] = req.status
+            entry["restored_from"] = dict(decision, round=k,
+                                          restored_by=(auth_user or {}).get("username") or "",
+                                          restored_on=datetime.now(timezone.utc).strftime("%d %b %Y"))
+            finding.retest_history = json.dumps(history)
+            # Back in the latest version for the auditor to look at again.
+            finding.requires_human_review = True
+            db.commit()
+        log_system_event("FINDING_RESTORED", "INFO",
+                         f"Finding #{finding_id} rejected in v{k} restored into v{latest} as {req.status}",
+                         session_id=session_id, actor=(auth_user or {}).get("username"))
+        return {"success": True, "latest": latest, "status": req.status}
+    finally:
+        db.close()
+
+
 @router.put("/findings/{finding_id}")
 def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Request):
     """Updates a finding's status/content. finding_id is a small sequential
