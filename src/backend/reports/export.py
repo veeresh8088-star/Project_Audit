@@ -408,6 +408,37 @@ def _vapt_overall(findings):
     return (max(scores) if scores else None), _sev(worst[0])
 
 
+def _vapt_retest_rounds(meta):
+    """The scan versions for the report's Retest summary, oldest first -- none
+    for a session scanned once (the section is then left out)."""
+    rounds = [r for r in ((meta or {}).get("vapt_rounds") or []) if isinstance(r, dict) and r.get("round")]
+    return rounds if len(rounds) >= 2 else []
+
+
+def _retest_date(iso):
+    try:
+        return datetime.strptime(str(iso)[:10], "%Y-%m-%d").strftime("%d %b %Y")
+    except (TypeError, ValueError):
+        return str(iso or "-")
+
+
+def _vapt_retest_status_line(findings, rounds):
+    """A retested session's result in one line: open and closed after the
+    latest version. The report gives each finding's final status -- Open or
+    Closed -- and no version-by-version comparison, which reviewers found hard
+    to read and asked to drop."""
+    closed = sum(1 for f in findings if _vapt_is_closed(f))
+    return (f"Status after the retest of {_retest_date(rounds[-1].get('date'))}: "
+            f"{len(findings) - closed} open, {closed} closed. A vulnerability is closed when the retest "
+            f"scanned its host again and did not find it, or the retest report marks it closed; one whose "
+            f"host was not part of the retest remains open.")
+
+
+def _vapt_final_status(f):
+    """Open or Closed: a retested session's status for one finding."""
+    return "Closed" if _vapt_is_closed(f) else "Open"
+
+
 def _vapt_is_closed(f):
     """A VAPT finding recorded as closed / remediated, by the pentest report
     or by the auditor in the Modify dialog.
@@ -499,17 +530,20 @@ def _poc_sections(text):
     return parts
 
 
-def _vapt_overview_sentence(open_cnt, info_cnt, closed_cnt):
+def _vapt_overview_sentence(open_cnt, info_cnt, closed_cnt, retest=False):
     """The VAPT findings overview: open vulnerabilities, then the rest.
 
     Informational results and closed findings are not vulnerabilities in
-    scope, so they are named apart rather than added to the count.
+    scope, so they are named apart rather than added to the count. After a
+    retest most closed findings were closed BY the retest, not recorded as
+    closed in the report, so they are only called closed.
     """
     rest = []
     if info_cnt:
         rest.append(f"{info_cnt} further informational observation(s)")
     if closed_cnt:
-        rest.append(f"{closed_cnt} finding(s) the report records as closed")
+        rest.append(f"{closed_cnt} closed finding(s)" if retest
+                    else f"{closed_cnt} finding(s) the report records as closed")
     return (f"Based on the assessment, {open_cnt} open vulnerabilities have been found in the target scope "
             f"which are categorized as follows" + (", with " + " and ".join(rest) if rest else "") + ":")
 
@@ -1401,7 +1435,8 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     pdf.set_text_color(*BODY_TEXT)
     open_cnt = critical_cnt + high_cnt + medium_cnt + low_cnt
     _toc_mark("2.3.1")
-    pdf.multi_cell(0, 4.5, clean_text("2.3.1 Findings Overview: " + _vapt_overview_sentence(open_cnt, info_cnt, closed_cnt)),
+    pdf.multi_cell(0, 4.5, clean_text("2.3.1 Findings Overview: " + _vapt_overview_sentence(open_cnt, info_cnt, closed_cnt,
+                                                                                      retest=bool(_vapt_retest_rounds(meta)))),
                    new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(2.5)
 
@@ -1492,12 +1527,18 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     _toc_mark("2.3.4")
     pdf.ln(2)
 
-    with pdf.table(col_widths=(20, 100, 30, 30), text_align="L") as table:
+    # A retested session: each row also says Open or Closed (and section 3
+    # gives each finding's status). A session scanned once keeps its table.
+    _retest_rounds = _vapt_retest_rounds(meta)
+    _sum_widths = (14, 88, 26, 26, 26) if _retest_rounds else (20, 100, 30, 30)
+    with pdf.table(col_widths=_sum_widths, text_align="L") as table:
         h = table.row()
         h.cell("Sr. No.", style=hdr_blue)
         h.cell("Vulnerabilities", style=hdr_blue)
         h.cell("CVSS Score", style=hdr_blue)
         h.cell("Severity", style=hdr_blue)
+        if _retest_rounds:
+            h.cell("Status", style=hdr_blue)
 
         list_to_show = active_findings
         if not list_to_show:
@@ -1506,6 +1547,8 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
             r.cell("No vulnerabilities were identified during this assessment.")
             r.cell("-")
             r.cell("-")
+            if _retest_rounds:
+                r.cell("-")
         for idx, f in enumerate(list_to_show, 1):
             title = f.get("title", "") or f.get("finding", "") or f.get("control", "") or f"Vulnerability {idx}"
             sev_str = str(f.get("severity", f.get("sev", "LOW"))).split()[-1].upper()
@@ -1517,6 +1560,8 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
             r.cell(clean_text(title), style=body_style)
             r.cell(score_str, style=body_style)
             r.cell(sev_str, style=body_style)
+            if _retest_rounds:
+                r.cell(_vapt_final_status(f), style=body_style)
 
         # The highest score a scanner reported, and the worst open severity.
         overall_score_val, overall_sev = _vapt_overall(_open_f)
@@ -1526,6 +1571,21 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
         r_over.cell("OVERALL SCORE", style=lbl_style)
         r_over.cell(f"{overall_score_val:.1f}" if overall_score_val is not None else "-", style=lbl_style)
         r_over.cell(overall_sev, style=lbl_style)
+        if _retest_rounds:
+            r_over.cell("", style=lbl_style)
+
+    # ── 2.3.5 Retest status: a session scanned more than once ───────────────
+    # Final status only -- open and closed -- with each finding's own status
+    # in section 3. No version-by-version comparison.
+    if _retest_rounds:
+        pdf.ln(5)
+        pdf.set_font("Helvetica", "B", 10)
+        pdf.set_text_color(*DARK_TEXT)
+        pdf.cell(0, 5.5, "2.3.5 Retest Status", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.set_font("Helvetica", "", 8.5)
+        pdf.set_text_color(*BODY_TEXT)
+        pdf.multi_cell(0, 4.5, clean_text(_vapt_retest_status_line(active_findings, _retest_rounds)),
+                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.ln(5)
     pdf.set_font("Helvetica", "B", 10)
@@ -1594,6 +1654,8 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
         status_str = f"Detected ({conf_val.capitalize()})" if conf_val and conf_val.lower() in ("certain", "firm", "tentative") else "Detected"
         if _vapt_is_closed(f):
             status_str = "Closed (recorded as remediated in the report)"
+        if _retest_rounds:
+            status_str = _vapt_final_status(f)
 
         score_val = _vapt_score(f)
         sev_val = _vapt_severity(f)
@@ -3556,7 +3618,8 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     total_cnt = critical_cnt + high_cnt + medium_cnt + low_cnt       # open vulnerabilities
     all_cnt = len(active_findings)
 
-    doc.add_paragraph(_vapt_overview_sentence(total_cnt, info_cnt, closed_cnt))
+    doc.add_paragraph(_vapt_overview_sentence(total_cnt, info_cnt, closed_cnt,
+                                               retest=bool(_vapt_retest_rounds(meta))))
     
     p = doc.add_paragraph()
     p.add_run("2.3.2 Tabular Summary").bold = True
@@ -3585,15 +3648,17 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     p = doc.add_paragraph()
     p.add_run("2.3.4 Vulnerabilities Summary").bold = True
     
-    tbl_vulns = doc.add_table(rows=1 + len(active_findings) + 1, cols=4)
+    # A retested session: each row also says Open or Closed (as the PDF).
+    _retest_rounds = _vapt_retest_rounds(meta)
+    vuln_hdrs = ["Sr. No.", "Vulnerabilities", "CVSS Score", "Severity"] + (["Status"] if _retest_rounds else [])
+    tbl_vulns = doc.add_table(rows=1 + len(active_findings) + 1, cols=len(vuln_hdrs))
     tbl_vulns.style = 'Table Grid'
-    vuln_hdrs = ["Sr. No.", "Vulnerabilities", "CVSS Score", "Severity"]
     for col_idx, text in enumerate(vuln_hdrs):
         cell = tbl_vulns.rows[0].cells[col_idx]
         _set_cell_bg(cell, "0F172A")
         cell.paragraphs[0].add_run(text).font.color.rgb = _rgb(255, 255, 255)
         cell.paragraphs[0].runs[0].bold = True
-        
+
     for idx, f in enumerate(active_findings, 1):
         _sc = _vapt_score(f)
         sev = str(f.get("severity", "Low")).split()[-1].upper()
@@ -3603,7 +3668,9 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
         row_cells[1].paragraphs[0].add_run(f.get("control", "") or f.get("finding", ""))
         row_cells[2].paragraphs[0].add_run(f"{_sc:.1f}" if _sc is not None else "-")
         row_cells[3].paragraphs[0].add_run(sev)
-        
+        if _retest_rounds:
+            row_cells[4].paragraphs[0].add_run(_vapt_final_status(f))
+
     # The same row as the PDF's: highest reported score, worst open severity.
     max_score, overall_sev = _vapt_overall(_open_f)
 
@@ -3614,7 +3681,15 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     over_cells[1].paragraphs[0].add_run("OVERALL SCORE").bold = True
     over_cells[2].paragraphs[0].add_run(f"{max_score:.1f}" if max_score is not None else "-").bold = True
     over_cells[3].paragraphs[0].add_run(overall_sev).bold = True
-    
+
+    # 2.3.5 Retest status: a session scanned more than once (as the PDF) --
+    # final open and closed only, with each finding's own status in section 3.
+    if _retest_rounds:
+        doc.add_paragraph()
+        p = doc.add_paragraph()
+        p.add_run("2.3.5 Retest Status").bold = True
+        doc.add_paragraph(_vapt_retest_status_line(active_findings, _retest_rounds))
+
     doc.add_paragraph()
     p = doc.add_paragraph()
     p.add_run("2.4 Tactical Recommendations").bold = True
@@ -3704,7 +3779,10 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
         _conf = str(f.get("confidence") or "").strip()
         if _conf:
             pm.add_run(f"   |   Confidence: {_conf.capitalize()}")
-        if _vapt_is_closed(f):
+        if _retest_rounds:
+            _r_closed = pm.add_run(f"   |   Status: {_vapt_final_status(f)}")
+            _r_closed.bold = True
+        elif _vapt_is_closed(f):
             _r_closed = pm.add_run("   |   Status: Closed (recorded as remediated in the report)")
             _r_closed.bold = True
         r_m3 = pm.add_run(f"   |   Location / Target: {target_val}")

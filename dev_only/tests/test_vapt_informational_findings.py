@@ -79,7 +79,10 @@ def test_every_findings_loader_asks_for_informational_rows():
     assert len(urls) >= 3
     loaders = [u for u in urls if "saved_only" not in u]
     assert loaders and all("include_info=true" in u for u in loaders), urls
-    assert src.count("findingsForSession(") >= 4          # definition + 3 loaders
+    # The loaders hand the server's answer to setSessionFindings, the one place
+    # that makes it the session's list (f097a9f), so it is counted there.
+    assert "findingsList = findingsForSession(data);" in _function(src, "setSessionFindings")
+    assert src.count("setSessionFindings(") >= 4          # definition + 3 loaders
 
 
 def test_the_status_filter_has_an_informational_branch():
