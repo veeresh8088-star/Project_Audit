@@ -11221,11 +11221,12 @@ async function requestForgotPasswordTOTP() {
             return;
         }
 
-        document.getElementById("fp-qr-img").src = data.qr_code_base64;
-        document.getElementById("fp-qr-secret").innerText = data.totp_secret;
+        // Nothing about the authenticator comes back: the reset is proved with the
+        // code from the app the account set up when it registered.
         document.getElementById("fp-step-1").style.display = "none";
         document.getElementById("fp-step-2").style.display = "block";
-        showToast("Authenticator QR loaded! Enter 6-digit code to reset password.", "info");
+        const fpOtpInput = document.getElementById("fp-otp-input");
+        if (fpOtpInput) fpOtpInput.focus();
     } catch (err) {
         console.error("Forgot password error:", err);
         alert("Error connecting to server.");
