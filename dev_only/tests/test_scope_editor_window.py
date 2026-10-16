@@ -67,9 +67,19 @@ def test_a_running_scan_keeps_its_scope():
 
 
 def test_control_mode_with_a_checklist_says_the_checklist_decides():
+    """The server builds a Control-mode run from the checklist rows and does not
+    read the ticks (_build_controls_for_audit); the window says exactly that."""
     body = _fn("_checklistScopeSize")
-    assert 'mode.startsWith("EXCEL")' in body and "excel_items" in body
-    assert "modal-scope-note" in _fn("populateModalControlsGrid") and 'id="modal-scope-note"' in HTML
+    assert 'mode.startsWith("EXCEL")' in body and "excel_items" in body and "items.length" in body
+    populate = _fn("populateModalControlsGrid")
+    assert "modal-scope-note" in populate and 'id="modal-scope-note"' in HTML
+    assert "do not change what is audited" in populate
+
+
+def test_the_cards_read_normally_and_fit():
+    populate = _fn("populateModalControlsGrid")
+    assert "text-transform: none; letter-spacing: normal;" in populate     # not the form-label capitals
+    assert "min-width: 0;" in populate and "var(--bg-card)" in populate
 
 
 def test_the_clause_filter_uses_the_sidebar_groups():
