@@ -4469,6 +4469,85 @@ def _strip_model_thought(text):
     return _CHANNEL_MARKER_RE.sub("", cleaned).strip()
 
 
+# A control number in a chat question: ISO 27001 ("8.13", "A.8.13"), SOC 2
+# ("CC6.1"), NIST CSF ("PR.AA"), and this appliance's own ("VAPT-5", "DPDP-3",
+# "BCMS-2", "XBOM-7", "PQC-4"). Only numbers the catalogue holds are used.
+_CHAT_CONTROL_RE = re.compile(
+    r"\b(?:A\.)?([5-8]\.\d{1,2})\b"
+    r"|\b(CC\d\.\d{1,2})\b"
+    r"|\b((?:GV|ID|PR|DE|RS|RC)\.[A-Z]{2})\b"
+    r"|\b(VAPT|DPDP|BCMS|X-?BOM|PQC)[ -]?(\d{1,2})\b",
+    re.I)
+
+
+def _chat_control_reference(message, limit=6):
+    """The controls a chat question names, as this appliance's catalogue has them.
+
+    Asked what ISO 27001 8.13 requires, the assistant answered "management of
+    security logs" one time and "access restricted by least privilege" the next:
+    the model was left to recall what a control number covers, and recalled it
+    wrong. 8.13 is Information Backup. The catalogue the audits themselves run on
+    is the authority, so the controls a question names are looked up there and
+    handed to the model with the question. Returns one line per control named,
+    including one for a control number the catalogue does not hold, or [].
+    """
+    from src.backend.iso.controls import USE_CASES
+    catalogue = {}
+    for uc in USE_CASES:
+        cid = str(uc.get("use_case") or "").split(" ")[0].upper()
+        if cid:
+            expected = str(uc.get("expected") or "").strip()
+            catalogue[cid] = (f"{uc['use_case']} ({uc.get('standard') or 'catalogue'})"
+                              + (f". Evidence an auditor looks for: {expected}" if expected else ""))
+    customs = []
+    try:
+        from src.database.db import get_all_custom_controls
+        customs = get_all_custom_controls(active_only=True) or []
+    except Exception:
+        pass
+    for row in customs:
+        cid = str(row.get("control_id") or "").strip()
+        if cid and cid.upper() not in catalogue:
+            desc = str(row.get("description") or "").strip()
+            catalogue[cid.upper()] = (f"{cid} {row.get('control_name') or ''} "
+                                      f"({row.get('framework') or 'ISO 27001'}, a custom control added on this appliance)"
+                                      + (f". Description: {desc}" if desc else ""))
+
+    text = message or ""
+    named = []        # (id, whether a number the catalogue lacks is clearly meant as a control)
+    for m in _CHAT_CONTROL_RE.finditer(text):
+        if m.group(1):
+            cid = m.group(1)
+            # A bare "5.0" may be a version number. It is a control number when
+            # written "A.5.0", or with "control", "clause", "annex" or "ISO" before it.
+            before = text[max(0, m.start() - 30):m.start()].lower()
+            meant = m.group(0).upper().startswith("A.") or any(
+                w in before for w in ("control", "clause", "annex", "iso"))
+        elif m.group(2) or m.group(3):
+            cid, meant = m.group(2) or m.group(3), True
+        else:
+            cid, meant = f"{m.group(4).replace('-', '')}-{int(m.group(5))}", True
+        named.append((cid.upper(), meant))
+    for row in customs:                                  # custom ids in any shape
+        cid = str(row.get("control_id") or "").strip()
+        if cid and re.search(r"(?<![\w.])" + re.escape(cid) + r"(?![\w])", text, re.I):
+            named.append((cid.upper(), True))
+
+    # A number the catalogue lacks is said outright: told only "do not guess",
+    # the model described an ISO 27001 control 8.99 that does not exist.
+    lines, seen = [], set()
+    for cid, meant in named:
+        if cid in seen:
+            continue
+        if cid in catalogue:
+            seen.add(cid)
+            lines.append(f"- {catalogue[cid]}")
+        elif meant:
+            seen.add(cid)
+            lines.append(f"- {cid}: this appliance's catalogue has no control with this number.")
+    return lines[:limit]
+
+
 def _chat_finding_line(f, is_scan):
     """One finding as the assistant is told about it.
 
@@ -4562,13 +4641,17 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
 
         session_context_str = "\n".join(findings_summary) if findings_summary else "No active audit findings recorded yet for this session."
 
+        control_refs = _chat_control_reference(user_message)
+        control_ref_str = ("\nControl reference -- the controls named in the question, as this appliance's "
+                           "catalogue defines them:\n" + "\n".join(control_refs) + "\n") if control_refs else ""
+
         # 3. Formulate prompt & invoke AI assistant
         prompt_with_context = f"""You are the Lead Cyber Security Auditor & AI Personal Assistant for Shakthi Audit DB.
 Your role: Act as a helpful, intelligent personal AI compliance assistant. Help users understand audit concepts, how to use the workspace, upload evidence, interpret ISO 27001 / SOC 2 / VAPT controls, and review real-time findings for active session '{session_id}'.
 
 Active Session Context ({len(findings_summary)} findings recorded):
 {session_context_str}
-
+{control_ref_str}
 User Query: {user_message}
 
 ANSWER STYLE -- follow exactly:
@@ -4581,6 +4664,10 @@ ANSWER STYLE -- follow exactly:
   ISO 27001 in general terms.
 - SAY WHAT YOU DO NOT KNOW. If the context above does not contain the answer, say so in
   one sentence instead of filling the gap with generic compliance prose.
+- CONTROL NAMES COME FROM THIS APPLIANCE'S CATALOGUE. When you say what a control number
+  is or covers, take it from the Control reference above and keep its title word for word.
+  Where the reference says the catalogue has no control with that number, say so and do
+  not describe one; never work out what a number covers from memory.
 - NO FILLER. Drop "It is important to note", "As an AI", "In conclusion", and closing
   offers of further help."""
 
@@ -4613,7 +4700,11 @@ ANSWER STYLE -- follow exactly:
             # Intelligent Personal Assistant Knowledge Engine
             msg_lower = user_message.lower().strip()
             
-            if any(q in msg_lower for q in ["what is audit", "define audit", "meaning of audit", "what is an audit"]):
+            if control_refs:
+                # No model reply, but the question names catalogue controls: say
+                # what the catalogue says rather than a generic canned answer.
+                assistant_reply = "From this appliance's control catalogue:\n" + "\n".join(control_refs)
+            elif any(q in msg_lower for q in ["what is audit", "define audit", "meaning of audit", "what is an audit"]):
                 assistant_reply = (
                     "An **Information Security & Compliance Audit** is a systematic, evidence-based evaluation "
                     "of an organization's security controls, policies, and technical architecture against formal standards "
