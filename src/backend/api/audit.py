@@ -2561,6 +2561,8 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 "evidence_present": f.evidence_present,
                 "is_saved_to_shakthi": bool(f.is_saved_to_shakthi or f.human_verified),
                 "human_verified": bool(f.human_verified),
+                "verified_by": getattr(f, "verified_by", None) or "",
+                "verified_date": f.verified_date.strftime("%d %b %Y") if getattr(f, "verified_date", None) else "",
                 "review_note": f.review_note or "",
                 "reject_reason": getattr(f, "reject_reason", None) or "",
                 # What auditors decided about this control in earlier audits and
@@ -2848,6 +2850,10 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
             # Explicitly mark as reviewed and saved to Shakthi DB
             finding.is_saved_to_shakthi = True
             finding.human_verified = True
+            # Who made this decision and when -- shown with a rejection, and
+            # with the version a later scan compares against.
+            finding.verified_by = ((auth_user or {}).get("username") or "")[:100] or None
+            finding.verified_date = datetime.now(timezone.utc).replace(tzinfo=None)
             
             # Record auditor comments in database if comment is updated
             if req.comment is not None:
