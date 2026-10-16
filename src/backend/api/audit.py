@@ -2237,35 +2237,39 @@ def api_get_progress(session_id: str, request: Request):
     return api_get_status(session_id, request)
 
 def _knowledge_loop_notes(db, findings, report):
-    """{finding id: [notes]} -- auditors' earlier FALSE NEGATIVE and OUT OF SCOPE
-    decisions on each finding's control, newest first, at most three.
+    """{finding id: [notes]} -- this session's earlier rejections of each
+    finding's control, newest first, at most three.
 
-    Those two reasons are not put to the model (iso/feedback.py: on a live audit
-    a false-negative hint made the model report a gap the evidence contradicts).
-    They are what the auditor reviewing the next audit of the control should
-    know, so they are shown on its card. VAPT findings are left out: their
-    control ids are categories, and a VAPT session keeps its own memory
-    (vapt/dismissed.py). A thrown-out finding gets none: it is listed under
-    Excluded / Rejected with its own reason, not shown as a card. The rows are
-    not matched to findings by text -- the next audit of the same documents
-    often words its finding exactly as the rejected one was.
+    Rejections are not put to the model (iso/feedback.py: on live audits they
+    made it report the opposite of the evidence). A rerun that reaches the
+    rejected result again is carried forward as rejected; a rerun that reaches
+    a different result is shown here, with the earlier decision, so the auditor
+    can check it. Only this session's decisions: the loop is per session.
+    VAPT findings are left out: their control ids are categories, and a VAPT
+    session keeps its own memory (vapt/dismissed.py). A thrown-out finding gets
+    none: it is listed under Excluded / Rejected with its own reason, not shown
+    as a card. The rows are not matched to findings by text -- a rerun of the
+    same documents often words its finding exactly as the rejected one was.
     """
     try:
-        if not findings or _session_is_technical(getattr(report, "framework", "") or "", []):
+        from src.backend.shared.finding_status import is_thrown_out, REJECT_REASONS
+        _sid = getattr(report, "session_id", None)
+        if not findings or not _sid or _session_is_technical(getattr(report, "framework", "") or "", []):
             return {}
         cids = {f.control_id for f in findings if f.control_id}
         if not cids:
             return {}
         rows = (db.query(AuditorFeedback)
                 .filter(AuditorFeedback.control_id.in_(cids),
-                        AuditorFeedback.reject_reason.in_(("False negative", "Out of scope")))
+                        AuditorFeedback.session_id == _sid,
+                        AuditorFeedback.reject_reason.in_(REJECT_REASONS))
                 .order_by(AuditorFeedback.created_at.desc()).all())
-        from src.backend.shared.finding_status import is_thrown_out
         out = {}
         for f in findings:
             if is_thrown_out(f.status):
                 continue
             notes = [{"reason": r.reject_reason, "comment": r.auditor_comments or "",
+                      "verdict": r.final_verdict or "",
                       "date": r.created_at.strftime("%d %b %Y") if r.created_at else ""}
                      for r in rows if r.control_id == f.control_id][:3]
             if notes:
@@ -2711,14 +2715,23 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
                     # steering every later audit of this control. Undoing teaches
                     # nothing new either, so nothing is written for it.
                     _undoing_reject = _thrown_out(_previous_status) and not _thrown_out(req.status)
+                    _fb_session = (report.session_id if report else None) or None
                     if _undoing_reject:
-                        for _old in db.query(AuditorFeedback).filter(
-                                AuditorFeedback.control_id == finding.control_id,
-                                AuditorFeedback.finding == _redacted_finding).all():
+                        _undo = db.query(AuditorFeedback).filter(
+                            AuditorFeedback.control_id == finding.control_id,
+                            AuditorFeedback.session_id == _fb_session)
+                        # A framework audit has one finding per control, so the
+                        # rejection undone is the control's -- also when a rerun
+                        # carried it forward onto a finding worded differently.
+                        # A VAPT control holds many findings: match the finding.
+                        if not report or _session_is_technical(report.framework, []):
+                            _undo = _undo.filter(AuditorFeedback.finding == _redacted_finding)
+                        for _old in _undo.all():
                             if _thrown_out(_old.corrected_status):
                                 db.delete(_old)
                     dup = _undoing_reject or db.query(AuditorFeedback).filter(
                         AuditorFeedback.control_id == finding.control_id,
+                        AuditorFeedback.session_id == _fb_session,
                         AuditorFeedback.evidence_snippet == _redacted_evidence,
                         AuditorFeedback.corrected_status == req.status,
                         AuditorFeedback.finding == _redacted_finding,
@@ -2738,36 +2751,46 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
                             finding=_redacted_finding,
                             recommendation=finding.recommendation,
                             auditor_comments=_redacted_comment,
-                            # Why it was rejected; the loop words its hint by it.
-                            reject_reason=finding.reject_reason if _thrown_out(req.status) else None
+                            # Why it was rejected, shown on the card of a later
+                            # result of this control in the session.
+                            reject_reason=finding.reject_reason if _thrown_out(req.status) else None,
+                            # The loop is per session: used by this session only.
+                            session_id=_fb_session
                         ))
                         db.flush()   # surface an INSERT error inside the savepoint
             except Exception as _fb_err:
                 print(f"[UPDATE FINDING] Finding #{finding_id} saved; its knowledge-loop "
                       f"feedback row was not: {_fb_err}", flush=True)
 
-            # VAPT / PQC: remember a thrown-out finding for later scans, or forget
-            # it when the auditor restores it. The ISO path learns through the
-            # knowledge loop instead and is left alone. Same savepoint reasoning
+            # The session's memory: remember a thrown-out finding for the
+            # session's later runs -- a VAPT session's rescans and retest
+            # versions, an ISO / NIST / SOC 2 session's reruns -- or forget it
+            # when the auditor restores or changes it. Same savepoint reasoning
             # as the feedback row: this is a memory aid, never a reason to lose
             # the edit. See src/backend/vapt/dismissed.py.
-            if report and _session_is_technical(report.framework, []) and finding.dedup_key:
+            if report and report.session_id:
                 try:
                     from src.backend.vapt import dismissed as _supp
-                    with db.begin_nested():
-                        if _supp.is_thrown_out(req.status):
-                            _supp.record(db, finding.dedup_key, req.status,
-                                         title=finding.control_name or "",
-                                         decided_by=(auth_user or {}).get("username", ""),
-                                         source_session=report.session_id or "",
-                                         reason=finding.reject_reason or "",
-                                         comment=finding.review_note or "")
-                        else:
-                            _supp.clear(db, finding.dedup_key, report.session_id or "")
-                        db.flush()
+                    _technical = _session_is_technical(report.framework, [])
+                    _mem_key = (finding.dedup_key if _technical else
+                                _supp.control_key(finding.control_id, finding.final_result, finding.control_name))
+                    if _mem_key:
+                        with db.begin_nested():
+                            if _supp.is_thrown_out(req.status):
+                                _supp.record(db, _mem_key, req.status,
+                                             title=finding.control_name or "",
+                                             decided_by=(auth_user or {}).get("username", ""),
+                                             source_session=report.session_id,
+                                             reason=finding.reject_reason or "",
+                                             comment=finding.review_note or "")
+                            elif _technical:
+                                _supp.clear(db, _mem_key, report.session_id)
+                            else:
+                                _supp.clear_control(db, finding.control_id, report.session_id)
+                            db.flush()
                 except Exception as _supp_err:
-                    print(f"[UPDATE FINDING] Finding #{finding_id} saved; its VAPT "
-                          f"suppression was not updated: {_supp_err}", flush=True)
+                    print(f"[UPDATE FINDING] Finding #{finding_id} saved; the session's "
+                          f"memory of it was not updated: {_supp_err}", flush=True)
 
             db.commit()
             log_system_event("FINDING_UPDATED", "INFO", f"Finding #{finding_id} updated to '{req.status}' (control: {finding.control_id})", session_id=str(finding.report_id))

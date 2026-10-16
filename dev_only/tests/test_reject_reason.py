@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Rejecting a finding records why -- False positive, False negative or Out of
-scope -- and the auditor's comment, and the knowledge loop uses it: a false positive is not repeated; a false negative
-or out of scope is shown to the auditor of the next audit, not told to the model.
+scope -- and the auditor's comment, and the session's knowledge loop uses it: a
+rerun of the session that reaches the same result carries the rejection forward
+(test_session_knowledge_loop.py); one that reaches a different result shows the
+auditor the earlier decision on its card. No rejection is told to the model.
 
 The Reject button used to ask for an optional reason in a browser prompt and
 keep it only in a document-rejection note. Nothing said whether the finding was
@@ -101,57 +103,66 @@ class _Fb(object):
         self.reject_reason = reason
 
 
-def test_a_false_positive_reads_as_a_rejection_always_did_and_keeps_the_comment_out():
-    """The model is told what it was told before reasons existed -- not the
-    auditor's comment, which it can take for evidence."""
-    text = format_loop_hints([_Fb("False positive")])
-    assert "Note that a previous finding was REJECTED by the auditor" in text
-    assert "Do NOT repeat or generate this false finding" in text
-    assert "NTP shows synchronized" not in text
+@pytest.mark.parametrize("reason", ["False positive", "False negative", "Out of scope", None])
+def test_no_rejection_is_put_to_the_model(reason):
+    """Two live audits of the same documents went wrong when one was: a false
+    negative with its comment made 8.17 (NTP synchronised on all five servers)
+    NON_COMPLIANT, and the old false-positive hint ("a previous finding was
+    REJECTED: '<the finding>'. Do NOT repeat") made 8.13 report backup logs
+    missing that three earlier runs had found."""
+    assert format_loop_hints([_Fb(reason, "two of the servers had no NTP source configured")]) == ""
 
 
-def test_a_false_negative_is_not_put_to_the_model():
-    """On a live audit of 8.17 (NTP synchronised on all five servers) a
-    false-negative hint carrying the comment "two of the servers had no NTP
-    source configured" made the model report NON_COMPLIANT. It is shown to the
-    auditor instead (loop_notes)."""
-    assert format_loop_hints([_Fb("False negative", "two of the servers had no NTP source configured")]) == ""
-
-
-def test_out_of_scope_is_not_put_to_the_model():
-    assert format_loop_hints([_Fb("Out of scope", "the server is not in this audit")]) == ""
-
-
-def test_a_row_from_before_reasons_reads_as_it_always_did():
-    text = format_loop_hints([_Fb(None, "")])
-    assert "Note that a previous finding was REJECTED by the auditor" in text
-
-
-def test_the_next_audit_of_the_control_shows_the_auditor_the_false_negative(db):
-    """...on the card, for the auditor, with the comment and the date -- also
-    when the new finding is worded exactly as the rejected one."""
-    S, fid = db
+def _later_result(S, session_id, verdict, same_report_as=None):
+    """A finding of 8.17 from a later run: in the same report, or another session's."""
     s = S()
-    same_words = s.get(Finding, fid).description
-    rep = AuditReport(session_id="iso-r2", session_title="iso 2", framework="ISO 27001")
-    s.add(rep)
-    s.flush()
-    later = Finding(report_id=rep.id, control_id="8.17 Clock Synchronization", control_name="8.17 Clock Synchronization",
-                    status="COMPLIANT", final_result="COMPLIANT", severity="N/A",
-                    description=same_words, evidence_snippet="e", recommendation="r")
+    if same_report_as is not None:
+        rep_id = s.get(Finding, same_report_as).report_id
+    else:
+        rep = AuditReport(session_id=session_id, session_title=session_id, framework="ISO 27001")
+        s.add(rep)
+        s.flush()
+        rep_id = rep.id
+    later = Finding(report_id=rep_id, control_id="8.17 Clock Synchronization", control_name="8.17 Clock Synchronization",
+                    status=verdict.title(), final_result=verdict, severity="N/A",
+                    description="NTP is not synchronised on the servers.", evidence_snippet="e", recommendation="r")
     s.add(later)
     s.commit()
     later_id = later.id
     s.close()
-    _put(fid, status="Rejected", reject_reason="False negative", comment="two servers had no NTP source configured")
+    return later_id
 
+
+def _notes(S, ids, session_id):
     s = S()
-    rows = s.query(Finding).filter(Finding.id.in_((fid, later_id))).all()
-    notes = audit_ep._knowledge_loop_notes(s, rows, s.query(AuditReport).filter(AuditReport.session_id == "iso-r2").one())
-    s.close()
-    assert notes[later_id][0]["reason"] == "False negative"
-    assert notes[later_id][0]["comment"] == "two servers had no NTP source configured"
+    try:
+        rows = s.query(Finding).filter(Finding.id.in_(ids)).all()
+        rep = s.query(AuditReport).filter(AuditReport.session_id == session_id).first()
+        return audit_ep._knowledge_loop_notes(s, rows, rep)
+    finally:
+        s.close()
+
+
+def test_a_rerun_with_another_result_shows_the_earlier_rejection_on_its_card(db):
+    """...with the reason, the comment and the verdict that was rejected -- also
+    when the new finding is worded exactly as the rejected one."""
+    S, fid = db
+    _put(fid, status="Rejected", reject_reason="False positive", comment="NTP shows synchronized: yes")
+    later_id = _later_result(S, "iso-r", "COMPLIANT", same_report_as=fid)
+    notes = _notes(S, (fid, later_id), "iso-r")
+    assert notes[later_id][0]["reason"] == "False positive"
+    assert notes[later_id][0]["comment"] == "NTP shows synchronized: yes"
+    assert notes[later_id][0]["verdict"] == "NON_COMPLIANT"
     assert fid not in notes, "a rejected finding is listed with its own reason, not given notes"
+
+
+def test_another_session_is_told_nothing(db):
+    """The knowledge loop is per session: one client's decisions never reach
+    another client's audit."""
+    S, fid = db
+    _put(fid, status="Rejected", reject_reason="False negative", comment="two servers had no NTP source configured")
+    other = _later_result(S, "iso-other", "COMPLIANT")
+    assert _notes(S, (other,), "iso-other") == {}
 
 
 def test_a_vapt_session_gets_no_control_level_notes(db):
