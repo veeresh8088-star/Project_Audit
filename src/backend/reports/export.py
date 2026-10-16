@@ -274,6 +274,64 @@ def _vapt_scope_targets(findings):
     return sorted(out)
 
 
+def _vapt_screenshots(f, scan_images=()):
+    """[(path, caption)] of a VAPT finding's screenshots that exist on disk: the
+    scan image it was read from, then the stored ones (vapt/snapshots.py), each
+    captioned "Figure n: <its description>"."""
+    shots, seen = [], set()
+    for path in scan_images:
+        if path and os.path.exists(path) and path not in seen:
+            seen.add(path)
+            shots.append((path, ""))
+    for s in (f.get("poc_snapshots") or []):
+        path = s.get("path") if isinstance(s, dict) else None
+        if path and os.path.exists(path) and path not in seen:
+            seen.add(path)
+            shots.append((path, str(s.get("description") or "").strip()))
+    return [(p, f"Figure {n}: {d}" if d else f"Figure {n}: Proof of concept screenshot")
+            for n, (p, d) in enumerate(shots, 1)]
+
+
+def _pdf_screenshots(pdf, shots, clean_text, width=170.0, max_height=150.0, header=""):
+    """Each screenshot at the full text width (shorter when it is tall), its
+    caption under it, on a new page when it does not fit. `header` goes with
+    the first one, so it is never left alone at the foot of a page."""
+    from fpdf.enums import XPos, YPos
+    try:
+        from PIL import Image
+    except Exception:
+        Image = None
+    for n, (path, caption) in enumerate(shots):
+        try:
+            w, h = width, width * 0.6
+            if Image is not None:
+                with Image.open(path) as im:
+                    iw, ih = im.size
+                if iw and ih:
+                    h = width * ih / float(iw)
+                    if h > max_height:
+                        w, h = max_height * iw / float(ih), max_height
+            head = 6 if (header and n == 0) else 0
+            if pdf.get_y() + head + h + 8 > pdf.h - pdf.b_margin:
+                pdf.add_page()
+            if head:
+                pdf.set_font("Helvetica", "B", 8.5)
+                pdf.set_text_color(217, 119, 6)
+                pdf.cell(0, 4.5, clean_text(header), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+                pdf.ln(1)
+            y = pdf.get_y()
+            pdf.image(path, x=pdf.l_margin, y=y, w=w, h=h)
+            pdf.set_y(y + h + 1)
+            pdf.set_font("Helvetica", "I", 7.5)
+            pdf.set_text_color(100, 116, 139)
+            pdf.multi_cell(0, 3.8, clean_text(caption), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.ln(2)
+        except Exception:
+            pdf.set_font("Helvetica", "I", 7.5)
+            pdf.multi_cell(0, 3.8, clean_text(f"[{caption} -- could not be embedded]"),
+                           new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+
 def _vapt_poc_ids(text):
     """A proof block's "CVE(s):" line holds CVE ids only.
 
@@ -1816,6 +1874,11 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
             pdf.ln(1.5)
         pdf.ln(1.5)
 
+        # The screenshots proving it, captioned, under the proof of concept.
+        _shots = _vapt_screenshots(f, [main_img, extra_img])
+        if _shots:
+            _pdf_screenshots(pdf, _shots, clean_text, header="Proof of Concept Screenshots:")
+
         # Recommendation Section
         pdf.set_font("Helvetica", "B", 9)
         pdf.set_text_color(15, 23, 42)
@@ -1848,18 +1911,6 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
 
         pdf.ln(2)
 
-        if main_img and os.path.exists(main_img):
-            pdf.ln(2)
-            pdf.set_font("Helvetica", "B", 8.5)
-            pdf.cell(0, 4, "Proof of Concept Artifact:", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-            pdf.ln(1)
-            if pdf.get_y() + 55 > 265:
-                pdf.add_page()
-            pdf.image(main_img, x=15, y=pdf.get_y(), w=170)
-
-        if extra_img and os.path.exists(extra_img):
-            pdf.add_page()
-            pdf.image(extra_img, x=15, y=20, w=175)
 
     # ── COMPACT SUMMARY TABLE: Remaining findings (beyond top 30) ───────────
     if summary_findings:
@@ -3802,6 +3853,27 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
             r_code.font.name = "Consolas"
             r_code.font.size = Pt(8.5)
 
+        # The screenshots proving it, captioned, under the proof of concept.
+        _shots = _vapt_screenshots(f, resolved_imgs)
+        if _shots:
+            p_img_hdr = doc.add_paragraph()
+            p_img_hdr.paragraph_format.space_before = Pt(6)
+            r_ih = p_img_hdr.add_run("Proof of Concept Screenshots:")
+            r_ih.bold = True
+            r_ih.font.color.rgb = _rgb(217, 119, 6)
+            for img_path, img_caption in _shots:
+                try:
+                    p_img = doc.add_paragraph()
+                    p_img.add_run().add_picture(img_path, width=Cm(15))
+                    p_cap = doc.add_paragraph()
+                    p_cap.paragraph_format.space_before = Pt(2)
+                    r_cap = p_cap.add_run(img_caption)
+                    r_cap.italic = True
+                    r_cap.font.size = Pt(8)
+                    r_cap.font.color.rgb = _rgb(100, 116, 139)
+                except Exception:
+                    doc.add_paragraph(f"[{img_caption} -- could not be embedded]").italic = True
+
         # Recommendation
         p_rec_hdr = doc.add_paragraph()
         p_rec_hdr.paragraph_format.space_before = Pt(6)
@@ -3827,27 +3899,6 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
             r_ah.font.color.rgb = _rgb(15, 23, 42)
             _docx_points(doc, remed_actionable)
 
-        # ── VAPT POC Screenshots (ALL matching evidence images) ─────────────
-        # Embed ALL uploaded vulnerability screenshots under Proof of Concept.
-        if resolved_imgs:
-            p_img_hdr = doc.add_paragraph()
-            p_img_hdr.paragraph_format.space_before = Pt(6)
-            r_ih = p_img_hdr.add_run("Proof of Concept Artifacts & Screenshots:")
-            r_ih.bold = True
-            r_ih.font.color.rgb = _rgb(217, 119, 6)
-            for img_idx, img_path in enumerate(resolved_imgs, 1):
-                try:
-                    p_img = doc.add_paragraph()
-                    p_img.add_run().add_picture(img_path, width=Cm(15))
-                    p_cap = doc.add_paragraph()
-                    p_cap.paragraph_format.space_before = Pt(2)
-                    r_cap = p_cap.add_run(f"[Figure {img_idx}: POC Evidence Screenshot — {os.path.basename(img_path)}]")
-                    r_cap.italic = True
-                    r_cap.font.size = Pt(8)
-                    r_cap.font.color.rgb = _rgb(100, 116, 139)
-                except Exception:
-                    doc.add_paragraph(f"[Screenshot file: {os.path.basename(img_path)} — could not be embedded]").italic = True
-        # ─────────────────────────────────────────────────────────────────────
 
         doc.add_paragraph()
 

@@ -187,6 +187,9 @@ class Finding(Base):
     cia_impact             = Column(String(300), nullable=True)  # e.g. "C:HIGH | I:HIGH | A:NONE"
     is_pii_exposed         = Column(Boolean, nullable=True)
     remediation_actionable = Column(Text, nullable=True)         # Developer-actionable fix guidance
+    # VAPT: the screenshots proving it -- from the report it was read from, and
+    # added by the auditor -- as a JSON list (src/backend/vapt/snapshots.py).
+    poc_snapshots          = Column(Text, nullable=True)
 
     # VAPT dedup identity (src/backend/vapt/parsers/finding_schema.py::Finding.dedup_key()).
     # In-memory dedup during a single scan run worked, but nothing checked a new

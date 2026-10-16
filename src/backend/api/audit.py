@@ -2364,6 +2364,37 @@ def api_get_progress(session_id: str, request: Request):
     """
     return api_get_status(session_id, request)
 
+def _vapt_image_evidence(db, report):
+    """{file name: path} of the session's uploaded image files."""
+    from src.backend.vapt import snapshots as _snap
+    out = {}
+    for ev in db.query(EvidenceFile).filter(EvidenceFile.report_id == report.id).all():
+        if ev.filename and ev.file_path and ev.filename.strip().lower().endswith(_snap.IMAGE_EXTS):
+            out[ev.filename.strip()] = ev.file_path
+    return out
+
+
+def _vapt_snapshot_entries(f, image_evidence):
+    """A VAPT finding's screenshots, each with "path" (its file): the screenshot
+    it was read from, when it was read from one, then the stored ones -- from
+    its report, and added by the auditor (vapt/snapshots.py)."""
+    from src.backend.vapt import snapshots as _snap
+    out = []
+    for name in (s.strip() for s in (f.source_files or "").split(",")):
+        if name and name in image_evidence:
+            out.append({"id": "source", "path": image_evidence[name], "description": "", "source": "scan",
+                        "source_file": name, "page": None, "added_by": "", "added_at": "", "round": None})
+            break
+    for e in _snap.load(getattr(f, "poc_snapshots", None)):
+        out.append(dict(_snap.public(e), path=e.get("file") or ""))
+    return out
+
+
+def _is_vapt_only(report):
+    fw = (getattr(report, "framework", "") or "").upper()
+    return "VAPT" in fw and "PQC" not in fw
+
+
 def _knowledge_loop_notes(db, findings, report):
     """{finding id: [notes]} -- this session's earlier rejections of each
     finding's control, newest first, at most three.
@@ -2476,6 +2507,7 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
         _fw_api = (report.framework or "").upper()
         _vapt_only_api = "VAPT" in _fw_api and "PQC" not in _fw_api
         _loop_notes = _knowledge_loop_notes(db, findings, report)
+        _image_evidence = _vapt_image_evidence(db, report) if _vapt_only_api else {}
         for f in findings:
             cid_clean = (f.control_id or "").strip().upper()
             uc_info = control_catalog.get(cid_clean) or control_catalog.get(cid_clean.split()[0]) or {}
@@ -2582,6 +2614,11 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 # What auditors decided about this control in earlier audits and
                 # the model is not told: a gap the audit missed, out of scope.
                 "loop_notes": _loop_notes.get(f.id, []),
+                # VAPT: the screenshots proving it (vapt/snapshots.py); the card
+                # fetches each from /findings/{id}/snapshots/{snap id}.
+                "poc_snapshots": ([{k: v for k, v in e.items() if k != "path"}
+                                   for e in _vapt_snapshot_entries(f, _image_evidence)]
+                                  if _vapt_only_api else []),
                 # The validator can hold a finding -- most often because the quoted
                 # value contradicts the evidence it was drawn from (Gate 4). That
                 # decision was being made, stored, and then never sent, so the card
@@ -2764,6 +2801,201 @@ def api_vapt_retest_info(request: Request, session_id: str):
                     (Finding.is_saved_to_shakthi.is_(None)) | (Finding.is_saved_to_shakthi == False)  # noqa: E712
                 ).count() if has_findings else 0,
             }
+    finally:
+        db.close()
+
+
+# ── VAPT: screenshots as proof of concept, and vulnerabilities added by hand ──
+
+def _vapt_text(value, name, max_len, required=False):
+    """clean_safe_text for these fields, its refusal as a 400. Markup is
+    allowed: a proof of a stored XSS is "<script>", and the page escapes it."""
+    try:
+        return _clean_safe_text(value, name, max_len, required=required, allow_markup=True)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+def _vapt_finding_for(db, finding_id, auth_user):
+    finding = db.query(Finding).filter(Finding.id == finding_id).first()
+    if not finding:
+        raise HTTPException(status_code=404, detail="Finding not found.")
+    report = db.query(AuditReport).filter(AuditReport.id == finding.report_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Audit session not found.")
+    _assert_session_access(db, report, auth_user)
+    if not _is_vapt_only(report):
+        raise HTTPException(status_code=400, detail="Screenshots are kept for VAPT findings.")
+    return finding, report
+
+
+@router.get("/findings/{finding_id}/snapshots/{snap_id}")
+def api_finding_snapshot(finding_id: int, snap_id: str, request: Request):
+    """One screenshot of a VAPT finding, for the card (fetched with the token)."""
+    import mimetypes
+    from fastapi.responses import FileResponse
+    auth_user = _require_auth(request)
+    db = SessionLocal()
+    try:
+        with force_master():
+            finding, report = _vapt_finding_for(db, finding_id, auth_user)
+            entry = next((e for e in _vapt_snapshot_entries(finding, _vapt_image_evidence(db, report))
+                          if e["id"] == snap_id), None)
+        if not entry or not entry.get("path") or not os.path.exists(entry["path"]):
+            raise HTTPException(status_code=404, detail="Screenshot not found.")
+        return FileResponse(entry["path"], media_type=mimetypes.guess_type(entry["path"])[0] or "image/png",
+                            headers={"Cache-Control": "private, max-age=3600"})
+    finally:
+        db.close()
+
+
+@router.post("/findings/{finding_id}/snapshots")
+async def api_add_finding_snapshot(finding_id: int, request: Request, file: UploadFile = File(...),
+                                   description: str = Form("")):
+    """The auditor adds a screenshot, with a description, to a VAPT finding's
+    proof of concept. Any image format; stored as PNG or JPEG for the reports."""
+    from src.backend.vapt import snapshots as _snap
+    auth_user = _require_auth(request)
+    data = await file.read()
+    if len(data) > _snap.MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="The screenshot is larger than 10 MB.")
+    converted = _snap.as_png_or_jpeg(data)
+    if not converted:
+        raise HTTPException(status_code=400, detail="That file is not an image.")
+    db = SessionLocal()
+    try:
+        with force_master():
+            finding, report = _vapt_finding_for(db, finding_id, auth_user)
+            entries = _snap.load(finding.poc_snapshots)
+            if len(entries) >= 30:
+                raise HTTPException(status_code=400, detail="A finding keeps at most 30 screenshots.")
+            entry = _snap.store(report.id, finding.id, converted[0], converted[1],
+                                _vapt_text(description, "Description", 500),
+                                source="auditor", source_file=os.path.basename(file.filename or ""),
+                                added_by=(auth_user or {}).get("username", ""))
+            entries.append(entry)
+            finding.poc_snapshots = _snap.dump(entries)
+            db.commit()
+            return {"success": True, "snapshot": _snap.public(entry)}
+    finally:
+        db.close()
+
+
+@router.delete("/findings/{finding_id}/snapshots/{snap_id}")
+def api_delete_finding_snapshot(finding_id: int, snap_id: str, request: Request):
+    """Removes a stored screenshot. The scan image a finding was read from is
+    its source file, not a stored copy, and is not removed here."""
+    from src.backend.vapt import snapshots as _snap
+    auth_user = _require_auth(request)
+    if snap_id == "source":
+        raise HTTPException(status_code=400, detail="This screenshot is the scan file the finding was read from.")
+    db = SessionLocal()
+    try:
+        with force_master():
+            finding, report = _vapt_finding_for(db, finding_id, auth_user)
+            entries = _snap.load(finding.poc_snapshots)
+            gone = [e for e in entries if e.get("id") == snap_id]
+            if not gone:
+                raise HTTPException(status_code=404, detail="Screenshot not found.")
+            finding.poc_snapshots = _snap.dump([e for e in entries if e.get("id") != snap_id])
+            db.commit()
+        folder = os.path.abspath(_snap.snapshots_dir(report.id))
+        for e in gone:
+            path = os.path.abspath(e.get("file") or "")
+            if path.startswith(folder) and os.path.exists(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+        return {"success": True}
+    finally:
+        db.close()
+
+
+class ManualVulnerabilityRequest(BaseModel):
+    session_id: str
+    title: str
+    severity: str
+    target: str = ""
+    severity_score: Optional[float] = None
+    cvss_vector: str = ""
+    cve_refs: str = ""
+    description: str = ""
+    proof_of_concept: str = ""
+    recommendation: str = ""
+    remediation_actionable: str = ""
+
+
+@router.post("/findings/manual")
+def api_add_manual_vulnerability(req: ManualVulnerabilityRequest, request: Request):
+    """A vulnerability the auditor adds by hand to a VAPT session, on the same
+    template as a scanned one: control, risk category and CIA impact are
+    derived from what is written, exactly as for a scanner's finding."""
+    from src.backend.vapt.parsers.control_mapper import map_findings_list
+    from src.backend.vapt.parsers.finding_schema import Finding as ParsedFinding
+    auth_user = _require_auth(request)
+    title = _vapt_text(req.title, "Title", 300)
+    if len(title) < 3:
+        raise HTTPException(status_code=400, detail="Give the vulnerability a title.")
+    if str(req.severity or "").strip().upper() not in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO", "INFORMATIONAL"):
+        raise HTTPException(status_code=400, detail="Severity is Critical, High, Medium, Low or Informational.")
+    score = req.severity_score
+    if score is not None and not (0.0 <= float(score) <= 10.0):
+        raise HTTPException(status_code=400, detail="A CVSS score is between 0.0 and 10.0.")
+    refs = [r.strip().upper() for r in re.split(r"[,;\s]+", req.cve_refs or "") if re.match(r"^(CVE|CWE)-\d", r.strip(), re.I)]
+    target = _vapt_text(req.target, "Target host", 500)
+    db = SessionLocal()
+    try:
+        with force_master():
+            report = db.query(AuditReport).filter(AuditReport.session_id == req.session_id).first()
+            if not report:
+                raise HTTPException(status_code=404, detail="Audit session not found.")
+            _assert_session_access(db, report, auth_user)
+            if not _is_vapt_only(report):
+                raise HTTPException(status_code=400, detail="Vulnerabilities are added to VAPT sessions.")
+            pf = ParsedFinding(title=title, severity=req.severity, severity_score=score,
+                               cvss_vector=(req.cvss_vector or "").strip() or None, cve_list=refs, target=target,
+                               description=_vapt_text(req.description, "Description", 8000),
+                               remediation=_vapt_text(req.recommendation, "Recommendation", 8000),
+                               evidence=_vapt_text(req.proof_of_concept, "Proof of concept", 20000),
+                               source_tool="Manual entry",
+                               remediation_actionable=_vapt_text(req.remediation_actionable, "Developer steps", 8000))
+            map_findings_list([pf])
+            poc_lines = []
+            if target:
+                poc_lines.append(f"Target Host: {target}")
+            if [r for r in refs if r.startswith("CVE-")]:
+                poc_lines.append(f"CVE(s):      {', '.join(r for r in refs if r.startswith('CVE-'))}")
+            if [r for r in refs if r.startswith("CWE-")]:
+                poc_lines.append(f"CWE(s):      {', '.join(r for r in refs if r.startswith('CWE-'))}")
+            poc_lines.append("Scanner:     Manual entry (auditor)")
+            if pf.evidence:
+                poc_lines.append(f"Plugin Output:\n{pf.evidence}")
+            user = (auth_user or {}).get("username", "")
+            is_info = pf.severity == "INFO"
+            key_title = re.sub(r"\s+", " ", title.lower())
+            row = Finding(
+                report_id=report.id, control_id=pf.control_id, control_name=title,
+                severity=pf.severity, severity_score=pf.severity_score or 0.0,
+                evidence_found=str(pf.severity_score or 0.0),
+                description=pf.description or title, gap_detected=pf.description or title,
+                evidence_snippet="\n".join(poc_lines),
+                recommendation=pf.remediation or "", reasoning="",
+                status="Informational" if is_info else "Non-Compliant",
+                source_files="Manual entry", category=pf.category or "", cia_impact=pf.cia_impact or "",
+                is_pii_exposed=bool(pf.is_pii_exposed), remediation_actionable=pf.remediation_actionable or "",
+                dedup_key=f"manual:{key_title}|target:{target.lower()}",
+                target=target or None, source_tool="Manual entry", confidence="Certain",
+                cvss_vector=pf.cvss_vector or None, cve_refs=", ".join(refs) or None,
+                human_verified=True, verified_by=user[:100] or None,
+                verified_date=datetime.now(timezone.utc).replace(tzinfo=None),
+            )
+            db.add(row)
+            report.status = "Pending Review"
+            db.commit()
+            log_system_event("FINDING_ADDED", "INFO", f"Vulnerability added by hand: {title}",
+                             session_id=req.session_id, actor=user or "Auditor")
+            return {"success": True, "finding_id": row.id, "control_id": row.control_id}
     finally:
         db.close()
 
@@ -4114,6 +4346,11 @@ def api_export_docx(
                          if fn.strip() in _ev_path_lookup and fn.strip().lower().endswith((".png", ".jpg", ".jpeg"))),
                         None
                     ) if _is_vapt_session else None,
+                    # VAPT: the stored screenshots, each with its description
+                    # (the scan image itself is poc_image above).
+                    "poc_snapshots": ([{"path": e["path"], "description": e.get("description") or ""}
+                                       for e in _vapt_snapshot_entries(f, {}) if e.get("path")]
+                                      if _is_vapt_only(report) else []),
                     # Policy vs Evidence split (RAG accuracy overhaul, Phase 5/6/7)
                     "policy_status": f.policy_status,
                     "policy_assessment": f.policy_assessment,
@@ -4675,6 +4912,11 @@ def api_export_pdf(
                          if fn.strip() in _ev_path_lookup_pdf and fn.strip().lower().endswith((".png", ".jpg", ".jpeg"))),
                         None
                     ) if _is_vapt_session_pdf else None,
+                    # VAPT: the stored screenshots, each with its description
+                    # (the scan image itself is poc_image above).
+                    "poc_snapshots": ([{"path": e["path"], "description": e.get("description") or ""}
+                                       for e in _vapt_snapshot_entries(f, {}) if e.get("path")]
+                                      if _is_vapt_only(report) else []),
                     # Policy vs Evidence split (RAG accuracy overhaul, Phase 5/6/7)
                     "policy_status": f.policy_status,
                     "policy_assessment": f.policy_assessment,
