@@ -1370,11 +1370,20 @@ async function syncFrameworkFromSession(sessionId, knownFramework) {
     return applySessionFramework(fw);
 }
 
+// A title the auditor typed is theirs. The framework and the client name fill
+// the title only until then: typing the client after the title used to replace
+// the typed title with "<framework> — <client> — <date>". Emptying the box hands
+// it back to the automatic title.
+function _noteSessionTitleEdited(el) {
+    if (el) el.dataset.userEdited = el.value.trim() ? "1" : "";
+}
+
 function _autoFillSessionTitle() {
     const frameworkEl = document.getElementById("new-session-framework");
     const companyEl = document.getElementById("new-session-company");
     const titleEl = document.getElementById("new-session-title-input");
     if (!titleEl) return;
+    if (titleEl.dataset.userEdited === "1") return;
     const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     const framework = frameworkEl ? frameworkEl.value : "ISO 27001";
     const company = companyEl && companyEl.value.trim() ? ` — ${companyEl.value.trim()}` : "";
@@ -1395,6 +1404,7 @@ function openNewSessionModal() {
     const defaultFw = (sidebarFw && sidebarFw.value) ? sidebarFw.value : "ISO 27001";
     if (frameworkEl) frameworkEl.value = defaultFw;
     if (companyEl) companyEl.value = "";
+    if (input) input.dataset.userEdited = "";      // a new form starts automatic again
     _autoFillSessionTitle();
     if (modal) {
         modal.style.display = "flex";
