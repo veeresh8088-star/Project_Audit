@@ -3863,6 +3863,8 @@ async function triggerAuditAnalysis() {
         // The scan never started -- a 409 from the re-run guard lands here --
         // so releasing the inputs is what lets the auditor act on the refusal.
         if (typeof _setRunLockedInputs === "function") _setRunLockedInputs(false);
+        // A refused retest keeps its label ("Run Retest Scan (v2)").
+        if (typeof syncRunButtonForRetest === "function") syncRunButtonForRetest();
         const msg = String(err.message || "");
         if (msg.toLowerCase().includes("failed to fetch") || msg.toLowerCase().includes("networkerror")) {
             alert("Server Connection Error: The local backend service is starting up or temporarily offline. Please wait a few seconds and click 'Start Scan' again.");
