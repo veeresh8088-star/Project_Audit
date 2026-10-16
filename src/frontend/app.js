@@ -377,6 +377,10 @@ function logout() {
     uploadedFilesList = [];
     if (progressInterval) { clearInterval(progressInterval); progressInterval = null; }
     if (window._resultsInterval) { clearInterval(window._resultsInterval); window._resultsInterval = null; }
+    // The recent-sessions refresh and the admin's live metrics kept polling after
+    // sign-out, every call answered 401; the next sign-in starts them again.
+    if (window._recentSessionsInterval) { clearInterval(window._recentSessionsInterval); window._recentSessionsInterval = null; }
+    if (typeof stopLiveMetricsPolling === "function") stopLiveMetricsPolling();
     // Signed out, there is no run on this page; the next sign-in locks again if
     // its session is still running (checkActiveSessionStatusOnSwitch).
     if (typeof _setRunLockedInputs === "function") _setRunLockedInputs(false);
@@ -2930,8 +2934,13 @@ async function loadFrameworkControls() {
     container.innerHTML = "<div style='font-size:11px;color:var(--text-muted);padding:8px;'>Loading controls checklist...</div>";
 
     try {
-        const response = await authFetch(`${API_BASE}/controls/framework`);
-        const data = await response.json();
+        // Before sign-in there is nothing to ask the server: the page draws this
+        // list once on start-up, behind the sign-in screen, and the call only ever
+        // answered 401. The built-in list stands in until initializeDashboard
+        // loads the real catalogue after sign-in.
+        const signedIn = !!(currentUser && currentUser.token);
+        const response = signedIn ? await authFetch(`${API_BASE}/controls/framework`) : null;
+        const data = response ? await response.json() : {};
 
         let controlsToRender = DEFAULT_FRAMEWORK_CONTROLS;
         if (data.success && data.controls && data.controls.length > 0) {
@@ -10893,6 +10902,9 @@ function generateUUID() {
 async function loadRecentSessionsList() {
     const container = document.getElementById("recent-sessions-list");
     if (!container) return;
+    // Called on page load, behind the sign-in screen, where it could only get a
+    // 401. Signed in, loadRecentSessions draws this list.
+    if (!(currentUser && currentUser.token)) return;
 
     try {
         // No need to pass our own username -- the backend now derives identity
