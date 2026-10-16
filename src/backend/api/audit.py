@@ -3357,7 +3357,10 @@ def api_export_feedback(request: Request):
                     # The verdict an action resolved to, and why a finding was
                     # rejected: without them a restored backup teaches less.
                     "final_verdict": getattr(fb, "final_verdict", None) or "",
-                    "reject_reason": getattr(fb, "reject_reason", None) or ""
+                    "reject_reason": getattr(fb, "reject_reason", None) or "",
+                    # The session the decision was made in: the knowledge loop
+                    # uses a record only in its own session.
+                    "session_id": getattr(fb, "session_id", None) or ""
                 })
             return {"success": True, "feedback": data}
         except Exception as e:
@@ -3412,6 +3415,7 @@ def api_import_feedback(request: Request, file: UploadFile = File(...)):
             from src.database.db import AuditorFeedback
             imported_count = 0
             skipped_count = 0
+            linked_count = 0
             for item in feedbacks_data:
                 if not isinstance(item, dict):
                     skipped_count += 1
@@ -3440,12 +3444,22 @@ def api_import_feedback(request: Request, file: UploadFile = File(...)):
                 except ValueError:
                     reject_reason = None
 
+                # The knowledge loop is per session: a record teaches only the
+                # session it was made in. The backup used to drop the session, so
+                # every restored record had none and was never used again. It is
+                # relinked when that session exists here, and kept as a record
+                # without one when it does not (another appliance's backup).
+                session_id = _clean_str(item.get("session_id"), 100)
+                if session_id and not db.query(AuditReport.id).filter(AuditReport.session_id == session_id).first():
+                    session_id = None
+
                 # Prevent duplication
                 dup = db.query(AuditorFeedback).filter(
                     AuditorFeedback.control_id == control_id,
                     AuditorFeedback.evidence_snippet == evidence_snippet,
                     AuditorFeedback.corrected_status == corrected_status,
-                    AuditorFeedback.finding == finding
+                    AuditorFeedback.finding == finding,
+                    AuditorFeedback.session_id == session_id
                 ).first()
                 if not dup:
                     db.add(AuditorFeedback(
@@ -3456,15 +3470,21 @@ def api_import_feedback(request: Request, file: UploadFile = File(...)):
                         recommendation=recommendation,
                         auditor_comments=auditor_comments,
                         final_verdict=final_verdict,
-                        reject_reason=reject_reason
+                        reject_reason=reject_reason,
+                        session_id=session_id
                     ))
                     imported_count += 1
+                    linked_count += 1 if session_id else 0
                 else:
                     skipped_count += 1
             db.commit()
             return {
                 "success": True,
-                "message": f"Successfully imported {imported_count} auditor feedback record(s) into knowledge memory ({skipped_count} skipped as invalid or duplicate)."
+                "message": (f"Successfully imported {imported_count} auditor feedback record(s) into knowledge memory "
+                            f"({skipped_count} skipped as invalid or duplicate). {linked_count} of them belong to a session "
+                            f"on this appliance and teach that session again; "
+                            f"{imported_count - linked_count} are kept as records only (their session is not here)."),
+                "linked": linked_count
             }
 
         except HTTPException:
