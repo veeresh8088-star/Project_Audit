@@ -39,9 +39,11 @@ def _app_js():
 
 
 def _filter_chain():
+    # The whole status chain, up to the severity filter after it. A fixed 2000
+    # characters stopped mid-chain once the Rejected-reason branch was added.
     src = _app_js()
     start = src.index('if (valLower !== "all") {')
-    return src[start:start + 2000]
+    return src[start:src.index("if (activeSeverityFilter", start)]
 
 
 # ── the dead option ──────────────────────────────────────────────────────────
@@ -82,6 +84,10 @@ def test_every_status_option_is_reachable():
             assert 'valLower.includes("non")' in chain, v
         elif "compliant" in low:
             assert 'valLower.includes("compliant")' in chain, v
+        elif low.startswith("rejected"):
+            # "Rejected", or one reason: "Rejected:False positive" ...
+            assert 'valLower.startsWith("rejected")' in chain, v
+            assert 'valLower.slice(valLower.indexOf(":") + 1)' in chain, v
         else:
             assert 'valLower.includes("%s")' % low in chain, (
                 '"%s" has no branch of its own and will fall through to a '
