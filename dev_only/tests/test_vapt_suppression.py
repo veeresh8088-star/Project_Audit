@@ -268,8 +268,10 @@ def test_only_a_thrown_out_status_records_a_suppression(tmp_path, status):
 
 # ── the path it must not touch ───────────────────────────────────────────────
 
-def test_an_iso_session_never_records_a_suppression(db):
-    """ISO learns through the knowledge loop; this is VAPT and PQC only."""
+def test_an_iso_session_remembers_the_control_not_the_vapt_key(db):
+    """An ISO rejection is remembered for its session by control and verdict
+    (test_session_knowledge_loop.py) -- never under a VAPT dedup key, which
+    would match by host."""
     s = db()
     rep = AuditReport(session_id="iso-1", session_title="iso", framework="ISO 27001")
     s.add(rep)
@@ -283,4 +285,6 @@ def test_an_iso_session_never_records_a_suppression(db):
     fid = f.id
     s.close()
     _set_status(fid, "Rejected")
-    assert _suppressions(db) == {}, "an ISO rejection was recorded as a VAPT suppression"
+    keys = list(_suppressions(db))
+    assert keys == ["iso-1|control:8.17|verdict:NON_COMPLIANT|name:" + keys[0].rsplit(":", 1)[-1]], keys
+    assert not [k for k in keys if "generic:clock" in k], "an ISO rejection was recorded under the VAPT key"

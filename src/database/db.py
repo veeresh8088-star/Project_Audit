@@ -403,18 +403,26 @@ class AuditorFeedback(Base):
     # words its hint by it -- a false positive and a missed gap teach opposite
     # things. Null for other actions and for rows written before it existed.
     reject_reason    = Column(String(50), nullable=True)
+    # The session the decision was made in. The knowledge loop is per session:
+    # a decision is used when that session is audited again, and by no other
+    # session or client. Null for rows written before this existed; those are
+    # no longer used.
+    session_id       = Column(String(100), index=True, nullable=True)
     finding          = Column(Text, nullable=True)
     recommendation   = Column(Text, nullable=True)
     auditor_comments = Column(Text, nullable=True)
     created_at       = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 class VaptSuppression(Base):
-    """A VAPT finding an auditor threw out, carried forward to later scans of
-    the same session (its retest versions).
+    """A finding an auditor threw out, carried forward to later runs of the same
+    session: a VAPT session's rescans and retest versions, or a framework
+    audit's reruns (ISO, NIST, SOC 2 ...).
 
-    dedup_key holds "<session id>|<the parser's dedup_key>": CVE, plugin or tool
-    + title, joined to the target, so the same issue on another host -- or in
-    another client's session -- is never matched. See
+    dedup_key holds "<session id>|<key>". For VAPT the key is the parser's
+    dedup_key: CVE, plugin or tool + title, joined to the target, so the same
+    issue on another host -- or in another client's session -- is never
+    matched. For a framework audit it is the control and the verdict
+    (dismissed.control_key). See
     src/backend/vapt/dismissed.py for why a placeholder target is never keyed and
     why a suppressed finding is carried forward rather than dropped.
     """
