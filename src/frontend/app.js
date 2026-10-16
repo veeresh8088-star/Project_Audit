@@ -1873,7 +1873,7 @@ async function refreshSavedLogoPreviews() {
         let url = "";
         try {
             const res = await authFetch(`${API_BASE}/audit/upload-logo?kind=${s.kind}`);
-            if (res.ok) url = URL.createObjectURL(await res.blob());
+            if (res.status === 200) url = URL.createObjectURL(await res.blob());
         } catch (e) { }
         const preview = document.getElementById(s.preview);
         const tag = document.getElementById(s.tag);
