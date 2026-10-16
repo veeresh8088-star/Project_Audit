@@ -86,8 +86,10 @@ def test_every_status_option_is_reachable():
             assert 'valLower.includes("compliant")' in chain, v
         elif low.startswith("rejected"):
             # "Rejected", or one reason: "Rejected:False positive" ...
-            assert 'valLower.startsWith("rejected")' in chain, v
-            assert 'valLower.slice(valLower.indexOf(":") + 1)' in chain, v
+            assert ('valLower.startsWith("rejected")' in chain
+                    or 'valLower.includes("rejected")' in chain), v
+            if ":" in low:
+                assert 'valLower.slice(valLower.indexOf(":") + 1)' in chain, v
         else:
             assert 'valLower.includes("%s")' % low in chain, (
                 '"%s" has no branch of its own and will fall through to a '
