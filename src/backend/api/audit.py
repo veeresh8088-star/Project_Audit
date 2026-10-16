@@ -3852,6 +3852,31 @@ def _logo_asset_path(kind: str) -> str:
     return os.path.join(assets_dir, filename)
 
 
+@router.get("/upload-logo")
+def api_get_company_logo(request: Request, kind: str = "auditor"):
+    """The saved auditor or auditee logo, for the Report Metadata window.
+
+    The window drew its preview only from a file just picked, so after a reload it
+    showed the placeholder and no Reset button while every report kept using the
+    saved logo: the auditor could neither see the logo in use nor remove it.
+    404 when none is saved (the reports then use the default).
+    """
+    user = _require_auth(request)
+    if user.get("role") not in ("admin", "auditor"):
+        raise HTTPException(status_code=403, detail="Access denied. Auditors and admins only.")
+    logo_path = _logo_asset_path(kind)
+    if not os.path.exists(logo_path):
+        raise HTTPException(status_code=404, detail="No custom logo saved.")
+    from fastapi.responses import FileResponse
+    with open(logo_path, "rb") as fh:
+        head = fh.read(12)
+    # Saved under a .png name whatever was uploaded (PNG, JPG or WEBP).
+    media = ("image/jpeg" if head[:3] == b"\xff\xd8\xff"
+             else "image/webp" if head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+             else "image/png")
+    return FileResponse(logo_path, media_type=media, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/upload-logo")
 def api_upload_company_logo(request: Request, file: UploadFile = File(...), kind: str = "auditor"):
     """Saves a custom auditor or auditee logo for PDF/Word report exports."""
