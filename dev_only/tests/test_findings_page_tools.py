@@ -43,7 +43,7 @@ def test_the_searched_keyword_is_marked_on_the_cards_and_the_rejected_list():
 
 
 def test_every_card_can_be_ticked_and_acted_on_in_bulk():
-    assert "card.prepend(findingSelectStrip(f));" in _fn("renderFindingsList")
+    assert "if (!_readOnly) card.prepend(findingSelectStrip(f));" in _fn("renderFindingsList")
     for name in ("toggleFindingSelection", "selectAllShown", "selectFindingsLike", "clearFindingSelection",
                  "bulkAcceptSelected", "bulkRejectSelected", "rejectFindings"):
         assert f"function {name}(" in JS, name
@@ -99,3 +99,18 @@ def test_earlier_auditor_decisions_are_shown_on_the_card():
     assert "loopNotesHtml(f)" in _fn("renderFindingsList")
     notes = _fn("loopNotesHtml")
     assert "f.loop_notes" in notes and "check them against the evidence before accepting" in notes
+
+
+def test_an_older_vapt_version_is_read_only():
+    """No ticks, bulk actions, added vulnerabilities or screenshot changes
+    while an older version is on screen (the retest's version picker)."""
+    render = _fn("renderFindingsList")
+    assert 'const _readOnly = typeof vaptViewingOlder === "function" && vaptViewingOlder();' in render
+    assert "(isVaptOnlySession() && !_readOnly)" in render
+    poc = _fn("vaptPocBlockHtml")
+    assert "readOnly ? \"\" : `<button type=\"button\" class=\"btn-add-snapshot\"" in poc
+    assert "(s.id !== \"source\" && !readOnly)" in poc
+
+
+def test_the_vapt_open_filter_says_it_lists_findings_not_yet_reviewed():
+    assert 'relabel("Open", "Not Yet Reviewed (no Accept / Reject yet)");' in _fn("syncStatusFilterForSession")

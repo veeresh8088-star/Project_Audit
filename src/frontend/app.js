@@ -5663,7 +5663,10 @@ function syncStatusFilterForSession() {
         };
         relabel("All", "All Findings (Vulnerabilities & Informational)");
         relabel("Non-Compliant", "Vulnerabilities Only (P1-P4)");
-        relabel("Open", "Unreviewed / Open Vulnerabilities");
+        // Not yet accepted or rejected: once a version is saved to Shakthi DB
+        // every finding is reviewed and this lists none. Open vulnerabilities
+        // -- not fixed -- are "Vulnerabilities Only".
+        relabel("Open", "Not Yet Reviewed (no Accept / Reject yet)");
         const comp = sel.querySelector('option[value="Compliant"]');
         let info = sel.querySelector('option[value="Informational"]');
         if (!info) {
@@ -5930,12 +5933,13 @@ function formatStructuredPoc(pocText) {
 function vaptPocBlockHtml(f, text) {
     const shots = Array.isArray(f && f.poc_snapshots) ? f.poc_snapshots : [];
     const fid = Number(f && f.id) || 0;
+    const readOnly = typeof vaptViewingOlder === "function" && vaptViewingOlder();
     const gallery = shots.map((s, k) => {
         const from = s.source === "auditor"
             ? `added by ${escapeHtml(s.added_by || "the auditor")}${s.added_at ? " on " + escapeHtml(s.added_at) : ""}`
             : s.source === "scan" ? `the screenshot this finding was read from (${escapeHtml(s.source_file || "")})`
             : `from ${escapeHtml(s.source_file || "the report")}${s.page ? ", page " + Number(s.page) : ""}`;
-        const remove = s.id !== "source"
+        const remove = (s.id !== "source" && !readOnly)
             ? `<button type="button" class="snapshot-remove" onclick="removeFindingSnapshot(${fid}, '${escapeHtml(s.id)}')" title="Remove this screenshot" style="border:none; background:none; color:#ef4444; font-size:0.74rem; cursor:pointer; padding:0;">✕ Remove</button>` : "";
         return `<figure class="vapt-snapshot" data-snap-id="${escapeHtml(s.id)}" style="margin:0 0 10px 0; padding:8px; border:1px solid rgba(148,163,184,0.35); border-radius:8px; background:var(--bg-card);">`
             + `<img alt="${escapeHtml(s.description || "Proof of concept screenshot")}" data-snap-src="${API_BASE}/audit/findings/${fid}/snapshots/${encodeURIComponent(s.id)}" onclick="openSnapshotFull(this)" style="display:block; max-width:100%; max-height:300px; border-radius:4px; cursor:zoom-in; background:#f1f5f9; min-height:40px;">`
@@ -5948,7 +5952,7 @@ function vaptPocBlockHtml(f, text) {
     return `<div class="finding-detail-row vapt-poc" style="margin-bottom: 12px;">`
         + `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">`
         + `<label style="font-weight:700; font-size:0.78rem; color:#10b981; text-transform:uppercase; letter-spacing:0.5px;">📋 Proof of Concept${shots.length ? ` · ${shots.length} screenshot${shots.length === 1 ? "" : "s"}` : ""}</label>`
-        + `<button type="button" class="btn-add-snapshot" onclick="openSnapshotModal(${fid})" style="padding:2px 8px; font-size:0.72rem; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.1); color:#059669; font-weight:700; cursor:pointer;">＋ Add screenshot</button>`
+        + (readOnly ? "" : `<button type="button" class="btn-add-snapshot" onclick="openSnapshotModal(${fid})" style="padding:2px 8px; font-size:0.72rem; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.1); color:#059669; font-weight:700; cursor:pointer;">＋ Add screenshot</button>`)
         + `</div>${body}</div>`;
 }
 
@@ -7476,8 +7480,14 @@ function renderFindingsList() {
     // the filters left, so clicking "High" set Critical, Medium and Low to 0.
     const _allCards = expandFindingCards(findingsList || []).expandedCards;
     window._shownFindingIds = new Set();
+    // An older VAPT version is read only (the retest's version picker): no
+    // ticks, bulk actions, added vulnerabilities or screenshot changes there.
+    const _readOnly = typeof vaptViewingOlder === "function" && vaptViewingOlder();
     const _addVulnBtn = document.getElementById("btn-add-vulnerability");
-    if (_addVulnBtn) _addVulnBtn.style.display = isVaptOnlySession() ? "inline-block" : "none";
+    if (_addVulnBtn) _addVulnBtn.style.display = (isVaptOnlySession() && !_readOnly) ? "inline-block" : "none";
+    const _selAllBox = document.getElementById("select-all-shown");
+    if (_selAllBox && _selAllBox.parentElement) _selAllBox.parentElement.style.display = _readOnly ? "none" : "flex";
+    if (_readOnly && selectedFindingIds.size) selectedFindingIds.clear();
 
     if (!list || list.length === 0) {
         calculateSeverityStats(_allCards);
@@ -8051,11 +8061,11 @@ function renderFindingsList() {
                 </div>
             `;
         }
-        card.prepend(findingSelectStrip(f));
+        if (!_readOnly) card.prepend(findingSelectStrip(f));
         const _notes = loopNotesHtml(f);
-        if (_notes) card.children[0].insertAdjacentHTML("afterend", _notes);
+        if (_notes && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _notes);
         const _before = rejectedBeforeHtml(f);
-        if (_before) card.children[0].insertAdjacentHTML("afterend", _before);
+        if (_before && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _before);
         if (_query) highlightSearchHits(card, _query);
         container.appendChild(card);
         loadSnapshotImages(card);
