@@ -1788,6 +1788,7 @@ Return format: ["topic1", "topic2", ...]"""
             "llm_model": llm_model,
             "summary_text": summary_text,
             "report_id": report_id_for_retrieval,
+            "session_id": checkpoint_session_id,
 
             # State tracking
             "retrieved_context": "",
@@ -2419,6 +2420,19 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
 
                 # Clear existing findings for this report
                 db_write.query(Finding).filter(Finding.report_id == report.id).delete()
+                # The session's knowledge loop. Deleting the findings above lost
+                # the auditor's decisions on them, so a rerun of the session
+                # brought back the result the auditor had rejected. A result
+                # reached again -- same control, same verdict -- is carried
+                # forward as thrown out, with who decided it, why and when; it
+                # can be restored. (src/backend/vapt/dismissed.py)
+                from src.backend.vapt import dismissed as _supp
+                try:
+                    _session_memory = _supp.load(db_write, _sid)
+                except Exception as _mem_err:
+                    print(f"[KNOWLEDGE LOOP] This session's earlier decisions were not read: {_mem_err}", flush=True)
+                    _session_memory = {}
+                _carried = 0
                 for f in all_results_combined:
                     f_desc = f.get("description") or f.get("finding") or f.get("gap_detected") or f.get("reasoning") or "Evaluated against ISO 27001 / VAPT compliance standards."
                     f_status = f.get("status", "Non-Compliant")
@@ -2438,11 +2452,22 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
 
                     raw_cid = str(f.get("control_id") or "")
                     raw_cname = str(f.get("control_label") or f.get("control") or raw_cid)
+                    _cid = raw_cid[:98] if raw_cid else "ISO_CONTROL"
+                    _cname = raw_cname[:198] if raw_cname else "ISO Control"
+                    _decision = _session_memory.get(_supp.control_key(_cid, f.get("final_result"), _cname))
+                    _kept = {}
+                    if _decision is not None:
+                        _carried += 1
+                        _kept = {"status": _decision.status or "Rejected",
+                                 "reject_reason": _decision.reason or None,
+                                 "review_note": _supp.note_for(_decision, run="audit run"),
+                                 "human_verified": True,
+                                 "is_saved_to_shakthi": True}
 
                     db_write.add(Finding(
                         report_id=report.id,
-                        control_id=raw_cid[:98] if raw_cid else "ISO_CONTROL",
-                        control_name=raw_cname[:198] if raw_cname else "ISO Control",
+                        control_id=_cid,
+                        control_name=_cname,
                         severity="N/A" if is_comp else f.get("severity", "N/A"),
                         description=f_desc,
                         gap_detected=f_desc,
@@ -2453,7 +2478,7 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
                         evidence_source_file=ev_loc,
                         recommendation=f_recom,
                         reasoning=f.get("reasoning") or f_desc or "",
-                        status="COMPLIANT" if is_comp else f_status,
+                        status=_kept.get("status", "COMPLIANT" if is_comp else f_status),
                         policy_present=f.get("policy_present") or ("Compliant" if is_comp else "No"),
                         evidence_present=f.get("evidence_present") or ("Compliant" if is_comp else "No"),
                         source_files=f.get("source_files", ""),
@@ -2500,8 +2525,12 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
                         # every one of those flags was silently dropped at save time and could never
                         # reach the auditor UI, regardless of which validator rule set it.
                         requires_human_review=bool(f.get("requires_human_review") or False),
-                        review_note=f.get("review_note") or "",
+                        review_note=_kept.get("review_note", f.get("review_note") or ""),
+                        **{k: v for k, v in _kept.items() if k not in ("status", "review_note")},
                     ))
+                if _carried:
+                    print(f"[KNOWLEDGE LOOP] {_carried} result(s) rejected earlier in this session were "
+                          f"reached again and carried forward as rejected.", flush=True)
 
                 # 3. Calculate score and update ComplianceScore
                 db_write.query(ComplianceScore).filter(ComplianceScore.report_id == report.id).delete()

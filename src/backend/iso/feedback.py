@@ -59,23 +59,21 @@ def format_loop_hints(feedbacks):
         # Standardize status to check compliance
         status_upper = str(status).upper()
 
-        # If rejected or dismissed, add to negative constraint guidelines so LLM doesn't repeat the mistake
+        # A rejection is never put to the model. Two live audits of the same
+        # documents went wrong when it was:
+        #   - 8.17 (NTP synchronised on all five servers): a FALSE NEGATIVE hint
+        #     with the auditor's comment ("two of the servers had no NTP source
+        #     configured") made the model report NON_COMPLIANT.
+        #   - 8.13: "a previous finding was REJECTED: 'backup logs and restore
+        #     test reports are maintained ...'. Do NOT repeat" made the model
+        #     write "Missing: backup logs" -- three earlier runs had found the
+        #     evidence compliant. The hint quoted the finding without its
+        #     verdict, and the model negated the evidence instead.
+        # A rejection is used by rule instead, in its own session: a rerun that
+        # reaches the same result is carried forward as rejected
+        # (src/backend/vapt/dismissed.py), and a different result shows the
+        # auditor the earlier decision on its card (audit.py, loop_notes).
         if "REJECTED" in status_upper or "DISMISSED" in status_upper:
-            finding = redact_pii(getattr(fb, "finding", "") or getattr(fb, "description", "") or "", ip_style="redact")
-            reason = str(getattr(fb, "reject_reason", "") or "").strip().lower()
-            # A FALSE NEGATIVE (the audit called the control met, the auditor
-            # found a gap) and OUT OF SCOPE are told to the auditor, on the card
-            # of the next audit of this control (audit.py, loop_notes) -- never
-            # to the model. Tried in the prompt, with the auditor's comment, on a
-            # live audit of 8.17 whose evidence shows NTP synchronised on all
-            # five servers: the model took the comment ("two of the servers had
-            # no NTP source configured") as a missing requirement and reported
-            # NON_COMPLIANT. A false finding against a compliant host. The
-            # auditor's comment is kept out of the prompt for the same reason.
-            if reason in ("false negative", "out of scope"):
-                continue
-            if finding:
-                known_non_compliant.append(f"- For Control {control_id}: Note that a previous finding was REJECTED by the auditor: \"{finding}\". Do NOT repeat or generate this false finding.")
             continue
 
         # A STATUS CORRECTION is knowledge on its own, with or without a comment.
@@ -160,11 +158,15 @@ def format_loop_hints(feedbacks):
     return "\n".join(hints_blocks)
 
 
-def get_auditor_feedback_few_shot(control_ids):
+def get_auditor_feedback_few_shot(control_ids, session_id=None):
     """Retrieve up to 20 most recent auditor feedbacks matching the given control IDs,
     and format them as general compliance rules (knowledge) for the prompt.
+
+    Only this session's: the knowledge loop is per session, so one client's
+    audit is never steered by what an auditor decided in another's. No session,
+    no hints.
     """
-    if not control_ids:
+    if not control_ids or not session_id:
         return ""
     
     from src.database.db import SessionLocal, AuditorFeedback, force_master
@@ -173,7 +175,8 @@ def get_auditor_feedback_few_shot(control_ids):
         try:
             feedbacks = (
                 session.query(AuditorFeedback)
-                .filter(AuditorFeedback.control_id.in_(control_ids))
+                .filter(AuditorFeedback.control_id.in_(control_ids),
+                        AuditorFeedback.session_id == session_id)
                 .order_by(AuditorFeedback.created_at.desc())
                 .limit(20)
                 .all()

@@ -230,7 +230,6 @@ class _Feedback(object):
 
 @pytest.mark.parametrize("status", [
     "Accepted",              # the one-click button on the card
-    "Rejected",
     "Compliant",
     "Non-Compliant",
     "Partially Compliant",   # the Modify dropdown
@@ -247,6 +246,14 @@ def test_every_real_status_teaches_the_loop_something(status):
     assert format_loop_hints([_Feedback(status)]).strip(), (
         "%r taught the knowledge loop nothing" % status
     )
+
+
+def test_a_rejection_is_not_put_to_the_model():
+    """It made the model report the opposite of the evidence on live audits; a
+    rejection is carried forward by rule in its own session instead
+    (test_session_knowledge_loop.py)."""
+    from src.backend.iso.feedback import format_loop_hints
+    assert not format_loop_hints([_Feedback("Rejected")]).strip()
 
 
 @pytest.mark.parametrize("junk", ["", None, "   ", "In Review", "Whatever"])
