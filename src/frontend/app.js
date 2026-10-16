@@ -5402,8 +5402,8 @@ function vaptDecisionsNote(round) {
     out.forEach(f => { const r = String(f.reject_reason || "no reason given").toLowerCase(); by[r] = (by[r] || 0) + 1; });
     const parts = Object.keys(by).map(r => `${by[r]} ${escapeHtml(r)}`).join(", ");
     return `<div class="vapt-retest-note vapt-retest-decisions" id="vapt-version-decisions">In <b>v${round}</b> the auditor rejected `
-        + `<b>${out.length}</b> finding${out.length === 1 ? "" : "s"}: ${parts}. Each is in the <b>Excluded / Rejected</b> list below, `
-        + `with the comment, who decided and when.</div>`;
+        + `<b>${out.length}</b> finding${out.length === 1 ? "" : "s"}: ${parts}. Each is shown below in full, marked `
+        + `<b>Rejected</b>, with the reason, the comment, who decided and when.</div>`;
 }
 
 function renderVaptRetestBar() {
