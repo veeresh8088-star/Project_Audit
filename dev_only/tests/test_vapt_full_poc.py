@@ -296,8 +296,11 @@ def test_the_card_shows_each_part_whole_in_one_scrolling_box():
 
 
 def test_a_vapt_card_uses_it_and_pqc_keeps_its_box():
+    """VAPT: the screenshots, then this box (vaptPocBlockHtml); PQC its <pre>."""
     src = io.open(APP_JS, encoding="utf-8").read()
-    assert "${isVaptOnlySession() ? pocHtml(_cleanPoc) : `<pre" in src
+    assert "${isVaptOnlySession() ? vaptPocBlockHtml(f, _cleanPoc) : _cleanPoc ? `" in src
+    block = src[src.index("function vaptPocBlockHtml("):]
+    assert '(text ? pocHtml(text) : "")' in block[:block.index("\n}\n")]
 
 
 def test_a_pentest_reports_facts_become_chips():
