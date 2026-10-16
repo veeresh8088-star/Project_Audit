@@ -43,7 +43,7 @@ def test_the_searched_keyword_is_marked_on_the_cards_and_the_rejected_list():
 
 
 def test_every_card_can_be_ticked_and_acted_on_in_bulk():
-    assert "if (!_readOnly) card.prepend(findingSelectStrip(f));" in _fn("renderFindingsList")
+    assert "if (!_readOnly && !_rejected) card.prepend(findingSelectStrip(f));" in _fn("renderFindingsList")
     for name in ("toggleFindingSelection", "selectAllShown", "selectFindingsLike", "clearFindingSelection",
                  "bulkAcceptSelected", "bulkRejectSelected", "rejectFindings"):
         assert f"function {name}(" in JS, name
@@ -55,7 +55,7 @@ def test_every_card_can_be_ticked_and_acted_on_in_bulk():
 
 def test_select_all_shown_ticks_the_open_cards_not_the_rejected_list():
     render = _fn("renderFindingsList")
-    assert "window._shownFindingIds = new Set(expandedCards.map(c => c.originalFinding.id));" in render
+    assert "window._shownFindingIds = new Set(expandedCards.filter(c => !isRejectedFinding(c.originalFinding))" in render
     assert "window._shownFindingIds = new Set((list || []).map(f => f.id));" not in render
 
 
@@ -111,6 +111,23 @@ def test_an_older_vapt_version_is_read_only():
     assert "readOnly ? \"\" : `<button type=\"button\" class=\"btn-add-snapshot\"" in poc
     assert "(s.id !== \"source\" && !readOnly)" in poc
     assert '${_readOnly ? "" : `<button onclick="restoreFindingCard(' in render
+
+
+def test_a_filter_per_reject_reason():
+    import re as _re
+    values = _re.findall(r'<option value="(Rejected[^"]*)"', HTML[HTML.index('id="status-filter"'):])
+    assert values == ["Rejected", "Rejected:False positive", "Rejected:False negative", "Rejected:Out of scope"]
+    render = _fn("renderFindingsList")
+    assert 'String(f.reject_reason || "").trim().toLowerCase() === _why' in render
+
+
+def test_rejected_findings_are_shown_in_full_in_an_older_version_and_the_rejected_filters():
+    render = _fn("renderFindingsList")
+    assert 'const _rejectedAsCards = _readOnly || valLower.startsWith("rejected");' in render
+    assert "expandFindingCards(list, { rejectedAsCards: _rejectedAsCards })" in render
+    assert 'card.insertAdjacentHTML("afterbegin", rejectedBannerHtml(f, _readOnly));' in render
+    banner = _fn("rejectedBannerHtml")
+    assert "restoreFindingCard" in banner and "readOnly ?" in banner
 
 
 def test_the_vapt_open_filter_says_it_lists_findings_not_yet_reviewed():

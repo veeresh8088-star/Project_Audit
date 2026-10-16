@@ -859,6 +859,9 @@
                                 <option value="Open">Unreviewed / Open Gaps</option>
                                 <option value="Accepted">Accepted Only</option>
                                 <option value="Rejected">Rejected Only</option>
+                                <option value="Rejected:False positive">Rejected — False positive</option>
+                                <option value="Rejected:False negative">Rejected — False negative</option>
+                                <option value="Rejected:Out of scope">Rejected — Out of scope</option>
                             </select>
                             <input type="search" id="findings-search" oninput="renderFindingsList()"
                                 placeholder="🔍 Search findings: title, host, CVE, control, text"
@@ -2274,7 +2277,7 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261016_v430019"></script>
+    <script src="/static/app.js?v=20261016_v430021"></script>
 </body>
 
 </html>
