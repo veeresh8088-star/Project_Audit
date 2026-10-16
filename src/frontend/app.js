@@ -7565,7 +7565,7 @@ function renderFindingsList() {
             <div style="display:flex; flex-direction:column; gap:8px;">
                 ${excludedCards.map(item => `
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-radius:6px; background:rgba(15,23,42,0.6); border:1px solid rgba(239,68,68,0.2);">
-                        <span style="font-size:0.8rem; color:#fca5a5; font-family:monospace;">🚫 ${escapeHtml(findingTypeLabel(item.finding))} — ${escapeHtml(item.docName)}${rejectWhyHtml(item.finding)}</span>
+                        <span style="font-size:0.8rem; color:#fca5a5; font-family:monospace;">🚫 ${escapeHtml(findingTypeLabel(item.finding))} — ${escapeHtml(item.docName)}${rejectWhyHtml(item.finding)}${decidedByHtml(item.finding)}</span>
                         <button onclick="restoreFindingCard(${item.finding.id})" style="font-size:0.74rem; padding:3px 10px; border-radius:4px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.12); color:#34d399; font-weight:700; cursor:pointer;">↺ Restore / Undo</button>
                     </div>
                 `).join('')}
@@ -7676,6 +7676,15 @@ function rejectWhyHtml(f) {
         + (reason && note ? " — " : "")
         + (note ? `“${escapeHtml(note)}”` : "")
         + `</span>`;
+}
+
+// Who threw it out and when, after the reason and comment.
+function decidedByHtml(f) {
+    const who = String((f && f.verified_by) || "").trim();
+    const when = String((f && f.verified_date) || "").trim();
+    if (!who && !when) return "";
+    return `<span class="reject-by" style="font-family:inherit; color:#94a3b8; font-size:0.76rem;"> · `
+        + `${who ? "by " + escapeHtml(who) : ""}${who && when ? " " : ""}${when ? "on " + escapeHtml(when) : ""}</span>`;
 }
 
 // The tick and "Select all like this" at the top of a card.
