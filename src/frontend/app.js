@@ -1942,7 +1942,7 @@ async function refreshSavedLogoPreviews() {
 const _REPORT_AUDITOR_FIELDS = ["brand-firm", "brand-address", "brand-phone", "brand-mobile",
     "brand-email", "brand-auditor", "brand-reviewer", "brand-approver"];
 const _REPORT_SESSION_FIELDS = ["brand-client", "brand-auditee-reps", "brand-docid",
-    "brand-report-date", "brand-audit-dates", "brand-order-ref"];
+    "brand-report-date", "brand-audit-dates", "brand-order-ref", "brand-tools-used"];
 
 function _reportDetailsKeys(sessionId) {
     const user = currentUser && currentUser.username ? currentUser.username : "";
@@ -4125,7 +4125,11 @@ async function pollAuditProgress() {
                 if (recordsTabBtn) switchTab("tab-audit-records", recordsTabBtn);
             }
 
-            alert("✅ Local audit RAG scan completed successfully! Review records below and click 'Save to Shakthi DB' to commit.");
+            // What the scan could not read, and where to add it instead (a
+            // written pentest report goes through Import manual findings).
+            if (data.notice) showToastBanner(`⚠️ ${data.notice}`, "warning");
+            alert("✅ Local audit RAG scan completed successfully! Review records below and click 'Save to Shakthi DB' to commit."
+                  + (data.notice ? `\n\n⚠️ ${data.notice}` : ""));
         } else if (data.status === "idle" && data.checkpoint && data.checkpoint.status === "failed") {
             clearInterval(progressInterval);
             if (typeof _setRunLockedInputs === "function") _setRunLockedInputs(false);
@@ -10886,7 +10890,8 @@ function getBrandingQueryParams() {
     const orderRef = encodeURIComponent(document.getElementById("brand-order-ref")?.value || "");
     const auditDates = encodeURIComponent(document.getElementById("brand-audit-dates")?.value || "");
     const auditeeReps = encodeURIComponent(document.getElementById("brand-auditee-reps")?.value || "");
-    return `&brand_firm=${firm}&brand_auditor=${auditor}&brand_reviewer=${reviewer}&brand_approver=${approver}&brand_docid=${docid}&brand_client=${client}&auditor_firm=${firm}&auditor_lead=${auditor}&auditor_reviewer=${reviewer}&auditor_approver=${approver}&document_id=${docid}&client_contact=${client}&brand_email=${email}&brand_address=${address}&brand_phone=${phone}&brand_mobile=${mobile}&brand_report_date=${reportDate}&brand_order_ref=${orderRef}&brand_audit_dates=${auditDates}&brand_auditee_reps=${auditeeReps}`;
+    const toolsUsed = encodeURIComponent(document.getElementById("brand-tools-used")?.value || "");
+    return `&brand_firm=${firm}&brand_auditor=${auditor}&brand_reviewer=${reviewer}&brand_approver=${approver}&brand_docid=${docid}&brand_client=${client}&auditor_firm=${firm}&auditor_lead=${auditor}&auditor_reviewer=${reviewer}&auditor_approver=${approver}&document_id=${docid}&client_contact=${client}&brand_email=${email}&brand_address=${address}&brand_phone=${phone}&brand_mobile=${mobile}&brand_report_date=${reportDate}&brand_order_ref=${orderRef}&brand_audit_dates=${auditDates}&brand_auditee_reps=${auditeeReps}&brand_tools_used=${toolsUsed}`;
 }
 
 async function downloadFileWithLoader(buttonId, textId, defaultText, exportUrl, defaultFilename, labelType) {

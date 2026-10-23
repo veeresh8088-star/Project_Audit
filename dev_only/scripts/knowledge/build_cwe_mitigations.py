@@ -12,6 +12,11 @@ text. The VAPT pipeline uses them only for a finding whose own report or scan
 gave no remediation (src/backend/vapt/parsers/control_mapper.py), labelled as MITRE's
 general guidance.
 
+And under "impact", per weakness: the scopes of MITRE's "Common
+Consequences" (Confidentiality, Integrity, Availability, Access Control ...)
+and its abstraction. A finding with no CVSS vector takes its estimated CIA
+impact from them (control_mapper.evaluate_cia_and_pii_impact).
+
 OWASP Cheat Sheet Series links are added for the common web weaknesses. Only
 the title and URL are stored -- OWASP's text is CC BY-SA and is not copied --
 and each URL is fetched here, so a link that does not resolve is left out.
@@ -112,6 +117,24 @@ def _url_ok(url):
         return False
 
 
+def impact(root):
+    """{"CWE-89": {"abstraction": "Base", "scopes": [...]}}: the scopes MITRE's
+    Common Consequences name for each weakness, in MITRE's order."""
+    out = {}
+    for w in root.findall("c:Weaknesses/c:Weakness", NS):
+        if (w.get("Status") or "").lower() == "deprecated":
+            continue
+        scopes = []
+        for c in w.findall("c:Common_Consequences/c:Consequence", NS):
+            for s in c.findall("c:Scope", NS):
+                s = (s.text or "").strip()
+                if s and s not in scopes:
+                    scopes.append(s)
+        if scopes:
+            out["CWE-" + w.get("ID")] = {"abstraction": w.get("Abstraction"), "scopes": scopes}
+    return out
+
+
 def main():
     name, raw = _load(sys.argv[1] if len(sys.argv) > 1 else None)
     root = ET.fromstring(raw)
@@ -141,11 +164,11 @@ def main():
             cwes[cwe]["owasp_cheat_sheet"] = {"title": "OWASP " + slug.replace("_", " "), "url": url}
 
     out = {"source": "MITRE Common Weakness Enumeration (CWE)", "file": name, "version": version,
-           "date": date, "notice": NOTICE, "cwe": cwes}
+           "date": date, "notice": NOTICE, "cwe": cwes, "impact": impact(root)}
     with io.open(OUT, "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=0, sort_keys=True)
-    print("CWE %s (%s): %d weaknesses with mitigations -> %s (%d KB)"
-          % (version, date, len(cwes), OUT, os.path.getsize(OUT) // 1024))
+    print("CWE %s (%s): %d weaknesses with mitigations, %d with consequences -> %s (%d KB)"
+          % (version, date, len(cwes), len(out["impact"]), OUT, os.path.getsize(OUT) // 1024))
 
 
 if __name__ == "__main__":

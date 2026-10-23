@@ -585,6 +585,127 @@ def _cia_from_cvss_vector(vector: str):
     return tuple(_CVSS_METRIC_NAMES[g.upper()] for g in m.groups())
 
 
+# ── CIA impact from the weakness (MITRE CWE "Common Consequences") ───────────
+# A finding with no CVSS vector -- the auditor's own, a written report's, Burp's
+# -- had its CIA impact guessed from keywords, and the lists missed whole
+# classes: an SQL injection was reported "C:NONE | I:HIGH | A:NONE" beside the
+# screenshot of the users table it dumped, an OTP brute force "A:MEDIUM", weak
+# TLS "not determined", and Burp's informational "Cacheable HTTPS response"
+# "C:HIGH" from the word "sensitive" in its background text.
+#
+# It is now read from the finding's weakness: which of C, I and A MITRE says
+# that CWE affects (cwe_mitigations.json, "impact"), at the level the
+# finding's own severity gives -- a LOW finding claims no HIGH impact (under
+# CVSS 3.1 a 3.7 cannot carry one), an informational one none -- and marked
+# "estimated from CWE-n", so a reader can tell it from a tester's vector.
+
+_CIA_SCOPE_LETTERS = (("Confidentiality", "C"), ("Integrity", "I"), ("Availability", "A"))
+# A weakness MITRE files only under access control lets someone act as another
+# user: what the control protected can be read and changed.
+_CIA_ACCESS_SCOPES = {"Access Control", "Authentication", "Authorization"}
+# Where MITRE's list is not the weakness's own impact:
+#   cross-site scripting -- availability only "when cross-site scripting is
+#     combined with other flaws" (MITRE's note); the script reads and acts as
+#     the victim;
+#   deserialization -- MITRE puts the code execution it is exploited for under
+#     "Other: Varies by Context" and lists only integrity and availability.
+_CIA_EXCEPTIONS = {"CWE-79": "CI", "CWE-80": "CI", "CWE-81": "CI", "CWE-83": "CI", "CWE-84": "CI",
+                   "CWE-85": "CI", "CWE-86": "CI", "CWE-87": "CI", "CWE-502": "CIA"}
+# Too broad to say what one finding affects.
+_CIA_SKIP_CWES = {"CWE-20"}
+# A finding that states no CWE: names that denote one weakness, for the CIA
+# estimate only (_TITLE_TO_CWE is tried first). Authentication before rate
+# limiting: "No rate limiting on OTP verification" is a brute force.
+_CIA_TITLE_TO_CWE = (
+    (r"remote code execution|\brce\b|code injection|arbitrary code", "CWE-94"),
+    (r"deseriali[sz]ation", "CWE-502"),
+    (r"file upload", "CWE-434"),
+    (r"brute[- ]?force|\botp\b|one[- ]time (?:password|code)|\blockout\b"
+     r"|excessive (?:login|authentication) attempts", "CWE-307"),
+    (r"rate[- ]?limit|throttl", "CWE-770"),
+    (r"denial of service|\bdos\b|resource exhaustion", "CWE-400"),
+    (r"directory (?:listing|browsing|indexing)", "CWE-548"),
+    (r"backup file", "CWE-530"),
+    (r"stack trace|verbose error|error message", "CWE-209"),
+    (r"version disclosure|\bbanner\b|server header|x-powered-by", "CWE-497"),
+    (r"information (?:disclosure|leak)|sensitive (?:data|information) (?:exposure|disclosure)", "CWE-200"),
+    (r"\bsslv[23]\b|\btls ?v?1\.[01]\b|weak (?:ssl |tls )?ciphers?|\b3des\b|\brc4\b|sweet32|poodle"
+     r"|weak encryption", "CWE-326"),
+    (r"self[- ]signed|expired (?:ssl |tls )?certificate|certificate (?:has )?expired|untrusted certificate", "CWE-295"),
+    (r"\bcors\b|cross[- ]origin resource sharing", "CWE-942"),
+    (r"request smuggling", "CWE-444"),
+    (r"\bcrlf\b|response splitting|header injection", "CWE-113"),
+    (r"session (?:does not expire|timeout|expiration)", "CWE-613"),
+    (r"weak password (?:policy|requirements?)", "CWE-521"),
+    (r"hard[- ]?coded (?:credentials?|passwords?|secrets?|keys?)", "CWE-798"),
+    (r"missing authentication|unauthenticated access", "CWE-306"),
+    (r"missing authori[sz]ation|broken access control", "CWE-862"),
+)
+
+
+def _cia_letters(cwe: str) -> str:
+    """Which of C, I and A MITRE's Common Consequences of `cwe` name, as a
+    string ("CIA", "C", ...) -- "" when its weakness is unknown or names none."""
+    if cwe in _CIA_EXCEPTIONS:
+        return _CIA_EXCEPTIONS[cwe]
+    entry = _cwe_impact().get(cwe)
+    if not entry or cwe in _CIA_SKIP_CWES or entry.get("abstraction") == "Pillar":
+        return ""
+    scopes = set(entry.get("scopes") or [])
+    letters = "".join(letter for scope, letter in _CIA_SCOPE_LETTERS if scope in scopes)
+    return letters or ("CI" if scopes & _CIA_ACCESS_SCOPES else "")
+
+
+def _cia_weakness(finding) -> str:
+    """The CWE the estimate is read from: the first one the finding states that
+    MITRE's list describes, else one its title names, else ""."""
+    for c in (getattr(finding, "cve_list", None) or []):
+        c = str(c).strip().upper()
+        if c.startswith("CWE-") and _cia_letters(c):
+            return c
+    title = str(getattr(finding, "title", "") or "").lower()
+    for pattern, c in _TITLE_TO_CWE + _CIA_TITLE_TO_CWE:
+        if re.search(pattern, title) and _cia_letters(c):
+            return c
+    return ""
+
+
+def _cia_level(severity) -> "str | None":
+    """The level a finding's severity allows: HIGH, MEDIUM or LOW; "" for an
+    informational one (no impact); None when its severity is not known."""
+    s = str(severity or "").strip().upper()
+    if "INFO" in s or s == "NONE":
+        return ""
+    if "CRIT" in s or "HIGH" in s or s in ("P1", "P2"):
+        return "HIGH"
+    if "MED" in s or "MODERATE" in s or s == "P3":
+        return "MEDIUM"
+    if "LOW" in s or s == "P4":
+        return "LOW"
+    return None
+
+
+def _cia_from_weakness(finding, is_pii: bool) -> tuple:
+    """(cia_impact, is_pii) for a finding with no CVSS vector (see above)."""
+    level = _cia_level(getattr(finding, "severity", ""))
+    cwe = _cia_weakness(finding) if level else ""
+    if level == "":
+        c = i = a = "NONE"
+        note = ""
+    elif cwe:
+        letters = _cia_letters(cwe)
+        c, i, a = (level if x in letters else "NONE" for x in "CIA")
+        note = f" (estimated from {cwe})"
+    elif not is_pii:
+        return "Not determined - requires auditor assessment", is_pii
+    else:
+        c = i = a = "NONE"
+        note = ""
+    if is_pii:
+        c = "Confidential (High - PII Data Present)"
+    return f"C:{c} | I:{i} | A:{a}{note}", is_pii
+
+
 def evaluate_cia_and_pii_impact(finding: Finding) -> tuple:
     """
     Evaluates CIA (Confidentiality, Integrity, Availability) impact and
@@ -659,6 +780,11 @@ def evaluate_cia_and_pii_impact(finding: Finding) -> tuple:
         if is_pii:
             c_impact = "Confidential (High - PII Data Present)"
         return f"C:{c_impact} | I:{i_impact} | A:{a_impact}", is_pii
+
+    # No vector: from the finding's weakness (_cia_from_weakness). The keyword
+    # rules below are the PQC findings' only.
+    if not _is_pqc_finding:
+        return _cia_from_weakness(finding, is_pii)
 
     # Confidentiality indicators (generic — only applied if not already set by PQC block)
     if c_impact == "NONE":
@@ -858,20 +984,27 @@ _FIX_PHASES = ("Implementation", "Operation", "System Configuration", "Patching 
                "Installation", "Architecture and Design", "Build and Compilation", "Integration")
 
 _CWE_KB = None
+_CWE_IMPACT = None                    # the same file's "impact": Common Consequences' scopes
 
 
 def _cwe_kb() -> dict:
-    global _CWE_KB
+    global _CWE_KB, _CWE_IMPACT
     if _CWE_KB is None:
         import json
         import os
         path = os.path.join(_paths.KNOWLEDGE_DIR, "cwe_mitigations.json")
         try:
             with open(path, encoding="utf-8") as fh:
-                _CWE_KB = json.load(fh).get("cwe", {})
+                data = json.load(fh)
+            _CWE_KB, _CWE_IMPACT = data.get("cwe", {}), data.get("impact", {})
         except Exception:
-            _CWE_KB = {}              # no knowledge file: the existing fallback applies
+            _CWE_KB, _CWE_IMPACT = {}, {}  # no knowledge file: the existing fallback applies
     return _CWE_KB
+
+
+def _cwe_impact() -> dict:
+    _cwe_kb()
+    return _CWE_IMPACT
 
 
 def _first_sentences(text: str, limit: int = 400) -> str:
@@ -992,6 +1125,11 @@ def known_exploited_line(refs) -> str:
                      for k in known_exploited(refs))
 
 
+# The last step of a generic fix. It said "re-running the scan" -- also under
+# vulnerabilities a tester found by hand, which no scan finds again.
+_RETEST_STEP = "Re-test the affected target after the fix to confirm the finding is closed."
+
+
 def get_actionable_remediation(finding: Finding) -> str:
     """
     Returns developer-actionable remediation guidance based on finding title/description.
@@ -1041,7 +1179,7 @@ def get_actionable_remediation(finding: Finding) -> str:
         _cve = next((c for c in (finding.cve_list or []) if str(c).upper().startswith("CVE-")), None)
         if _cve:
             _patch = (f"Apply the vendor-supplied patch addressing {_cve} for the affected component. "
-                      "Verify the fix by re-running the scan against the affected target after remediation.")
+                      + _RETEST_STEP)
             _kev_hit = known_exploited(finding.cve_list)
             if _kev_hit:
                 k = _kev_hit[0]
@@ -1144,7 +1282,7 @@ def get_actionable_remediation(finding: Finding) -> str:
     else:
         fix_step = f"Apply the vendor-recommended fix for '{finding.title or 'this finding'}'."
 
-    steps = [fix_step, "Verify the fix by re-running the scan against the affected target after remediation."]
+    steps = [fix_step, _RETEST_STEP]
     if not cve_ref and not base_remed:
         steps.append("If no vendor patch is available yet, apply compensating controls (network segmentation, a WAF rule, or disabling the affected service) until one is released.")
 

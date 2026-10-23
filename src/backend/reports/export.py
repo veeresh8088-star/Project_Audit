@@ -198,13 +198,131 @@ def _vapt_scope(findings, session_title=""):
     return label, f"{label} Vulnerability Assessment and Penetration Testing Validation Report"
 
 
-def _vapt_tools(findings):
+# Vulnerabilities a tester found by hand: added on the page or imported from
+# their own report ("Manual entry"), or read by the scan from a written report
+# ("Pentest Report"). The report names them as manual testing -- not in a
+# scanner's words: "Scanner: Manual entry (auditor)", "Plugin Output:",
+# "Confidence: Certain", "Tools Used: Manual entry".
+_MANUAL_TOOLS = ("manual entry", "pentest report")
+_MANUAL_TOOL_SHOWN = "Manual testing"
+
+
+def _vapt_is_manual(f):
+    return str((f if isinstance(f, dict) else {}).get("source_tool") or "").strip().lower() in _MANUAL_TOOLS
+
+
+def _vapt_tools(findings, typed=""):
+    """Tools Used: what the auditor typed in Report Exporter ("Burp Suite
+    Professional, sslscan, nmap"), else the tools the findings came from."""
+    typed = str(typed or "").strip()
+    if typed:
+        return [typed]
     tools = []
     for f in findings or []:
         t = str((f if isinstance(f, dict) else {}).get("source_tool") or "").strip()
+        if t.lower() in _MANUAL_TOOLS:
+            t = _MANUAL_TOOL_SHOWN
         if t and t.lower() not in ("vapt engine", "vapt", "unknown", "none") and t not in tools:
             tools.append(t)
     return tools
+
+
+def _vapt_confidence(f):
+    if _vapt_is_manual(f):
+        return "Confirmed (manual)"
+    return str(f.get("confidence") or "").strip().capitalize()
+
+
+def _vapt_no_score(f):
+    if _vapt_is_manual(f):
+        return "No CVSS score given by the tester"
+    return f"No CVSS score assigned by {_vapt_scanner(f)}"
+
+
+def _vapt_manual_poc(text, f):
+    """A manual finding's proof of concept as the report shows it: "Tested by:
+    Manual testing" over "Proof:", where the stored block reads "Scanner:
+    Manual entry (auditor)" over "Plugin Output:"."""
+    if not _vapt_is_manual(f):
+        return text
+    text = re.sub(r"(?m)^Scanner:[ \t]*.*$", "Tested by:   " + _MANUAL_TOOL_SHOWN, str(text or ""))
+    return re.sub(r"(?m)^Plugin Output:", "Proof:", text)
+
+
+# Section 2.4, Tactical Recommendations, when no summary was written for the
+# scan: the open findings' own fixes, most severe first. It was a fixed
+# paragraph -- in the Word report advice to disable CBC cipher suites and add
+# HSTS, printed on reports that found neither.
+_VAPT_PRIORITY = {"CRITICAL": "P1, immediate", "HIGH": "P2, short-term", "MEDIUM": "P3, planned",
+                  "LOW": "P4, administrative"}
+_TACTICAL_MAX = 8
+# A sentence that says what to do. The AI's points open with where the flaw is
+# ("The /login endpoint is vulnerable to SQL injection ..."), the fix second.
+_ACTION_RE = re.compile(
+    r"^(?:\d{1,2}[.)]\s*)?(?:use|apply|upgrade|update|patch|replace|remove|disable|enable|restrict|block|allow"
+    r"|reject|validate|sanitise|sanitize|encode|escape|enforce|implement|add|set|configure|lock|limit|require"
+    r"|check|verify|turn|move|store|hash|encrypt|rotate|revoke|regenerate|return|deploy|change|avoid|do not"
+    r"|never|install|deny|filter|isolate|segment|close|rewrite|migrate|expire|invalidate|bind|keep|strip"
+    r"|parameteri[sz]e|re-?issue|renew)\b", re.I)
+
+
+# MITRE's guidance stands in for a recommendation the report did not give
+# (control_mapper.mitre_cwe_guidance); 2.4 keeps saying whose it is.
+_MITRE_GUIDANCE_RE = re.compile(r"^General guidance from MITRE (CWE-\d+) .*?, not from the report:\s*", re.S)
+
+
+def _vapt_first_action(f):
+    """The first sentence of a finding's recommendation that says what to do,
+    else its first sentence -- labelled MITRE's when it is."""
+    _head, remed, _steps = _vapt_remediation_parts(f)
+    m = _MITRE_GUIDANCE_RE.match(remed)
+    if m:
+        remed = remed[m.end():]
+    pre, items, _numbered = _vapt_points(remed)
+    sentences = [s for it in ([pre] if pre else []) + list(items) for s in (_vapt_sentences(it) or [it])]
+    pick = next((s for s in sentences if _ACTION_RE.match(s)), sentences[0] if sentences else "")
+    pick = re.sub(r"^\d{1,2}[.)]\s*", "", pick).strip()
+    pick = pick if len(pick) <= 240 else pick[:240].rsplit(" ", 1)[0] + " ..."
+    return f"General guidance (MITRE {m.group(1)}), not from the report: {pick}" if m and pick else pick
+
+
+def _vapt_tactical_lines(findings, written=""):
+    """Section 2.4's lines: the summary's own recommendations when they were
+    written, else one line per open finding -- severity, priority, its name,
+    its number in section 3 and its first fix -- and a count of the rest."""
+    written = str(written or "").strip()
+    if written:
+        return [written]
+    rows = [(i, f) for i, f in enumerate(findings or [], 1)
+            if not _vapt_is_closed(f) and _vapt_plain_severity(f.get("severity")) in _VAPT_PRIORITY]
+    if not rows:
+        return ["No open vulnerability needs remediation in this assessment."]
+    lines = ["In order of priority (the scale in section 1.4); section 3 details each:"]
+    for n, (i, f) in enumerate(rows[:_TACTICAL_MAX], 1):
+        sev = _vapt_plain_severity(f.get("severity"))
+        # Its heading in section 3. The Word export names it "control" and
+        # sends the description as "finding".
+        title = (f.get("custom_heading") or "").strip() or html.unescape(
+            str(f.get("title") or f.get("control") or f.get("finding") or ""))
+        action = _vapt_first_action(f)
+        lines.append(f"{n}. {sev.title()} ({_VAPT_PRIORITY[sev]}) - {title} (FN-{i:02d})"
+                     + (f": {action}" if action else ""))
+    rest = rows[_TACTICAL_MAX:]
+    if rest:
+        counts = {}
+        for _i, f in rest:
+            s = _vapt_plain_severity(f.get("severity"))
+            counts[s] = counts.get(s, 0) + 1
+        parts = ", ".join(f"{counts[s]} {s.title()}" for s in _VAPT_PRIORITY if counts.get(s))
+        lines.append(f"{len(rows[:_TACTICAL_MAX]) + 1}. The remaining {len(rest)} ({parts}), as section 3 "
+                     f"describes for each.")
+    return lines
+
+
+# Section 1.3, both reports: how a finding's CIA impact was arrived at when no
+# CVSS vector gave it (control_mapper.evaluate_cia_and_pii_impact).
+_CIA_ESTIMATE_NOTE = ("A finding with no CVSS vector shows its CIA impact as estimated from its weakness "
+                      "(MITRE CWE, Common Consequences) at the level of its severity, marked \"estimated\".")
 
 
 # A scanner's note on where in a target it found the issue: Burp's
@@ -361,6 +479,8 @@ def _vapt_poc_ids(text):
 
 def _vapt_scanner(f):
     t = str(f.get("source_tool") or f.get("tool") or "").strip()
+    if t.lower() in _MANUAL_TOOLS:
+        return _MANUAL_TOOL_SHOWN
     if t and t.lower() not in ("vapt engine", "vapt", "unknown", "none"):
         return t
     m = re.search(r"(?m)^Scanner:\s*(.+?)\s*$", str(f.get("evidence_snippet") or ""))
@@ -1331,7 +1451,8 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     pdf.multi_cell(0, 4, clean_text(
         f"The overarching goal of a penetration test is to identify the vulnerabilities in a target of evaluation. To assist in the prioritization of vulnerability remediation, {auditor_firm} utilizes the Common Vulnerability Scoring System (CVSS v3.0 / v3.1 / v4.0). "
         "CVSS assists in the assessment of a vulnerability's severity by providing a standard set of characteristics by which the vulnerability is scored. These scores are then used to calculate an overall severity score from 1-10; 1 being lowest and 10 being highest. "
-        "Each finding carries the severity rating of the tool that reported it. Where that tool assigns a CVSS score and vector (for example Nessus, Qualys, OpenVAS, Nuclei, Trivy), they are reported as given; where it does not (for example Burp Suite, OWASP ZAP, Nikto), the finding states that no CVSS score was assigned rather than estimating one."
+        "Each finding carries the severity rating of the tool or tester that reported it. Where a CVSS score and vector were assigned (for example by Nessus, Qualys, OpenVAS, Nuclei, Trivy or the tester), they are reported as given; where none was (for example Burp Suite, OWASP ZAP, Nikto), the finding states that no CVSS score was assigned rather than estimating one. "
+        + _CIA_ESTIMATE_NOTE
     ))
     pdf.ln(2.5)
 
@@ -1662,13 +1783,11 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     _toc_mark("2.4")
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
-    # Prioritised actions for THIS scan when available. The fallback below was the
-    # entire section on every report -- one sentence, the same every time.
+    # Prioritised actions for THIS scan: the summary's when written, else the
+    # open findings' own fixes (_vapt_tactical_lines). The fallback was one
+    # fixed sentence, the same on every report.
     _recs = str(((metadata or {}).get("report_narrative") or {}).get("recommendations") or "").strip()
-    pdf.multi_cell(0, 4, clean_text(
-        _recs if _recs else
-        "It is recommended to follow the guidelines suggested by OWASP, OSSTMM and NIST. It is recommended to implement secure SDLC while developing the application."
-    ))
+    pdf.multi_cell(0, 4, clean_text("\n".join(_vapt_tactical_lines(active_findings, _recs))))
 
     # ── PAGE 9+, TECHNICAL DETAIL REPORT: DYNAMIC FINDINGS ──────────────────
     pdf.add_page()
@@ -1733,18 +1852,18 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
         if score_val is not None:
             metrics = f"CVSS {score_val:.1f}" + (f"  |  Vector: {f.get('cvss_vector')}" if f.get("cvss_vector") else "")
         else:
-            metrics = f"No CVSS score assigned by {_tool_name}"
+            metrics = _vapt_no_score(f)
 
         # ── Proof of Concept text: structured PoC block built in bg_worker takes priority ──
         # evidence_snippet = "Target Host: X.X.X.X\nPlugin ID: ...\nCVE(s): ...\nPlugin Output:\n..."
         # This is already the rich, structured block we want to show in the report.
-        poc_text = _vapt_poc_ids(html.unescape(redact_pii(str(
+        poc_text = _vapt_manual_poc(_vapt_poc_ids(html.unescape(redact_pii(str(
             f.get("evidence_snippet") or   # Structured PoC block (built in bg_worker)
             f.get("evidence") or           # Raw plugin output
             f.get("evidence_quote") or     # LLM evidence quote
             f.get("poc") or
             "Console / Log Audit Verification"
-        ), redact_ip=False)))
+        ), redact_ip=False))), f)
 
         _rem_head, remed, remed_actionable = _vapt_remediation_parts(f)
         remed = html.unescape(redact_pii(remed, redact_ip=False))
@@ -2124,8 +2243,9 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
     # The tools whose output this report was built from -- this was a fixed
-    # list naming Nessus and Nmap on a report made from one Burp file.
-    pdf.multi_cell(0, 4, clean_text("\n".join(_vapt_tools(findings)) or "Not recorded"))
+    # list naming Nessus and Nmap on a report made from one Burp file -- or
+    # those the auditor typed in Report Exporter.
+    pdf.multi_cell(0, 4, clean_text("\n".join(_vapt_tools(findings, meta.get("brand_tools_used"))) or "Not recorded"))
     pdf.ln(3)
 
     pdf.set_font("Helvetica", "B", 9)
@@ -3612,11 +3732,14 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     p = doc.add_paragraph()
     p.add_run("1.3 CVSS: Scoring Vulnerabilities").bold = True
     p.paragraph_format.space_before = Pt(8)
+    # It said "CVSSv4.0 base metrics are calculated": none are -- the scores
+    # are the scanner's or the tester's, as the PDF's 1.3 says.
     doc.add_paragraph(
-        "The Common Vulnerability Scoring System (CVSS) is an open framework for communicating the characteristics and severity of IT system vulnerabilities. "
-        "CVSS consists of three metric groups: Base, Temporal, and Environmental. In this report, CVSSv4.0 base metrics are calculated to reflect "
-        "the severity of security weaknesses, assessing Exploitability parameters (Attack Vector, Attack Complexity, Privileges Required, etc.) "
-        "and System Impact parameters (Confidentiality, Integrity, and Availability threat vectors)."
+        "The Common Vulnerability Scoring System (CVSS) is an open framework for communicating the characteristics and severity of IT system vulnerabilities, "
+        "rating Exploitability (Attack Vector, Attack Complexity, Privileges Required, User Interaction) and Impact (Confidentiality, Integrity, Availability). "
+        "No score is calculated for this report: each finding carries the severity rating, and the CVSS score and vector where one was assigned, of the tool or "
+        "tester that reported it, in the CVSS version given (v3.1 or v4.0). Where none was assigned (for example by Burp Suite, OWASP ZAP or Nikto), the "
+        "finding states that no CVSS score was assigned rather than estimating one. " + _CIA_ESTIMATE_NOTE
     )
     
     p = doc.add_paragraph()
@@ -3772,13 +3895,11 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     doc.add_paragraph()
     p = doc.add_paragraph()
     p.add_run("2.4 Tactical Recommendations").bold = True
-    # The scan's own prioritised actions when written, as the PDF's 2.4.
+    # The scan's own prioritised actions when written, else the open findings'
+    # fixes, as the PDF's 2.4 (_vapt_tactical_lines).
     _recs_docx = str(_narr_docx.get("recommendations") or "").strip()
-    doc.add_paragraph(_recs_docx if _recs_docx else (
-        "It is recommended to follow the guidelines suggested by OWASP, OSSTMM and NIST. It is recommended to implement secure "
-        "SDLC while developing the applications, disable weak cipher suites like CBC cipher algorithms, and implement "
-        "Strict-Transport-Security configurations across all application headers."
-    ))
+    for _line in _vapt_tactical_lines(active_findings, _recs_docx):
+        doc.add_paragraph(_line)
     
     doc.add_page_break()
 
@@ -3806,7 +3927,7 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
         # VAPT reports: redact email/phone (incidental PII) but keep IPs -- the
         # vulnerable host's IP address is the report's actual content, not PII.
         desc_val = html.unescape(redact_pii(str(f.get("description") or f.get("gap_description") or f.get("finding") or "-"), redact_ip=False))
-        poc_val = _vapt_poc_ids(html.unescape(redact_pii(full_poc(str(f.get("evidence_snippet") or f.get("evidence") or f.get("evidence_quote") or f.get("poc") or "Console / Log Audit Verification")), redact_ip=False)))
+        poc_val = _vapt_manual_poc(_vapt_poc_ids(html.unescape(redact_pii(full_poc(str(f.get("evidence_snippet") or f.get("evidence") or f.get("evidence_quote") or f.get("poc") or "Console / Log Audit Verification")), redact_ip=False))), f)
         _rem_head, remed_val, remed_actionable = _vapt_remediation_parts(f)
         remed_val = html.unescape(redact_pii(remed_val, redact_ip=False))
 
@@ -3852,12 +3973,12 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
         r_m2.bold = True
         r_m2.font.color.rgb = run_f.font.color.rgb
         if _sc is None:
-            pm.add_run(f"   |   No CVSS score assigned by {_vapt_scanner(f)}")
+            pm.add_run(f"   |   {_vapt_no_score(f)}")
         elif f.get("cvss_vector"):
             pm.add_run(f"   |   Vector: {f.get('cvss_vector')}")
-        _conf = str(f.get("confidence") or "").strip()
+        _conf = _vapt_confidence(f)
         if _conf:
-            pm.add_run(f"   |   Confidence: {_conf.capitalize()}")
+            pm.add_run(f"   |   Confidence: {_conf}")
         if _retest_rounds:
             _r_closed = pm.add_run(f"   |   Status: {_vapt_final_status(f)}")
             _r_closed.bold = True
@@ -4080,7 +4201,7 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     
     p = doc.add_paragraph()
     p.add_run("4.2 Tools Used").bold = True
-    doc.add_paragraph("\n".join(_vapt_tools(findings)) or "Not recorded")
+    doc.add_paragraph("\n".join(_vapt_tools(findings, meta.get("brand_tools_used"))) or "Not recorded")
     
     p = doc.add_paragraph()
     p.add_run("4.3 Provided Documentation").bold = True
