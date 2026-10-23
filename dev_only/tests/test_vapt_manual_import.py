@@ -483,6 +483,47 @@ def test_the_filled_template_uploaded_with_the_scan_files_is_scanned(env):
     assert rows["Stored XSS in the comment field"].cvss_vector.startswith("CVSS:3.1")
 
 
+def test_a_written_report_uploaded_to_the_scan_is_not_guessed_at(env):
+    """A tester's Word / PDF report in Scan Workspace: no scanner wrote it and
+    the scan's report-table parser reads none of it. It used to come back as
+    "Visual PoC" HIGH findings made from the words in its screenshots; the
+    scan now leaves it out and says to use Import manual findings."""
+    S = env["S"]
+    rid = _session(S, "written-scan")
+    files = [_evidence(env, rid, "pentest_sections.pdf", _pdf_sections_only())]
+    result = _scan("written-scan", files)
+    assert not _rows(S, rid), [r for r in _rows(S, rid)]
+    assert "pentest_sections.pdf is a written pentest report (2 vulnerabilities)" in result["notice"]
+    assert '"Import manual findings"' in result["notice"]
+
+
+def test_a_scanner_report_is_still_scanned_and_the_notice_is_empty(env):
+    from dev_only.tests.test_vapt_report_accuracy import BURP_PDF
+    S = env["S"]
+    rid = _session(S, "burp-scan")
+    result = _scan("burp-scan", [_evidence(env, rid, "burp.pdf", _burp_pdf(BURP_PDF))])
+    assert len(_rows(S, rid)) == 4 and result["notice"] == ""
+
+
+def _pdf_sections_only():
+    """Two vulnerabilities written as sections -- a heading with the severity,
+    labelled lines -- the way testers write them; no table, no scanner."""
+    from fpdf import FPDF
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(0, 10, "Infrastructure Penetration Test", new_x="LMARGIN", new_y="NEXT")
+    for title, sev, host in (("Server-Side Request Forgery in image import", "Critical", "https://media.example.test/import"),
+                             ("Directory listing on the backup folder", "Low", "http://10.20.30.41/backup/")):
+        pdf.set_font("Helvetica", "B", 13)
+        pdf.cell(0, 9, f"{title} ({sev})", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("Helvetica", "", 10)
+        for line in (f"Affected Host: {host}", "Description: Found by hand during the test.",
+                     "Recommendation: Fix it as described."):
+            pdf.cell(0, 6, line, new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
 # ── a scanner's own report ──────────────────────────────────────────────────
 
 def _burp_pdf(text=None):

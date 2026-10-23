@@ -27,7 +27,9 @@ What is read, in any of the four file types:
      carries the severity itself ("4.2 Stored XSS (High)") with labelled
      paragraphs or a table under it.
 A report with a summary table and a table or section per finding gives each
-finding once: the details are joined to the summary row of the same name.
+finding once: the details are joined to the summary row of the same name. A
+section there may be only a heading naming a row, with the description and
+screenshots under it -- the row gives its severity.
 
 A proof of concept is often a pasted request or tool output full of lines that
 look like labels ("Host: shop.test", "Server: Apache", "Status: 302"). Inside
@@ -863,13 +865,15 @@ def _pdf_blocks(data):
             pages.append([e[2] for e in entries])
     body = sorted(sizes)[len(sizes) // 2] if sizes else 0.0
     # Running heads and feet: the same line in a page's top or bottom margin
-    # on three pages or more. Not anywhere on the page: a finding's own label
-    # ("Steps to Reproduce") is on every page that has a finding.
+    # on three pages or more -- or on both pages of a two-page report, whose
+    # "Example Shop - Confidential" foot was read as the last line of the
+    # proof of concept it followed. Not anywhere on the page: a finding's own
+    # label ("Steps to Reproduce") is on every page that has a finding.
     seen = Counter()
     for blocks in pages:
         for t in {b["text"] for b in blocks if b["type"] == "p" and b["text"] and b.get("_margin")}:
             seen[t] += 1
-    repeated = {t for t, n in seen.items() if n >= 3} if len(pages) >= 3 else set()
+    repeated = {t for t, n in seen.items() if n >= min(3, len(pages))} if len(pages) >= 2 else set()
     out = []
     for blocks in pages:
         for b in blocks:
@@ -1036,6 +1040,24 @@ def _section_start(blocks, i):
     return None
 
 
+def _summary_row_section(block, titles):
+    """A Draft when block is the heading of a finding the summary table names:
+    its section needs no "Severity:" line, the table's row rates it. Its words
+    under the heading are the description -- they were dropped, and the finding
+    kept only its row ("The username field is concatenated into the SQL query"
+    was lost). A heading or a numbered line only: a list of the names in an
+    overview does not start one."""
+    text = block.get("text") or ""
+    if not titles or not (_is_heading(block) or _NUMBERED_TITLE_RE.match(text)) or not _is_title_candidate(block):
+        return None
+    if _norm_title(text) not in titles:
+        return None
+    d = Draft(origin="a section per finding")
+    d.title = one_line(text)
+    d._filled.add("title")
+    return d
+
+
 def read_blocks(blocks):
     """(drafts, layouts used) from a Word or PDF document's blocks, read in
     the document's order."""
@@ -1090,6 +1112,7 @@ def read_blocks(blocks):
         table_draft[i] = d
 
     drafts, current, started = [], None, set()
+    summary_titles = {_norm_title(s.title) for s in summary if s.title}
 
     def begin(d, at):
         nonlocal current
@@ -1127,7 +1150,7 @@ def read_blocks(blocks):
             continue
         if b["type"] == "p" and b.get("text") and (current is None or not current.in_text()
                                                     or _is_heading(b) or _NUMBERED_TITLE_RE.match(b["text"])):
-            d = _section_start(blocks, i)
+            d = _section_start(blocks, i) or _summary_row_section(b, summary_titles)
             if d is not None:
                 begin(d, i)
                 continue

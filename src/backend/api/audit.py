@@ -2388,7 +2388,9 @@ def api_get_status(session_id: str, request: Request):
             "status": "completed",
             "progress": progress,
             "checkpoint": checkpoint_data,
-            "findings_count": len(result.get("findings", []))
+            "findings_count": len(result.get("findings", [])),
+            # e.g. a written pentest report the scan did not read, and where to add it.
+            "notice": result.get("notice") or "",
         }
         
     db = SessionLocal()
@@ -4755,6 +4757,9 @@ _REPORT_BRANDING_FIELDS = (
     # the report). Previously the auditee ORGANIZATION name was reused for
     # this row, so the report named a company where it should name people.
     "brand_auditee_reps",
+    # VAPT "Tools Used" as the auditor names them ("Burp Suite Professional,
+    # sslscan, nmap"): a manual finding names no tool of its own.
+    "brand_tools_used",
 )
 
 def _validate_report_branding(values: dict) -> dict:
@@ -4804,6 +4809,7 @@ def api_export_docx(
     brand_email: Optional[str] = None,
     brand_audit_dates: Optional[str] = None,
     brand_auditee_reps: Optional[str] = None,
+    brand_tools_used: Optional[str] = None,
     # VAPT: the scan version to export (default the latest) and whether the
     # report carries its Retest summary. Ignored for every other framework.
     version: Optional[int] = None,
@@ -4819,12 +4825,12 @@ def api_export_docx(
         brand_address=brand_address, brand_phone=brand_phone, brand_mobile=brand_mobile,
         brand_report_date=brand_report_date, brand_order_ref=brand_order_ref,
         brand_email=brand_email, brand_audit_dates=brand_audit_dates,
-        brand_auditee_reps=brand_auditee_reps,
+        brand_auditee_reps=brand_auditee_reps, brand_tools_used=brand_tools_used,
     ))
     (brand_firm, brand_auditor, brand_reviewer, brand_approver, brand_docid, brand_client,
      auditor_firm, auditor_lead, auditor_reviewer, auditor_approver, document_id, client_contact,
      brand_address, brand_phone, brand_mobile, brand_report_date, brand_order_ref,
-     brand_email, brand_audit_dates, brand_auditee_reps) = (
+     brand_email, brand_audit_dates, brand_auditee_reps, brand_tools_used) = (
         _rb[k] for k in _REPORT_BRANDING_FIELDS
     )
     db = SessionLocal()
@@ -5035,6 +5041,7 @@ def api_export_docx(
                 "brand_email": brand_email,
                 "brand_audit_dates": brand_audit_dates,
                 "brand_auditee_reps": brand_auditee_reps,
+                "brand_tools_used": brand_tools_used,
                 # Actual audited standard (e.g. "NIST CSF 2.0"), so report_exporter.py can
                 # replace its ISO 27001-branded reference text/clause labels accordingly.
                 "framework": report.framework or "ISO 27001",
@@ -5511,6 +5518,7 @@ def api_export_pdf(
     brand_email: Optional[str] = None,
     brand_audit_dates: Optional[str] = None,
     brand_auditee_reps: Optional[str] = None,
+    brand_tools_used: Optional[str] = None,
     # VAPT: the scan version to export (default the latest) and whether the
     # report carries its Retest summary. Ignored for every other framework.
     version: Optional[int] = None,
@@ -5526,12 +5534,12 @@ def api_export_pdf(
         brand_address=brand_address, brand_phone=brand_phone, brand_mobile=brand_mobile,
         brand_report_date=brand_report_date, brand_order_ref=brand_order_ref,
         brand_email=brand_email, brand_audit_dates=brand_audit_dates,
-        brand_auditee_reps=brand_auditee_reps,
+        brand_auditee_reps=brand_auditee_reps, brand_tools_used=brand_tools_used,
     ))
     (brand_firm, brand_auditor, brand_reviewer, brand_approver, brand_docid, brand_client,
      auditor_firm, auditor_lead, auditor_reviewer, auditor_approver, document_id, client_contact,
      brand_address, brand_phone, brand_mobile, brand_report_date, brand_order_ref,
-     brand_email, brand_audit_dates, brand_auditee_reps) = (
+     brand_email, brand_audit_dates, brand_auditee_reps, brand_tools_used) = (
         _rb[k] for k in _REPORT_BRANDING_FIELDS
     )
     db = SessionLocal()
@@ -5766,6 +5774,7 @@ def api_export_pdf(
                 "brand_email": brand_email,
                 "brand_audit_dates": brand_audit_dates,
                 "brand_auditee_reps": brand_auditee_reps,
+                "brand_tools_used": brand_tools_used,
                 # Actual audited standard (e.g. "NIST CSF 2.0"), so report_exporter.py can
                 # replace its ISO 27001-branded reference text/clause labels accordingly.
                 "framework": report.framework or "ISO 27001",
