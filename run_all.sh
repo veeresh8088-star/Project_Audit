@@ -53,9 +53,6 @@ echo ""
 echo "[5/5] Launching Local API Server & Web Dashboard..."
 export LLM_BACKEND=llama.cpp
 export EMBEDDING_HOST=http://127.0.0.1:11435
-export OLLAMA_KEEP_ALIVE=24h
-export OLLAMA_NUM_PARALLEL=4
-export OLLAMA_MAX_LOADED_MODELS=3
 
 open http://127.0.0.1:8000/
 python3 -m uvicorn src.backend.main:app --host 127.0.0.1 --port 8000

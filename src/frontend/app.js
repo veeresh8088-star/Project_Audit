@@ -816,6 +816,8 @@ function hidePipelineProgress() {
     if (box) box.style.display = "none";
     const fill = document.getElementById("pipeline-progress-fill");
     if (fill) fill.style.width = "0%";
+    const run = document.getElementById("run-analysis-btn");
+    if (run) run.title = "";                 // the last step's text, set while it ran
 }
 
 function resolveScopingMode() {
@@ -1290,6 +1292,7 @@ async function resumeSessionFromCheckpoint(sessionId) {
         if (progressInterval) clearInterval(progressInterval);
         if (window._resultsInterval) clearInterval(window._resultsInterval);
         window._currentPollSessionId = sessionId;
+        window._progressFloor = null;          // a new run starts its bar afresh
         progressInterval = setInterval(pollAuditProgress, 1000);
         pollAuditProgress();
         return true;
@@ -2667,6 +2670,8 @@ function setAnalysisMode(mode) {
 function onFrameworkChangeSuggestMode() {
     const frameworkSelect = document.getElementById("framework-select");
     const fwVal = frameworkSelect ? frameworkSelect.value.toUpperCase() : "";
+    const _manualHint = document.getElementById("vapt-manual-hint");
+    if (_manualHint) _manualHint.style.display = (fwVal.includes("VAPT") && !fwVal.includes("PQC")) ? "block" : "none";
     if (typeof setAnalysisMode !== "function") return;
 
     const btnScanner = document.getElementById("btn-mode-fast-parser");
@@ -3516,15 +3521,21 @@ async function readEntryRecursively(entry) {
     });
 }
 
+// The chosen files are copied and the box emptied: left holding them, choosing
+// the same file again -- in the next session, or after a failed upload -- is no
+// change to the browser, so nothing uploaded and nothing said so, and Run then
+// asked for evidence the auditor had just chosen.
 function handleEvidenceUpload(e) {
-    const files = e.target.files;
+    const files = Array.from((e.target && e.target.files) || []);
+    if (e.target) e.target.value = "";
     if (files.length > 0) {
         uploadFiles(files);
     }
 }
 
 function handleEvidenceFolderUpload(e) {
-    const files = e.target.files;
+    const files = Array.from((e.target && e.target.files) || []);
+    if (e.target) e.target.value = "";
     if (files.length > 0) {
         uploadFiles(files);
     }
@@ -3898,29 +3909,44 @@ async function triggerAuditAnalysis() {
     const mode = selectedAnalysisMode || "Deep";
 
     try {
-        const response = await authFetch(`${API_BASE}/audit/start`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                session_id: activeSessionId,
-                selected_sls: selectedSls,
-                model_choice: model,
-                audit_mode: mode,
-                current_framework: currentFramework,
-                custom_evidence: customEvidenceMappings,
-                custom_documents: customControlDocuments,
-                scoping_mode: resolveScopingMode(),
-                username: currentUser ? currentUser.username : null,
-                // Only meaningful in Scanner mode; the checkbox is hidden
-                // otherwise, so this is false whenever it doesn't apply.
-                ai_recommendations: !!(document.getElementById("ai-recommendations-toggle") || {}).checked,
-                // VAPT retest: only when the Scan Workspace offered it and
-                // the auditor kept "Retest" chosen.
-                vapt_retest: vaptRetestSelected()
-            })
+        const _startBody = {
+            session_id: activeSessionId,
+            selected_sls: selectedSls,
+            model_choice: model,
+            audit_mode: mode,
+            current_framework: currentFramework,
+            custom_evidence: customEvidenceMappings,
+            custom_documents: customControlDocuments,
+            scoping_mode: resolveScopingMode(),
+            username: currentUser ? currentUser.username : null,
+            // Only meaningful in Scanner mode; the checkbox is hidden
+            // otherwise, so this is false whenever it doesn't apply.
+            ai_recommendations: !!(document.getElementById("ai-recommendations-toggle") || {}).checked,
+            // VAPT retest: only when the Scan Workspace offered it and
+            // the auditor kept "Retest" chosen.
+            vapt_retest: vaptRetestSelected()
+        };
+        const _start = (body) => authFetch(`${API_BASE}/audit/start`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
         });
-
-        const data = await response.json();
+        let response = await _start(_startBody);
+        let data = await response.json();
+        // The re-run guard (api _rerun_conflict) asks first when accepted
+        // findings cite evidence the session no longer holds, and offers
+        // "Re-run anyway" -- which the page never did: the auditor was shown
+        // the raw message and could not go on.
+        const _guard = data && data.detail;
+        if (response.status === 409 && _guard && _guard.reason === "evidence_changed_since_verified_findings") {
+            const goOn = confirm(`${_guard.message}\n\nNo longer attached: ${(_guard.missing_evidence || []).join(", ")}`
+                + `\n\n${_guard.how_to_proceed || ""}\n\nRe-run anyway, keeping the accepted findings as they are?`);
+            if (!goOn) {
+                const stop = new Error("not started");
+                stop.cancelled = true;
+                throw stop;
+            }
+            response = await _start({ ..._startBody, confirm_rerun: true });
+            data = await response.json();
+        }
         if (!response.ok) throw new Error(formatApiErrorDetail(data.detail) || "Failed to trigger scan.");
 
         // Honest, immediate capacity notice at click-time -- llama-server's real
@@ -3948,6 +3974,7 @@ async function triggerAuditAnalysis() {
         if (progressInterval) clearInterval(progressInterval);
         if (window._resultsInterval) clearInterval(window._resultsInterval);
         window._currentPollSessionId = activeSessionId;
+        window._progressFloor = null;          // a new run starts its bar afresh
         progressInterval = setInterval(pollAuditProgress, 1000);
     } catch (err) {
         btn.disabled = false;
@@ -3959,7 +3986,9 @@ async function triggerAuditAnalysis() {
         // A refused retest keeps its label ("Run Retest Scan (v2)").
         if (typeof syncRunButtonForRetest === "function") syncRunButtonForRetest();
         const msg = String(err.message || "");
-        if (msg.toLowerCase().includes("failed to fetch") || msg.toLowerCase().includes("networkerror")) {
+        if (err && err.cancelled) {
+            // The auditor chose not to re-run: nothing to report.
+        } else if (msg.toLowerCase().includes("failed to fetch") || msg.toLowerCase().includes("networkerror")) {
             alert("Server Connection Error: The local backend service is starting up or temporarily offline. Please wait a few seconds and click 'Start Scan' again.");
         } else {
             alert(`Failed to start scan: ${msg}`);
@@ -3992,8 +4021,25 @@ async function pollAuditProgress() {
 
         if (data.status === "running") {
             const p = data.progress || {};
-            const pct = typeof p.percent === "number" ? Math.min(100, Math.max(0, p.percent)) : 0;
+            let target = typeof p.percent === "number" ? Math.min(100, Math.max(0, p.percent)) : 0;
+            // Within a run the bar only moves forward, and to a new value it
+            // climbs over a few seconds instead of leaping: the server moves
+            // each step on through its share of the bar, and a step that ends
+            // sooner than its usual time leaves a gap, counted up here -- a
+            // third of it each second, at most 6 points.
+            const _floor = (window._progressFloor && window._progressFloor.sid === targetSessionId) ? window._progressFloor : null;
+            if (_floor && target < _floor.target) target = _floor.target;
+            let pct = target;
+            if (_floor && target > _floor.pct + 1) pct = _floor.pct + Math.max(1, Math.min(6, Math.ceil((target - _floor.pct) / 3)));
+            window._progressFloor = { sid: targetSessionId, pct: pct, target: target };
             const txt = p.text || 'Scanning...';
+            // How long the current step has run, counted by the server: the
+            // status moves every second even when a long model step keeps the
+            // percent on one number.
+            const _secs = typeof p.elapsed === "number" ? p.elapsed : null;
+            const _timer = _secs !== null && _secs >= 3
+                ? ` (${_secs >= 60 ? `${Math.floor(_secs / 60)}m ${String(_secs % 60).padStart(2, "0")}s` : `${_secs}s`})` : "";
+            const _shortTxt = txt.length > 70 ? txt.slice(0, 69) + "…" : txt;
 
             if (window._isStoppingSession) {
                 if (btn) {
@@ -4003,11 +4049,8 @@ async function pollAuditProgress() {
                 if (stopBtn) stopBtn.style.display = "none";
             } else {
                 if (btn) {
-                    if (txt && (txt.includes("Scanning") || txt.includes("evaluating"))) {
-                        btn.innerText = `⏳ ${pct}% • ${txt}`;
-                    } else {
-                        btn.innerText = `⏳ Running Scan (${pct}%)...`;
-                    }
+                    btn.innerText = `⏳ ${pct}% • ${_shortTxt}${_timer}`;
+                    btn.title = txt;
                 }
                 if (stopBtn) stopBtn.style.display = "block";
             }
@@ -4648,8 +4691,8 @@ function renderBenchmarkTableWithLimit(sessions) {
     let html = renderBenchmarkRowsHTML(sessions.slice(0, limit));
     if (sessions.length > 10) {
         const label = window._showAllBenchmarkSessions
-            ? "▲ Show Top 10 Sessions Only"
-            : `📂 Show More Sessions (Total ${sessions.length})`;
+            ? "▲ Show the 10 Most Recent Only"
+            : `📂 Show All ${sessions.length} Sessions`;
         html += `<tr><td colspan="10" style="text-align:center; padding:10px;">
             <button type="button" class="btn-secondary" style="padding:6px 14px; font-size:0.76rem; font-weight:700;" onclick="toggleShowAllBenchmarkSessions()">${escapeHtml(label)}</button>
         </td></tr>`;
@@ -4755,6 +4798,9 @@ async function loadBenchmarkSessionsData() {
         const response = await authFetch(`${API_BASE}/audit/benchmark/sessions`);
         const data = await response.json();
         if (data.success && data.sessions && data.sessions.length > 0) {
+            // The most recent first: the file keeps them oldest first, and the
+            // first 10 shown left the audit just run behind "Show More".
+            data.sessions.sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
             window.allBenchmarkSessionsCache = data.sessions;
 
             // Populate Auditor Filter Dropdown
@@ -6061,10 +6107,14 @@ function vaptPocBlockHtml(f, text) {
             : `from ${escapeHtml(s.source_file || "the report")}${s.page ? ", page " + Number(s.page) : ""}`;
         const remove = (s.id !== "source" && !readOnly)
             ? `<button type="button" class="snapshot-remove" onclick="removeFindingSnapshot(${fid}, '${escapeHtml(s.id)}')" title="Remove this screenshot" style="border:none; background:none; color:#ef4444; font-size:0.74rem; cursor:pointer; padding:0;">✕ Remove</button>` : "";
+        // The description is optional, and editable on any screenshot -- the
+        // scan image the finding was read from too.
+        const edit = !readOnly
+            ? `<button type="button" class="snapshot-edit" onclick="editSnapshotDescription(${fid}, '${escapeHtml(s.id)}', this)" title="Edit this screenshot's description (optional)" style="border:none; background:none; color:#2563eb; font-size:0.74rem; cursor:pointer; padding:0;">✎ Edit description</button>` : "";
         return `<figure class="vapt-snapshot" data-snap-id="${escapeHtml(s.id)}" style="margin:0 0 10px 0; padding:8px; border:1px solid rgba(148,163,184,0.35); border-radius:8px; background:var(--bg-card);">`
             + `<img alt="${escapeHtml(s.description || "Proof of concept screenshot")}" data-snap-src="${API_BASE}/audit/findings/${fid}/snapshots/${encodeURIComponent(s.id)}" onclick="openSnapshotFull(this)" style="display:block; max-width:100%; max-height:300px; border-radius:4px; cursor:zoom-in; background:#f1f5f9; min-height:40px;">`
-            + `<figcaption style="margin-top:6px; font-size:0.8rem; color:var(--text-main);"><b>Figure ${k + 1}:</b> ${s.description ? escapeHtml(s.description) : "<i>no description</i>"}`
-            + `<div style="display:flex; justify-content:space-between; gap:8px; font-size:0.72rem; color:var(--text-muted); margin-top:2px;"><span>${from}</span>${remove}</div></figcaption></figure>`;
+            + `<figcaption style="margin-top:6px; font-size:0.8rem; color:var(--text-main);"><b>Figure ${k + 1}:</b> <span class="snap-desc">${s.description ? escapeHtml(s.description) : "<i>no description</i>"}</span>`
+            + `<div style="display:flex; justify-content:space-between; gap:8px; font-size:0.72rem; color:var(--text-muted); margin-top:2px;"><span>${from}</span><span style="display:flex; gap:12px;">${edit}${remove}</span></div></figcaption></figure>`;
     }).join("");
     const body = (shots.length ? `<div class="vapt-snapshots">${gallery}</div>` : "")
         + (text ? pocHtml(text) : "")
@@ -6146,6 +6196,50 @@ async function submitSnapshot() {
     }
 }
 
+// A screenshot's description, edited in place under it: Save (or Enter) keeps
+// it, Cancel (or Esc) leaves it as it was. Empty is allowed -- it is optional.
+function editSnapshotDescription(findingId, snapId, btn) {
+    const fig = btn && btn.closest("figure.vapt-snapshot");
+    if (!fig || fig.querySelector(".snap-desc-editor")) return;
+    const f = (findingsList || []).find(x => x.id === findingId);
+    const s = f && (f.poc_snapshots || []).find(x => x.id === snapId);
+    const editor = document.createElement("div");
+    editor.className = "snap-desc-editor";
+    editor.style.cssText = "display:flex; gap:6px; align-items:center; margin-top:6px;";
+    editor.innerHTML = `<input type="text" class="snap-desc-input" maxlength="500" placeholder="What this screenshot shows (optional)"
+            style="flex:1; padding:5px 8px; font-size:0.8rem; border:1px solid var(--border-color); border-radius:5px; background:var(--bg-card); color:var(--text-main);">
+        <button type="button" class="snap-desc-save" style="padding:4px 10px; font-size:0.74rem; font-weight:700; border-radius:5px; border:1px solid rgba(37,99,235,0.45); background:rgba(37,99,235,0.12); color:#2563eb; cursor:pointer;">Save</button>
+        <button type="button" class="snap-desc-cancel" style="padding:4px 10px; font-size:0.74rem; border-radius:5px; border:1px solid var(--border-color); background:none; color:var(--text-muted); cursor:pointer;">Cancel</button>`;
+    const input = editor.querySelector("input");
+    input.value = (s && s.description) || "";
+    const close = () => editor.remove();
+    const save = async () => {
+        const value = input.value.trim();
+        editor.querySelectorAll("button, input").forEach(el => { el.disabled = true; });
+        try {
+            const res = await authFetch(`${API_BASE}/audit/findings/${findingId}/snapshots/${encodeURIComponent(snapId)}`, {
+                method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ description: value })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(formatApiErrorDetail(data.detail) || "Not saved.");
+            if (s) s.description = data.description || "";
+            renderFindingsList();
+            showToast(value ? "Description saved." : "Description cleared.", "success");
+        } catch (e) {
+            editor.querySelectorAll("button, input").forEach(el => { el.disabled = false; });
+            showToast(String(e.message || e), "error");
+        }
+    };
+    editor.querySelector(".snap-desc-save").onclick = save;
+    editor.querySelector(".snap-desc-cancel").onclick = close;
+    input.addEventListener("keydown", ev => {
+        if (ev.key === "Enter") { ev.preventDefault(); save(); }
+        else if (ev.key === "Escape") { ev.preventDefault(); close(); }
+    });
+    fig.querySelector("figcaption").appendChild(editor);
+    input.focus();
+}
+
 async function removeFindingSnapshot(findingId, snapId) {
     if (!confirm("Remove this screenshot from the proof of concept?")) return;
     try {
@@ -6205,7 +6299,7 @@ async function submitAddVuln() {
         }
         closeAddVulnModal();
         if (typeof loadFindings === "function") await loadFindings();
-        showToast(`Vulnerability added (${data.control_id}).`, "success");
+        showToast(`Vulnerability added (${data.control_id}).` + (data.summary_dropped ? " " + MANUAL_SUMMARY_NOTE : ""), "success");
     } catch (e) {
         err.innerText = String(e.message || e);
     }
@@ -7249,7 +7343,9 @@ function vaptRemediationView(f) {
     if (isFindingClosed(f)) return { closed: true, text: VAPT_CLOSED_NOTE, own: ownText, steps: "" };
     const text = ownText || steps || (isFindingInformational(f)
         ? "No action required; this is an informational result."
-        : "The scanner gave no remediation for this finding.");
+        : String((f && f.source_tool) || "").trim().toLowerCase() === "manual entry"
+            ? "No recommendation was given for this finding."
+            : "The scanner gave no remediation for this finding.");
     return { closed: false, text, own: ownText, steps: steps !== text ? steps : "" };
 }
 
@@ -7611,6 +7707,10 @@ function renderFindingsList() {
     const _readOnly = typeof vaptViewingOlder === "function" && vaptViewingOlder();
     const _addVulnBtn = document.getElementById("btn-add-vulnerability");
     if (_addVulnBtn) _addVulnBtn.style.display = (isVaptOnlySession() && !_readOnly) ? "inline-block" : "none";
+    ["btn-import-vulnerabilities", "link-vuln-template"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = (isVaptOnlySession() && !_readOnly) ? "inline-block" : "none";
+    });
     const _selAllBox = document.getElementById("select-all-shown");
     if (_selAllBox && _selAllBox.parentElement) _selAllBox.parentElement.style.display = "flex";
     // The bulk bar offers what the view allows: Accept / Reject in the latest
@@ -7623,6 +7723,7 @@ function renderFindingsList() {
     if (!list || list.length === 0) {
         calculateSeverityStats(_allCards);
         updateBulkBar();
+        updateSelectAllLabel(_query);
         container.innerHTML = `
             <div class="empty-state" style="text-align: center; padding: 40px; color: var(--text-muted);">
                 <p style="font-size: 1rem; font-weight: 600;">No audit findings match the current filter criteria.</p>
@@ -7643,6 +7744,7 @@ function renderFindingsList() {
     window._shownFindingIds = new Set(expandedCards.filter(c => _readOnly
         ? (isRejectedFinding(c.originalFinding) && !c.originalFinding._restored_later)
         : !isRejectedFinding(c.originalFinding)).map(c => c.originalFinding.id));
+    updateSelectAllLabel(_query);
 
     expandedCards.forEach(item => {
         const f = item.originalFinding;
@@ -8199,10 +8301,17 @@ function renderFindingsList() {
                 </div>
             `;
         }
+        // The fields the auditor added in Modify, above the card's action row.
+        const _extraFields = customFieldsHtml(f);
+        if (_extraFields) {
+            const _acts = card.querySelectorAll(".finding-actions");
+            if (_acts.length) _acts[_acts.length - 1].insertAdjacentHTML("beforebegin", _extraFields);
+            else card.insertAdjacentHTML("beforeend", _extraFields);
+        }
         const _rejected = isRejectedFinding(f);
         if (!_readOnly && !_rejected) card.prepend(findingSelectStrip(f));
         // An older version: a rejected finding can be ticked to restore it into the latest.
-        else if (_readOnly && _rejected && !f._restored_later) card.prepend(findingSelectStrip(f, { likeButton: false }));
+        else if (_readOnly && _rejected && !f._restored_later) card.prepend(findingSelectStrip(f));
         const _restoredNote = _readOnly ? "" : restoredFromHtml(f);
         if (_restoredNote && card.children[0]) card.children[0].insertAdjacentHTML("afterend", _restoredNote);
         const _notes = loopNotesHtml(f);
@@ -8267,21 +8376,19 @@ async function rejectSingleDocCard(findingId, docName, controlId) {
 const selectedFindingIds = new Set();
 
 // The vulnerability or control a finding is about, as its card names it,
-// without the place it was found -- what "Select all like this" matches on.
+// without the place it was found.
 function findingTypeLabel(f) {
     return vaptFindingName(f) || String((f && f.control_id) || "").trim();
 }
 
-function findingTypeKey(f) {
-    return findingTypeLabel(f).toLowerCase().replace(/\s+/g, " ");
-}
-
-// Everything a keyword search looks through.
+// Everything a keyword search looks through -- the fields the auditor added too.
 function findingSearchText(f) {
     if (!f) return "";
+    const extra = (Array.isArray(f.custom_fields) ? f.custom_fields : [])
+        .map(r => `${(r && r.name) || ""} ${(r && r.value) || ""}`);
     return [f.control_id, f.control_name, f.custom_heading, f.title, f.target, f.cve_refs, f.cve_list,
             f.severity, f.status, f.description, f.evidence_snippet, f.recommendation, f.source_files,
-            f.review_note, f.reject_reason, f.category]
+            f.review_note, f.reject_reason, f.category, extra]
         .map(v => Array.isArray(v) ? v.join(" ") : String(v || "")).join(" \n ").toLowerCase();
 }
 
@@ -8457,13 +8564,185 @@ async function restoreToLatestVersion(ids) {
         + `. Switch to v${latest} to review ${ok === 1 ? "it" : "them"}.`, failed ? "error" : "success");
 }
 
+// The template for vulnerabilities found by hand (api_manual_vulnerability_template).
+async function downloadManualVulnTemplate(ev) {
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+    try {
+        const res = await authFetch(`${API_BASE}/audit/vapt/manual-template`);
+        if (!res.ok) throw new Error(`the server answered ${res.status}`);
+        const url = URL.createObjectURL(await res.blob());
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "AICyberAuditBox_manual_vulnerabilities_template.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) {
+        showToast(`Template not downloaded: ${e.message}`, "error");
+    }
+}
+
+// Import manual findings: the auditor's own pentest report (Word, PDF, Excel
+// or CSV) is read and shown as written (api_manual_import_preview); only the
+// vulnerabilities ticked here are merged into the session's latest version,
+// with no rescan (api_manual_import_merge).
+let _manualImport = null;
+const _MANUAL_SEV_COLORS = { CRITICAL: "#dc2626", HIGH: "#e11d48", MEDIUM: "#d97706", LOW: "#2563eb", INFO: "#64748b" };
+// Said when an added vulnerability makes the scan's AI summary out of date (api: _drop_stale_summary).
+const MANUAL_SUMMARY_NOTE = "The scan's AI summary did not cover it, so the report now uses the standard summary; a retest with AI recommendations writes a new one.";
+
+async function importManualVulns(ev) {
+    const input = ev && ev.target;
+    const file = input && input.files && input.files[0];
+    if (input) input.value = "";
+    if (!file || !activeSessionId) return;
+    const body = new FormData();
+    body.append("session_id", activeSessionId);
+    body.append("file", file);
+    const btn = document.getElementById("btn-import-vulnerabilities");
+    if (btn) { btn.disabled = true; btn.innerText = "⏳ Reading the report..."; }
+    try {
+        const res = await authFetch(`${API_BASE}/audit/findings/manual-import/preview`, { method: "POST", body: body });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(formatApiError(data.detail, `the server answered ${res.status}.`));
+        openManualImportModal(data);
+    } catch (e) {
+        showToast(`Not imported: ${e.message}`, "error");
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = "⬆ Import manual findings"; }
+    }
+}
+
+function openManualImportModal(data) {
+    _manualImport = { token: data.token, sessionId: activeSessionId, file: data.file || "", findings: data.findings || [] };
+    document.getElementById("manual-import-file").innerText = _manualImport.file;
+    document.getElementById("manual-import-error").innerText = "";
+    const notes = data.notes || [];
+    let notesHtml = "";
+    if (data.scanned) notesHtml += `<div style="color:#f59e0b; font-weight:600;">This PDF is a scan: its text was read by OCR. Check each finding's wording.</div>`;
+    if (data.scanner) notesHtml += `<div id="manual-import-scanner" style="color:var(--text-muted); font-weight:600;">Read as a ${escapeHtml(data.scanner)} report: each vulnerability as the scanner wrote it.</div>`;
+    if (notes.length) {
+        const total = data.notes_total || notes.length;
+        notesHtml += `<details style="margin-top:4px;"><summary style="cursor:pointer; color:#f59e0b; font-weight:600;">${total} part${total === 1 ? "" : "s"} of the file not read as a vulnerability</summary>`
+            + `<ul style="margin:4px 0 0 18px; color:var(--text-muted);">${notes.map(n => `<li>${escapeHtml(n)}</li>`).join("")}</ul></details>`;
+    }
+    document.getElementById("manual-import-notes").innerHTML = notesHtml;
+    const tbody = document.getElementById("manual-import-rows");
+    tbody.innerHTML = "";
+    _manualImport.findings.forEach((f, n) => {
+        const sev = String(f.severity || "").toUpperCase();
+        const inSession = f.duplicate === "already in this session";
+        const tr = document.createElement("tr");
+        tr.style.borderTop = "1px solid rgba(148,163,184,0.15)";
+        tr.innerHTML = `
+            <td style="padding:6px 8px; vertical-align:top;"><input type="checkbox" class="manual-import-pick" data-index="${f.index}"
+                ${f.duplicate ? "" : "checked"} ${inSession ? "disabled" : ""} onchange="updateManualImportCount()"></td>
+            <td style="padding:6px 4px; vertical-align:top; color:var(--text-muted);">${n + 1}</td>
+            <td style="padding:6px 4px; vertical-align:top;"><b>${escapeHtml(f.title)}</b>
+                ${f.duplicate ? `<div style="color:#f59e0b; font-size:0.72rem;">${escapeHtml(f.duplicate)}${inSession ? ": not added twice" : ""}</div>` : ""}</td>
+            <td style="padding:6px 4px; vertical-align:top;"><span style="color:${_MANUAL_SEV_COLORS[sev] || "#94a3b8"}; font-weight:800;">${escapeHtml(sev === "INFO" ? "INFORMATIONAL" : sev)}</span>
+                ${f.severity_text && f.severity_text.toUpperCase() !== sev && !/^info/i.test(f.severity_text) ? `<div style="font-size:0.7rem; color:var(--text-muted);">${escapeHtml(f.severity_text)}</div>` : ""}</td>
+            <td style="padding:6px 4px; vertical-align:top;">${f.score !== null && f.score !== undefined ? Number(f.score).toFixed(1) : "-"}</td>
+            <td style="padding:6px 4px; vertical-align:top; word-break:break-all;">${escapeHtml(f.target || "-")}</td>
+            <td style="padding:6px 4px; vertical-align:top;">${escapeHtml(f.status || "Open")}</td>
+            <td style="padding:6px 4px; vertical-align:top;">${(f.screenshots || []).length}</td>
+            <td style="padding:6px 8px; vertical-align:top;"><button type="button" class="btn-secondary" style="padding:2px 8px; font-size:0.72rem;"
+                onclick="toggleManualImportDetail(${n}, this)">Show</button></td>`;
+        tbody.appendChild(tr);
+        const detail = document.createElement("tr");
+        detail.className = "manual-import-detail";
+        detail.style.display = "none";
+        const block = (label, text, mono) => text ? `<div style="margin:6px 0 2px; font-weight:700; color:#d97706;">${label}</div>`
+            + `<div style="white-space:pre-wrap; ${mono ? "font-family:Consolas,monospace; font-size:0.74rem; background:rgba(148,163,184,0.08); padding:6px; border-radius:6px;" : ""}">${escapeHtml(text)}</div>` : "";
+        detail.innerHTML = `<td></td><td colspan="8" style="padding:4px 8px 12px 4px; color:#cbd5e1;">`
+            + (f.vector ? `<div><b>CVSS vector:</b> ${escapeHtml(f.vector)}</div>` : "")
+            + ((f.refs || []).length ? `<div><b>CVE / CWE:</b> ${escapeHtml(f.refs.join(", "))}</div>` : "")
+            + block("Description", f.description, false) + block("Proof of concept", f.poc, true)
+            + block("Recommendation", f.recommendation, false)
+            + ((f.screenshots || []).length ? `<div style="margin-top:6px;"><b>Screenshots:</b> ${f.screenshots.map((c, k) => escapeHtml(c || `Screenshot ${k + 1}`)).join("; ")}</div>` : "")
+            + `<div style="margin-top:6px; font-size:0.7rem; color:var(--text-muted);">Read from ${escapeHtml(f.origin || "the report")}.</div></td>`;
+        tbody.appendChild(detail);
+    });
+    updateManualImportCount();
+    document.getElementById("manual-import-modal").style.display = "flex";
+}
+
+function toggleManualImportDetail(n, btn) {
+    const rows = document.querySelectorAll("#manual-import-rows tr.manual-import-detail");
+    const row = rows[n];
+    if (!row) return;
+    const open = row.style.display === "none";
+    row.style.display = open ? "" : "none";
+    if (btn) btn.innerText = open ? "Hide" : "Show";
+}
+
+function toggleManualImportAll(on) {
+    document.querySelectorAll("#manual-import-rows input.manual-import-pick").forEach(cb => {
+        if (!cb.disabled) cb.checked = !!on;
+    });
+    updateManualImportCount();
+}
+
+function updateManualImportCount() {
+    const boxes = Array.from(document.querySelectorAll("#manual-import-rows input.manual-import-pick"));
+    const ticked = boxes.filter(cb => cb.checked).length;
+    document.getElementById("manual-import-count").innerText = `${ticked} of ${boxes.length} ticked`;
+    const all = document.getElementById("manual-import-all");
+    const open = boxes.filter(cb => !cb.disabled);
+    if (all) all.checked = open.length > 0 && open.every(cb => cb.checked);
+    const btn = document.getElementById("manual-import-confirm");
+    if (btn) btn.innerText = ticked ? `Merge ${ticked} into this session` : "Merge into this session";
+}
+
+async function confirmManualImport() {
+    if (!_manualImport) return;
+    const include = Array.from(document.querySelectorAll("#manual-import-rows input.manual-import-pick:checked"))
+        .map(cb => Number(cb.dataset.index));
+    const err = document.getElementById("manual-import-error");
+    if (!include.length) { err.innerText = "Tick at least one vulnerability to merge."; return; }
+    const btn = document.getElementById("manual-import-confirm");
+    if (btn) btn.disabled = true;
+    try {
+        const res = await authFetch(`${API_BASE}/audit/findings/manual-import/merge`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: _manualImport.sessionId, token: _manualImport.token, include: include })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(formatApiError(data.detail, `the server answered ${res.status}.`));
+        const file = _manualImport.file;
+        closeManualImportModal(false);
+        await loadFindings();
+        showToast(`Merged ${data.added} manual vulnerabilit${data.added === 1 ? "y" : "ies"} from ${file} into this session`
+            + (data.screenshots ? ` with ${data.screenshots} screenshot${data.screenshots === 1 ? "" : "s"}` : "")
+            + (data.skipped ? `; ${data.skipped} already in the session, not added again` : "") + "."
+            + (data.summary_dropped ? " " + MANUAL_SUMMARY_NOTE : ""),
+            data.added ? "success" : "info");
+    } catch (e) {
+        err.innerText = `Not merged: ${e.message}`;
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function closeManualImportModal(discard) {
+    const modal = document.getElementById("manual-import-modal");
+    if (modal) modal.style.display = "none";
+    const imp = _manualImport;
+    _manualImport = null;
+    if (discard && imp && imp.token) {
+        authFetch(`${API_BASE}/audit/findings/manual-import/${imp.token}?session_id=${encodeURIComponent(imp.sessionId)}`,
+            { method: "DELETE" }).catch(() => {});
+    }
+}
+
 async function bulkRestoreSelectedToLatest() {
     await restoreToLatestVersion(Array.from(selectedFindingIds));
 }
 
-// The tick and "Select all like this" at the top of a card.
-function findingSelectStrip(f, opts) {
-    const likeButton = !(opts && opts.likeButton === false);
+// The tick at the top of a card. Many at once: search or filter, then
+// "Select all N matching" beside the search box (selectAllShown).
+function findingSelectStrip(f) {
     const strip = document.createElement("div");
     strip.className = "finding-select-strip";
     strip.style.cssText = "display:flex; align-items:center; gap:12px; padding:6px 14px; border-bottom:1px solid rgba(148,163,184,0.15); font-size:0.78rem; color:var(--text-muted);";
@@ -8472,11 +8751,29 @@ function findingSelectStrip(f, opts) {
         <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; text-transform:none; letter-spacing:normal;">
             <input type="checkbox" class="finding-select" data-fid="${f.id}" ${checked}
                    onchange="toggleFindingSelection(${f.id}, this.checked)"> Select
-        </label>
-        ${likeButton ? `<button type="button" class="btn-select-like" onclick="selectFindingsLike(${f.id})"
-                title="Tick every finding of this same type"
-                style="background:none; border:none; color:#3b82f6; font-weight:600; font-size:0.76rem; cursor:pointer; padding:0;">⧉ Select all like this</button>` : ""}`;
+        </label>`;
     return strip;
+}
+
+// "Select all N matching" while a search is typed, "Select all shown (N)"
+// otherwise: N is what the box will tick -- the cards the filters and the
+// search leave (window._shownFindingIds).
+function updateSelectAllLabel(query) {
+    const label = document.getElementById("select-all-shown-label");
+    if (!label) return;
+    const n = (window._shownFindingIds || new Set()).size;
+    label.innerText = query ? `Select all ${n} matching` : `Select all shown (${n})`;
+}
+
+// The fields the auditor added in Modify ("Add field"), on the card.
+function customFieldsHtml(f) {
+    const rows = (Array.isArray(f && f.custom_fields) ? f.custom_fields : [])
+        .filter(r => r && String(r.name || "").trim() && String(r.value || "").trim());
+    if (!rows.length) return "";
+    return `<div class="finding-detail-row finding-custom-fields" style="margin-bottom: 12px;">`
+        + `<label style="font-weight:700; font-size:0.78rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">ADDITIONAL DETAILS</label>`
+        + rows.map(r => `<div class="custom-field-row" style="font-size:0.86rem; line-height:1.5; margin:0 0 2px;"><b>${escapeHtml(String(r.name).trim())}:</b> <span style="white-space:pre-wrap;">${escapeHtml(String(r.value).trim())}</span></div>`).join("")
+        + `</div>`;
 }
 
 function syncSelectionBoxes() {
@@ -8497,22 +8794,6 @@ function selectAllShown(checked) {
         if (checked) selectedFindingIds.add(id); else selectedFindingIds.delete(id);
     });
     syncSelectionBoxes();
-}
-
-// Ticks every open finding of the same type as this one: the same
-// vulnerability on every host, or the same control.
-function selectFindingsLike(id) {
-    const base = (findingsList || []).find(x => x.id === id);
-    if (!base) return;
-    const key = findingTypeKey(base);
-    let n = 0;
-    (findingsList || []).forEach(f => {
-        const st = String(f.status || "").toLowerCase();
-        if (st === "rejected" || st === "excluded") return;
-        if (findingTypeKey(f) === key) { selectedFindingIds.add(f.id); n++; }
-    });
-    syncSelectionBoxes();
-    showToast(`Selected ${n} finding${n === 1 ? "" : "s"} like “${findingTypeLabel(base)}”.`, "info");
 }
 
 function clearFindingSelection() {
@@ -9007,7 +9288,57 @@ function openEditFindingModal(finding) {
         document.getElementById("edit-finding-impact").value = _oi.stored;
     }
 
+    fillCustomFieldRows(finding.custom_fields);
     document.getElementById("edit-finding-modal").classList.add("active");
+}
+
+// ── Modify: fields the auditor names and fills ("＋ Add field") ────────────
+// e.g. "Business owner: Finance team". Saved with the finding (custom_fields),
+// shown on its card and printed with it in the final report.
+function fillCustomFieldRows(rows) {
+    const box = document.getElementById("edit-custom-fields");
+    if (!box) return;
+    box.innerHTML = "";
+    (Array.isArray(rows) ? rows : []).forEach(r => addCustomFieldRow((r && r.name) || "", (r && r.value) || ""));
+}
+
+function addCustomFieldRow(name, value) {
+    const box = document.getElementById("edit-custom-fields");
+    if (!box) return;
+    const row = document.createElement("div");
+    row.className = "custom-field-edit-row";
+    row.style.cssText = "display:flex; gap:6px; align-items:flex-start; margin-bottom:6px;";
+    row.innerHTML = `<input type="text" class="custom-field-name" maxlength="100" placeholder="Field name, e.g. Business owner" style="width:34%;">
+        <textarea class="custom-field-value" maxlength="2000" rows="1" placeholder="Value, e.g. Finance team" style="flex:1; min-height:36px; resize:vertical;"></textarea>
+        <button type="button" class="custom-field-remove" title="Remove this field" style="padding:6px 10px; border-radius:6px; border:1px solid rgba(239,68,68,0.4); background:none; color:#ef4444; font-weight:700; cursor:pointer;">✕</button>`;
+    row.querySelector(".custom-field-name").value = name || "";
+    row.querySelector(".custom-field-value").value = value || "";
+    row.querySelector(".custom-field-remove").onclick = () => row.remove();
+    box.appendChild(row);
+    if (name === undefined) row.querySelector(".custom-field-name").focus();   // the button, not a fill
+}
+
+// The rows as the server keeps them, an empty one left out. null, after
+// saying which, when a row has a name and no value or a value and no name.
+function readCustomFieldRows() {
+    const out = [];
+    for (const row of document.querySelectorAll("#edit-custom-fields .custom-field-edit-row")) {
+        const name = row.querySelector(".custom-field-name").value.trim();
+        const value = row.querySelector(".custom-field-value").value.trim();
+        if (!name && !value) continue;
+        if (!name) {
+            alert("Give each added field a name, or remove it.");
+            row.querySelector(".custom-field-name").focus();
+            return null;
+        }
+        if (!value) {
+            alert(`Fill in a value for "${name}", or remove that field.`);
+            row.querySelector(".custom-field-value").focus();
+            return null;
+        }
+        out.push({ name, value });
+    }
+    return out;
 }
 
 /** Hide/show the Severity Score Scale row depending on whether the current status is compliant.
@@ -9277,6 +9608,11 @@ async function handleEditFindingSubmit(e) {
         reasoning: descValue,
         custom_heading: customHeadingVal.trim() || null
     };
+
+    // The fields the auditor named and filled ("＋ Add field"); [] removes them.
+    const _customFields = readCustomFieldRows();
+    if (_customFields === null) return;
+    body.custom_fields = _customFields;
 
     // ISO 27001: the Impact box (openEditFindingModal). "" clears it.
     if (document.getElementById("edit-finding-modal").dataset.isoImpact === "1") {
@@ -9680,25 +10016,21 @@ async function loadLiveMetrics() {
         const dotColor = (data.redis_available && estimatedCount < sessions.length) ? "#22c55e" : "#f59e0b";
         let statusLabel;
         if (!data.redis_available) {
-            statusLabel = `<span style="color:#f59e0b;font-weight:700;">ESTIMATED -- Redis is unreachable, all figures below are reconstructed from saved reports, not measured token/latency data</span>`;
+            statusLabel = `<span style="color:#f59e0b;font-weight:700;">NOT MEASURED</span> -- Redis is unreachable: the sessions below are listed from the saved reports, with their files and controls; their tokens and time are not known (—).`;
         } else if (estimatedCount > 0) {
-            statusLabel = `<span style="color:#f59e0b;font-weight:700;">PARTIALLY LIVE</span> -- Redis is reachable, but ${estimatedCount} of ${sessions.length} session rows have no live Redis data left (key expired after 24h, or that audit ran while Redis was down) and show an <i>estimated</i> (~) value instead of a measured one. Totals above are a rolling 24h window, not a lifetime total.`;
+            statusLabel = `<span style="color:#f59e0b;font-weight:700;">PARTIALLY LIVE</span> -- ${sessions.length - estimatedCount} of ${sessions.length} sessions were measured (the last 24 h). The other ${estimatedCount} ran earlier or while Redis was down: their tokens and time are not known and show —. The totals above are the measured sessions'.`;
         } else {
             statusLabel = `<span style="color:#22c55e;font-weight:700;">LIVE</span> -- all rows below are real-time counters from Redis.`;
         }
-        const rows = sessions.slice(0, 25).map(s => {
-            // Rows reconstructed from saved reports (Redis had no key -- unreachable,
-            // or the session's 24h TTL already expired) carry a rough per-finding
-            // formula, not a measured value. Shown muted with a tilde + tooltip
-            // rather than as a confident number, so it's never mistaken for real
-            // telemetry -- this was previously indistinguishable from live data.
+        // A session with no measurement shows —, never a number: a formula used
+        // to fill its tokens and time in, and a session never run read "done,
+        // ~350 tokens, 1 file".
+        const _notMeasured = `<span style="color:var(--text-muted);" title="Not measured: this session ran before measurements were kept, more than 24 hours ago, or while Redis was down">—</span>`;
+        const _shown = sessions.slice(0, 25);
+        const rows = _shown.map(s => {
             const est = !!s.is_estimated;
-            const tokCell = est
-                ? `<span style="color:var(--text-muted);font-style:italic;" title="Estimated -- Redis has no live data for this session (unreachable or expired), not a measured value">~${(s.tokens || 0).toLocaleString()}</span>`
-                : (s.tokens || 0).toLocaleString();
-            const latCell = est
-                ? `<span style="color:var(--text-muted);font-style:italic;" title="Estimated -- Redis has no live data for this session (unreachable or expired), not a measured value">~${escapeHtml(s.latency_str || "0m 0.0s")}</span>`
-                : escapeHtml(s.latency_str || "0m 0.0s");
+            const tokCell = est ? _notMeasured : (s.tokens || 0).toLocaleString();
+            const latCell = est ? _notMeasured : escapeHtml(s.latency_str || "0m 0.0s");
             return `
             <tr>
                 <td>${escapeHtml(s.auditor || "SYSTEM")}</td>
@@ -9720,12 +10052,13 @@ async function loadLiveMetrics() {
             </div>
             <div style="font-size: 0.72rem; margin-bottom: 12px;">${statusLabel}</div>
             <div class="modern-kpi-summary-row" style="margin-bottom:14px;">
-                <div class="kpi-box"><span class="kpi-label">Total Tokens</span><span class="kpi-number">${(data.global_tokens || 0).toLocaleString()}</span></div>
-                <div class="kpi-box"><span class="kpi-label">Total Latency</span><span class="kpi-number" style="font-size:1rem;">${escapeHtml(data.global_latency_str || "0m 0.0s")}</span></div>
-                <div class="kpi-box"><span class="kpi-label">Avg / Control</span><span class="kpi-number" style="font-size:1rem;">${escapeHtml(data.avg_latency_per_ctrl_str || "0m 0.0s")}</span></div>
-                <div class="kpi-box"><span class="kpi-label">Files Processed</span><span class="kpi-number">${data.global_files || 0}</span></div>
-                <div class="kpi-box"><span class="kpi-label">Errors</span><span class="kpi-number">${data.global_errors || 0}</span></div>
+                <div class="kpi-box"><span class="kpi-label">Total Tokens</span><span class="kpi-number">${data.global_tokens === null || data.global_tokens === undefined ? "—" : Number(data.global_tokens).toLocaleString()}</span></div>
+                <div class="kpi-box"><span class="kpi-label">Total Latency</span><span class="kpi-number" style="font-size:1rem;">${escapeHtml(data.global_latency_str || "—")}</span></div>
+                <div class="kpi-box"><span class="kpi-label">Avg / Control</span><span class="kpi-number" style="font-size:1rem;" title="The controls' own model time over the controls">${escapeHtml(data.avg_latency_per_ctrl_str || "—")}</span></div>
+                <div class="kpi-box"><span class="kpi-label">Files Processed</span><span class="kpi-number">${data.global_files === null || data.global_files === undefined ? "—" : data.global_files}</span></div>
+                <div class="kpi-box"><span class="kpi-label">Errors</span><span class="kpi-number">${data.global_errors === null || data.global_errors === undefined ? "—" : data.global_errors}</span></div>
             </div>
+            <div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:6px;">${sessions.length > _shown.length ? `The ${_shown.length} most recent of ${sessions.length} sessions, running first.` : `${sessions.length} session${sessions.length === 1 ? "" : "s"}, the most recent first.`}</div>
             <div class="checklist-table-wrapper">
                 <table class="checklist-table">
                     <thead><tr><th>Auditor</th><th>Session</th><th>Status</th><th>Tokens</th><th>Latency</th><th>Files</th><th>Controls</th></tr></thead>
@@ -10514,6 +10847,7 @@ async function exportFeedbackBackup() {
 
 async function importFeedbackBackup(event) {
     const file = event.target.files[0];
+    event.target.value = "";               // the same backup can be chosen again (see handleEvidenceUpload)
     if (!file) return;
 
     if (!confirm(`Are you sure you want to import feedback records from ${file.name}?`)) return;

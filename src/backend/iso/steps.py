@@ -106,6 +106,53 @@ KEYWORD_SYNONYMS = {
     "access control": ["badge", "keycard", "card access", "entry", "rfid", "pin", "tailgating", "escort", "access rights", "physical entry", "visitor sign-in", "sign-in sheet", "visitor log", "logbook", "lobby", "reception", "gate", "guard", "cctv", "biometric", "smart card", "fingerprint", "face ID", "credentials", "permissions", "authorized", "restriction", "pam", "iam", "privileged", "access control"]
 }
 
+# A control's phases, in order, with how long each takes when nothing has been
+# measured yet (seconds). Each phase is given the share of what is left of the
+# control's part of the bar that its time -- as measured on this machine,
+# running.step_estimate -- is of the control's time left, so the model's step
+# gets nearly all of it and the quick ones nearly none. The correction pass
+# runs only when the draft fails validation: it counts as often as it runs.
+_PHASE_STEPS = (("iso.start", 2), ("iso.retrieve", 5), ("iso.generate", 120), ("iso.validate", 10),
+                ("iso.reflect", 60))
+_RATIO_STEP = {0.1: "iso.retrieve", 0.3: "iso.generate", 0.7: "iso.validate", 0.85: "iso.reflect"}
+_REFLECT_RATE_DEFAULT = 0.3
+_reflected = {}             # bg_key -> (control index, whether its correction pass ran)
+
+
+def iso_pct(fraction):
+    """The bar for an ISO-path run: 0-3% while the documents' scope is read,
+    then the controls fill 3-100%."""
+    return 3 + 97 * max(0.0, min(1.0, fraction))
+
+
+def control_band(bg_key, idx, total, step):
+    """(percent, ceiling, expected seconds) for one of a control's phases."""
+    from src.backend.jobs.running import plan_band, rate_estimate
+    names = [s for s, _d in _PHASE_STEPS]
+    rest = []
+    for s, d in _PHASE_STEPS[names.index(step):]:
+        n = 1.0 if (s != "iso.reflect" or step == "iso.reflect") else rate_estimate(s, _REFLECT_RATE_DEFAULT)
+        rest.append((s, n, d))
+    return plan_band(bg_key, rest, floor=int(iso_pct(idx / total)), top=int(iso_pct((idx + 1) / total)))
+
+
+def control_started(bg_key, idx):
+    """A control begins: its phases' bands are worked out afresh (a band kept
+    from an earlier run of the session would start the bar where that run was)."""
+    _reflected[bg_key] = (idx, False)
+    _phase_band.pop(bg_key, None)
+
+
+def control_finished(bg_key, idx):
+    """A control is done: whether it needed its correction pass is counted
+    (how often that pass runs shares out the next controls' bar)."""
+    from src.backend.jobs.running import note_step_rate
+    prev = _reflected.pop(bg_key, None)
+    if prev is not None and prev[0] == idx:
+        note_step_rate("iso.reflect", prev[1])
+    _phase_band.pop(bg_key, None)
+
+
 def _update_progress(state: AuditState, phase_text: str, phase_ratio: float):
     bg_key = state.get("bg_key")
     idx = state.get("control_idx", 0)
@@ -113,26 +160,33 @@ def _update_progress(state: AuditState, phase_text: str, phase_ratio: float):
     if not bg_key or total <= 0:
         return
     try:
-        from src.backend.jobs.running import _bg_store, _bg_lock
-        base_pct = int((idx / total) * 100)
-        step_pct = 100 / total
-        current_pct = int(base_pct + (step_pct * phase_ratio))
-        # Ensure it doesn't exceed the next control's boundary
-        next_base_pct = int(((idx + 1) / total) * 100)
-        current_pct = min(current_pct, next_base_pct - 1 if idx + 1 < total else 99)
-        
+        from src.backend.jobs.running import set_progress
+        step = _RATIO_STEP.get(phase_ratio, "iso.generate")
+        if step == "iso.reflect":
+            _reflected[bg_key] = (idx, True)
+        # The phase starts where the bar is and runs on toward its share of the
+        # control; the status endpoint moves the bar between. A heartbeat of
+        # the same phase keeps its band (running.set_progress).
+        with_band = _phase_band.get(bg_key)
+        if not with_band or with_band[0] != (idx, step):
+            pct, ceiling, expect = control_band(bg_key, idx, total, step)
+            _phase_band[bg_key] = ((idx, step), pct, ceiling, expect)
+        else:
+            _key, pct, ceiling, expect = with_band
+
         # "control" is the wrong word for a Customize run, which audits the
         # auditor's own questions and never resolves a control for them.
         _unit = "question" if state.get("rag_mode") else "control"
         _what = (state.get("control_label") if state.get("rag_mode")
                  else state.get("control_id")) or ""
-        with _bg_lock:
-            _bg_store["progress"][bg_key] = {
-                "text": f"⚡ Auditing {_unit} {idx + 1}/{total}: {_what} — {phase_text}...",
-                "percent": current_pct
-            }
+        set_progress(bg_key, pct, f"⚡ Auditing {_unit} {idx + 1}/{total}: {_what} — {phase_text}...",
+                     ceiling=ceiling, tau=expect, step=step)
     except Exception as e:
         print(f"[PROGRESS UPDATE WARNING] Failed to update progress: {e}", flush=True)
+
+
+_phase_band = {}            # bg_key -> ((control index, step), percent, ceiling, expected seconds)
+
 
 def retrieve_node(state: AuditState) -> Dict[str, Any]:
     """Node: Pulls grounded document segments relevant to the target control.
@@ -251,13 +305,13 @@ def _invoke_with_retries(state, chain, args, what):
 def _wait_while_working(t, state, label, lo, hi):
     """Wait for the call thread, with no ceiling -- the call itself ends when the
     model finishes or falls silent -- moving the progress bar meanwhile."""
-    elapsed = 0
     while t.is_alive():
         t.join(timeout=15)
-        elapsed += 15
         if t.is_alive():
-            # Approaches `hi` without reaching it, however long the call runs.
-            _update_progress(state, f"{label}... ({elapsed}s)", lo + (hi - lo) * elapsed / (elapsed + 600))
+            # The same phase again, so the bar keeps moving on within it (it
+            # never reaches the next phase, however long the call runs). The
+            # page counts the seconds itself, from the step's start.
+            _update_progress(state, label, lo)
 
 
 def _record_control_timeout(state, control_id: str, budget_sec: int, phase: str = "generation"):

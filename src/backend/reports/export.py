@@ -282,7 +282,9 @@ def _vapt_screenshots(f, scan_images=()):
     for path in scan_images:
         if path and os.path.exists(path) and path not in seen:
             seen.add(path)
-            shots.append((path, ""))
+            # The first is the scan image the finding was read from, which the
+            # auditor may have described (poc_source_caption).
+            shots.append((path, "" if shots else str(f.get("poc_source_caption") or "").strip()))
     for s in (f.get("poc_snapshots") or []):
         path = s.get("path") if isinstance(s, dict) else None
         if path and os.path.exists(path) and path not in seen:
@@ -608,6 +610,10 @@ def _vapt_remediation(f):
         return a
     if "INFO" in str(f.get("severity") or "").upper():
         return "No action required; this is an informational result."
+    if str(f.get("source_tool") or "").strip().lower() == "manual entry":
+        # Imported from the auditor's own report, which gave none (no scanner,
+        # and no developer steps are generated for its findings).
+        return "No recommendation was given for this finding."
     return "The scanner gave no remediation for this finding; see the developer steps."
 
 
@@ -867,6 +873,68 @@ def _docx_points(doc, text):
 
 def _vapt_severity(f):
     return str(f.get("severity", f.get("sev", "LOW")) or "LOW").split()[-1].upper()
+
+
+def _custom_fields(f):
+    """[(name, value)] of the fields the auditor added to a finding (Modify ->
+    "Add field"), in their order. Every report prints them with the finding."""
+    rows = f.get("custom_fields") if isinstance(f, dict) else None
+    if isinstance(rows, str):
+        import json as _json
+        try:
+            rows = _json.loads(rows)
+        except ValueError:
+            rows = []
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, dict):
+            name, value = str(r.get("name") or "").strip(), str(r.get("value") or "").strip()
+            if name and value:
+                out.append((name, value))
+    return out
+
+
+def _custom_fields_text(f):
+    """The added fields as "Name: value" lines, for a table cell."""
+    return "\n".join(f"{name}: {value}" for name, value in _custom_fields(f))
+
+
+def _pdf_custom_fields(pdf, f, clean_text, heading="Additional Details:"):
+    """The added fields under their heading, each name in bold."""
+    rows = _custom_fields(f)
+    if not rows:
+        return
+    from fpdf.enums import XPos, YPos
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(0, 5, heading, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_text_color(51, 65, 85)
+    for name, value in rows:
+        pdf.set_font("Helvetica", "B", 8.5)
+        pdf.write(4.5, clean_text(name) + ": ")
+        pdf.set_font("Helvetica", "", 8.5)
+        pdf.write(4.5, clean_text(value))
+        pdf.ln(5)
+    pdf.ln(1)
+
+
+def _docx_custom_fields(doc, f, heading="Additional Details:", color=None):
+    """The added fields under their heading, each name in bold."""
+    rows = _custom_fields(f)
+    if not rows:
+        return
+    from docx.shared import Pt as _Pt
+    head = doc.add_paragraph()
+    head.paragraph_format.space_before = _Pt(4)
+    run = head.add_run(heading)
+    run.bold = True
+    if color is not None:
+        run.font.color.rgb = color
+    for name, value in rows:
+        p = doc.add_paragraph()
+        p.paragraph_format.space_after = _Pt(2)
+        p.add_run(name + ": ").bold = True
+        p.add_run(value)
 
 
 def _cut_words(text, limit, marker=" [...]"):
@@ -1909,6 +1977,9 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
             _pdf_points(pdf, remed_actionable, clean_text, color=(30, 41, 59))
             pdf.ln(2)
 
+        # The fields the auditor added to it (Modify -> Add field).
+        _pdf_custom_fields(pdf, f, clean_text)
+
         pdf.ln(2)
 
 
@@ -2631,6 +2702,11 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
             pdf.set_text_color(*BODY_TEXT)
             pdf.multi_cell(0, 4, dep_chain, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
+        # The fields the auditor added to it (Modify -> Add field).
+        if _custom_fields(f):
+            pdf.ln(2)
+            _pdf_custom_fields(pdf, f, clean_text)
+
     # ══════════════════════════════════════════════════════════════
     # PAGE N: DEPENDENCY MAPPING
     # ══════════════════════════════════════════════════════════════
@@ -3150,6 +3226,9 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
         if dep_chain:
             _para("⚠ Migration Dependency Chain:", bold=True, size=10, color=WEAK_ORG, space_after=2)
             _para(dep_chain, size=9, space_after=4)
+
+        # The fields the auditor added to it (Modify -> Add field).
+        _docx_custom_fields(doc, f)
 
         doc.add_paragraph()
 
@@ -3899,6 +3978,8 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
             r_ah.font.color.rgb = _rgb(15, 23, 42)
             _docx_points(doc, remed_actionable)
 
+        # The fields the auditor added to it (Modify -> Add field).
+        _docx_custom_fields(doc, f, color=_rgb(15, 23, 42))
 
         doc.add_paragraph()
 
@@ -5502,6 +5583,11 @@ def _export_iso_template_docx(session_title, findings, resolved_list, status, co
             if ev_meta:
                 evidence = f"{evidence}\n{ev_meta}"
 
+            # The fields the auditor added to it (Modify -> Add field), under
+            # the observation: the template's columns stay as they are.
+            _extra = _custom_fields_text(f)
+            if _extra:
+                obs = f"{obs}\n\n{_extra}" if obs else _extra
 
             _add_obs_row(
                 sno=sno_counter,
@@ -6083,6 +6169,10 @@ def export_docx_report(session_title, findings, resolved_list, status, comments=
                 obs_text = "-"
         # Emphasise the deciding facts (dates, versions, filenames, quoted evidence,
         # outcome wording) so an auditor can find them without reading every word.
+        # The fields the auditor added to it (Modify -> Add field).
+        _extra = _custom_fields_text(f)
+        if _extra:
+            obs_text = f"{obs_text}\n\n{_extra}" if obs_text and obs_text != "-" else _extra
         add_highlighted_runs(row_cells[3].paragraphs[0], obs_text)
         row_cells[4].paragraphs[0].add_run(risk_text).bold = True
         add_highlighted_runs(row_cells[5].paragraphs[0], redact_pii(_strip_reasoning_narrative(
@@ -6831,8 +6921,11 @@ def _export_pdf_report(session_title, findings, resolved_list, status, comments=
                 else:
                     obs_text = "-"
             # Truncate first, then mark up -- highlighting before the cut could slice
-            # a "**" pair in half and leave a stray marker in the cell.
-            r.cell(highlight_markdown(clean_text(truncate_cell_text(obs_text, 1500))), style=cell_style)
+            # a "**" pair in half and leave a stray marker in the cell. The fields
+            # the auditor added (Modify -> Add field) follow, never cut off by it.
+            _extra = _custom_fields_text(f)
+            r.cell(highlight_markdown(clean_text(truncate_cell_text(obs_text, 1500)))
+                   + (clean_text("\n\n" + truncate_cell_text(_extra, 1000)) if _extra else ""), style=cell_style)
 
             r.cell(clean_text(risk_text), style=risk_style)
 

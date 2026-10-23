@@ -66,95 +66,11 @@ _MAX_PARALLEL_BATCHES = int(os.environ.get("REMEDIATION_MAX_PARALLEL", "64"))
 _RETRY_ATTEMPTS = int(os.environ.get("REMEDIATION_RETRY_ATTEMPTS", "3"))
 _RETRY_DELAY_SEC = float(os.environ.get("REMEDIATION_RETRY_DELAY_SEC", "20"))
 
-_PROMPT_TEMPLATE = """You are a senior penetration tester writing a vulnerability
-report. You will be given {n} findings, each with its title, severity, CVE(s)
-if any, and the raw evidence that was actually observed.
-
-For EACH finding, write TWO things. Both must be grounded in what is actually
-shown for THAT finding: name the specific service, port, package, or
-configuration value that appears in its own evidence, not a generic
-instruction that would apply to any finding of that type.
-  1. "remediation" -- the recommended fix, for an auditor/report reader, 1 to
-     3 sentences.
-  2. "actionable" -- concrete, developer-facing steps to implement that fix:
-     specific commands, config keys/values, the package or version to upgrade
-     to, or the service to disable/restart. 1 to 4 sentences.
-
-RULES, followed exactly:
-  - Do not invent a CVE, version number, or fact that is not present in the
-    finding's own evidence or title. If the evidence does not say which
-    software is running, say to identify the service first rather than
-    guessing a product name.
-  - Do not change or restate the severity -- you are writing remediation only.
-  - If a finding's evidence is too sparse to say anything specific, write
-    GENERAL hardening guidance for the affected port/service class named in
-    the title, and say plainly that the specific software could not be
-    identified from the evidence provided. Do not fabricate specificity that
-    is not there.
-  - Output ONLY a JSON object, no other text, in exactly this shape:
-    {{"remediations": {{"0": {{"remediation": "...", "actionable": "..."}}, ...}}}}
-    keyed by the finding's index below, as a string.
-
-FINDINGS:
-{findings_block}
-"""
-
-# VAPT scans (pointwise=True). Reviewers asked for the fix as points with
-# enough detail to act on: the prompt above gives 2-4 sentences of prose for
-# each field. The detail comes from the shape asked for (3-4 recommendation
-# points; 3-5 steps, each with the exact command or config and a short reason),
-# and every point still names what was found in that finding's own evidence.
-# PQC scans keep the prompt above.
-_POINTWISE_PROMPT_TEMPLATE = """You are a senior penetration tester writing the fix section of a
-vulnerability report. You will be given {n} findings, each with its title,
-severity, CVE(s) if any, and the raw evidence that was actually observed.
-
-Read each finding's evidence, then write TWO point-wise answers for it. Both
-must be about THAT finding: name the exact endpoint, parameter, header, port,
-service, package or configuration value that appears in its own title or
-evidence (a NOTE given with a finding overrides this), not a generic
-instruction that would fit any finding of that type.
-  1. "remediation" -- 3 to 4 points for the report reader, written as
-     "1. ... 2. ... 3. ...", each ONE full sentence of at most 25 words:
-       - what is wrong, and exactly where;
-       - the fix;
-       - any extra hardening that applies to this finding;
-       - the risk to this system that the fix removes.
-  2. "actionable" -- 3 to 5 numbered developer steps, written as
-     "1. ... 2. ... 3. ...", each at most 35 words: the action, the exact
-     command, config line, header value or package name in backticks, and a
-     short reason. When a step changes a configuration file or installs a
-     package, a later step applies it (restart or reload that service). The
-     last step says how to re-test the same endpoint, port or package, and
-     what result confirms the fix.
-
-KEEP IT USEFUL:
-  - No filler. Never write "follow best practices", "consult the
-    documentation", "consider", "ensure security", "regularly monitor" or "as
-    appropriate". Every point and step is specific to this finding.
-  - No textbook background about the vulnerability class.
-  - If the evidence does not identify the language, framework or product,
-    mark any example with "e.g." and keep it generic; never state that the
-    target runs it.
-
-RULES, followed exactly:
-  - Do not invent a CVE, version number, or fact that is not present in the
-    finding's own evidence or title. If the fixed version is not given, write
-    "the vendor's patched release" instead of guessing a number. If the
-    evidence does not say which software is running, the first step is to
-    identify the service, not a guessed product name.
-  - Do not change or restate the severity -- you are writing remediation only.
-  - If a finding's evidence is too sparse to say anything specific, give
-    GENERAL hardening points and steps for the affected port/service class
-    named in the title, and say plainly in the first point that the specific
-    software could not be identified from the evidence provided.
-  - Output ONLY a JSON object, no other text, in exactly this shape:
-    {{"remediations": {{"0": {{"remediation": "1. ... 2. ... 3. ...", "actionable": "1. ... 2. ... 3. ..."}}, ...}}}}
-    keyed by the finding's index below, as a string.
-
-FINDINGS:
-{findings_block}
-"""
+# The prompts are in src/backend/prompts/vapt_report.py, with every other
+# prompt the app sends: REMEDIATION_PROMPT (PQC scans, prose) and
+# REMEDIATION_POINTWISE_PROMPT (VAPT scans, points).
+from src.backend.prompts.vapt_report import REMEDIATION_POINTWISE_PROMPT as _POINTWISE_PROMPT_TEMPLATE  # noqa: E402
+from src.backend.prompts.vapt_report import REMEDIATION_PROMPT as _PROMPT_TEMPLATE  # noqa: E402
 
 # Findings per call for pointwise answers, which run about three times longer
 # than the prose ones: at four per call a CPU-only box nears the 1800 s budget
@@ -595,6 +511,10 @@ def enrich_remediations(findings: List[Dict], model: str = "gemma4:e4b",
         # another one releases and makes room when a new one starts.
         pending = list(batches)
         done_n = 0
+        # Told before the first batch too: how many there are, so the scan's
+        # progress gives the first one its own share of the bar.
+        if batches:
+            _done(0)
         with ThreadPoolExecutor(max_workers=max(1, min(_MAX_PARALLEL_BATCHES, len(batches)))) as pool:
             inflight = {}
             while pending or inflight:

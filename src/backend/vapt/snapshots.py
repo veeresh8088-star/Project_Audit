@@ -111,7 +111,7 @@ def _docx_items(data):
 def _pdf_items(data):
     """Each page's text lines and pictures, top to bottom."""
     import pdfplumber
-    from src.backend.shared.file_reader import _PDFIUM_LOCK
+    from src.backend.shared.file_reader import pdf_page_crops
     items = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for pno, page in enumerate(pdf.pages, 1):
@@ -132,14 +132,9 @@ def _pdf_items(data):
                     continue
                 boxes.append((max(0, x0), max(0, top), min(page.width, x1), min(page.height, bottom)))
             if boxes:
-                # Rendered once per page, under PDFium's lock (see file_reader).
-                with _PDFIUM_LOCK:
-                    page_image = page.to_image(resolution=150)
-                    full = page_image.original.copy()
-                    del page_image
-                sx, sy = full.size[0] / float(page.width), full.size[1] / float(page.height)
-                for x0, top, x1, bottom in boxes:
-                    crop = full.crop((int(x0 * sx), int(top * sy), int(x1 * sx), int(bottom * sy)))
+                # Drawn under PDFium's lock, and a very large page one picture
+                # at a time (file_reader.pdf_page_crops).
+                for (x0, top, x1, bottom), crop in zip(boxes, pdf_page_crops(page, boxes, 150)):
                     buf = io.BytesIO()
                     crop.save(buf, "PNG")
                     entries.append((float(top), 1, "image", buf.getvalue()))
@@ -288,6 +283,41 @@ def load(raw):
 
 def dump(entries):
     return json.dumps(entries or [])
+
+
+# The scan image a finding was read from is its evidence file, not a stored
+# copy, so its description has no entry of its own: it is kept among the
+# stored ones as {"id": "source", "kind": "caption", "description": ...}.
+SOURCE_CAPTION_KIND = "caption"
+
+
+def is_caption_only(entry):
+    return isinstance(entry, dict) and entry.get("kind") == SOURCE_CAPTION_KIND
+
+
+def source_caption(entries):
+    """The auditor's description of the scan image, or "" when there is none."""
+    for e in entries or []:
+        if is_caption_only(e) and e.get("id") == "source":
+            return str(e.get("description") or "")
+    return ""
+
+
+def with_description(entries, snap_id, description):
+    """The entries with screenshot `snap_id`'s description set (empty clears
+    it), or None when the finding has no such screenshot. The scan image
+    ("source") keeps its description in a caption entry."""
+    entries = [dict(e) for e in (entries or [])]
+    if snap_id == "source":
+        entries = [e for e in entries if not (is_caption_only(e) and e.get("id") == "source")]
+        if description:
+            entries.append({"id": "source", "kind": SOURCE_CAPTION_KIND, "description": description})
+        return entries
+    for e in entries:
+        if e.get("id") == snap_id and not is_caption_only(e):
+            e["description"] = description
+            return entries
+    return None
 
 
 def public(entry):
