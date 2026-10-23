@@ -58,6 +58,8 @@ _NEEDS_STACK = (
     "test_excel_row_level_scoping.py",
     # Its Customize counterpart, same harness and same warm-up cost.
     "test_customize_row_scoping.py",
+    # Selective's file scope, on the same harness.
+    "test_selective_policy_scope.py",
     "test_pqc_real_docs.py",
     "test_vapt_real_docs.py",
 )

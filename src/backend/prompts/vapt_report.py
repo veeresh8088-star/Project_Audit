@@ -67,8 +67,9 @@ instruction that would fit any finding of that type.
      command, config line, header value or package name in backticks, and a
      short reason. When a step changes a configuration file or installs a
      package, a later step applies it (restart or reload that service). The
-     last step says how to re-test the same endpoint, port or package, and
-     what result confirms the fix.
+     last step says how to re-test the same endpoint, port or package -- by
+     the host name its evidence gives (a URL, or a certificate's CN) when it
+     gives one -- and what result confirms the fix.
 
 KEEP IT USEFUL:
   - No filler. Never write "follow best practices", "consult the
@@ -172,6 +173,8 @@ Write TWO things about THIS scan:
 RULES, followed exactly:
   - Do not invent a host, CVE, tool, count or vulnerability that is not listed above.
   - A CVE or CWE belongs only to the finding it is listed with; never cite it for another.
+  - While a CRITICAL or HIGH finding is listed, never call the posture stable, good,
+    strong or secure; name what makes it need attention.
   - Do not restate the severity counts as a list; write prose.
   - No filler ("It is important to note", "In conclusion"), no closing offer of help.
   - Output ONLY a JSON object, no other text, in exactly this shape:
