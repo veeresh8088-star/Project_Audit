@@ -254,6 +254,10 @@ class Finding(Base):
     # Auditor-editable custom heading (overrides control_name display in UI and reports)
     # Nullable so existing rows are unaffected. Applied to both VAPT and ISO findings.
     custom_heading           = Column(String(500), nullable=True)
+    # Fields the auditor adds in Modify ("Add field"): JSON [{"name", "value"}],
+    # shown on the card and printed in every report. Nullable: added by the
+    # schema reconciliation to an existing database (ALTER TABLE ... ADD COLUMN).
+    custom_fields            = Column(Text, nullable=True)
 
 class AdminAuditLog(Base):
     """

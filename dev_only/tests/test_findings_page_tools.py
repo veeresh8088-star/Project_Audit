@@ -44,7 +44,7 @@ def test_the_searched_keyword_is_marked_on_the_cards_and_the_rejected_list():
 
 def test_every_card_can_be_ticked_and_acted_on_in_bulk():
     assert "if (!_readOnly && !_rejected) card.prepend(findingSelectStrip(f));" in _fn("renderFindingsList")
-    for name in ("toggleFindingSelection", "selectAllShown", "selectFindingsLike", "clearFindingSelection",
+    for name in ("toggleFindingSelection", "selectAllShown", "clearFindingSelection",
                  "bulkAcceptSelected", "bulkRejectSelected", "rejectFindings"):
         assert f"function {name}(" in JS, name
     bar = HTML[HTML.index('id="bulk-action-bar"'):]
@@ -61,10 +61,27 @@ def test_select_all_shown_ticks_the_open_cards_not_the_rejected_list():
     assert "window._shownFindingIds = new Set((list || []).map(f => f.id));" not in render
 
 
-def test_select_all_like_this_matches_the_finding_type_and_skips_rejected_ones():
-    like = _fn("selectFindingsLike")
-    assert "findingTypeKey(f) === key" in like
-    assert 'st === "rejected" || st === "excluded"' in like
+def test_a_card_offers_only_select_and_the_search_selects_all_it_matches():
+    """'Select all like this' left the card (the owner asked for "only
+    Select"); many at once is a search, then 'Select all N matching'."""
+    strip = _fn("findingSelectStrip")
+    assert "Select all like this" not in JS and "selectFindingsLike" not in JS
+    assert '"finding-select"' in strip or "class=\"finding-select\"" in strip
+    label = _fn("updateSelectAllLabel")
+    assert "`Select all ${n} matching`" in label and "`Select all shown (${n})`" in label
+    render = _fn("renderFindingsList")
+    assert render.count("updateSelectAllLabel(_query);") == 2
+    assert 'id="select-all-shown-label"' in HTML
+
+
+def test_modify_adds_named_fields_that_the_card_shows():
+    assert 'id="btn-add-custom-field"' in HTML and 'onclick="addCustomFieldRow()"' in HTML
+    assert "fillCustomFieldRows(finding.custom_fields);" in _fn("openEditFindingModal")
+    submit = JS[JS.index("async function handleEditFindingSubmit("):]
+    submit = submit[:submit.index("\n}\n")]
+    assert "body.custom_fields = _customFields;" in submit and "if (_customFields === null) return;" in submit
+    assert "customFieldsHtml(f)" in _fn("renderFindingsList")
+    assert "f.custom_fields" in _fn("findingSearchText")
 
 
 def test_reject_asks_why_with_the_three_reasons_and_a_required_comment():

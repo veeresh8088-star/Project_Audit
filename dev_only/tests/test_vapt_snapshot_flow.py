@@ -165,3 +165,66 @@ def test_the_pdf_report_prints_them_too(env):
     assert re.search(r"Figure 1: Alert box after injecting", text)
     images = sum(len(p.images) for p in reader.pages)
     assert images >= 3
+
+
+# ── a screenshot's description, edited by the auditor ───────────────────────
+
+def test_the_auditor_edits_a_screenshots_description_and_both_reports_print_it(env):
+    c = env["client"]
+    f = _by_title(env)[SQLI]
+    first, second = f["poc_snapshots"]
+    r = c.put(f"/api/audit/findings/{f['id']}/snapshots/{first['id']}",
+              json={"description": "Admin login bypassed with ' OR 1=1-- (edited)"})
+    assert r.status_code == 200, r.text
+    after = _by_title(env)[SQLI]["poc_snapshots"]
+    assert [s["description"] for s in after] == ["Admin login bypassed with ' OR 1=1-- (edited)",
+                                                 "Users table dumped with UNION SELECT"]
+    # Optional: cleared, the report gives it the standard caption.
+    assert c.put(f"/api/audit/findings/{f['id']}/snapshots/{second['id']}", json={"description": ""}).status_code == 200
+    assert _by_title(env)[SQLI]["poc_snapshots"][1]["description"] == ""
+    docx_text = "\n".join(p.text for p in Document(io.BytesIO(c.get("/api/audit/export/docx?session_id=vapt-snap").content)).paragraphs)
+    assert "Figure 1: Admin login bypassed with ' OR 1=1-- (edited)" in docx_text
+    assert "Figure 2: Proof of concept screenshot" in docx_text and "Users table dumped" not in docx_text
+    pdf_text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(c.get("/api/audit/export/pdf?session_id=vapt-snap").content)).pages)
+    assert "Admin login bypassed" in pdf_text
+
+
+def test_a_description_for_a_screenshot_that_is_not_there_is_refused(env):
+    c = env["client"]
+    f = _by_title(env)[XSS]
+    assert c.put(f"/api/audit/findings/{f['id']}/snapshots/nope", json={"description": "x"}).status_code == 404
+    # This finding was read from a report, not from a scan image: it has no "source".
+    assert c.put(f"/api/audit/findings/{f['id']}/snapshots/source", json={"description": "x"}).status_code == 404
+    assert c.put(f"/api/audit/findings/{f['id']}/snapshots/{f['poc_snapshots'][0]['id']}",
+                 json={"description": "y" * 501}).status_code == 400
+
+
+def test_the_scan_image_a_finding_was_read_from_can_be_described(env, tmp_path):
+    """A finding read from a screenshot: its scan image is the evidence file,
+    not a stored copy, and its description is kept beside the stored ones."""
+    c, S = env["client"], env["S"]
+    f = _by_title(env)[XSS]
+    shot = tmp_path / "shot_burp_xss.png"
+    Image.new("RGB", (400, 240), (20, 20, 20)).save(shot, "PNG")
+    s = S()
+    s.add(EvidenceFile(report_id=env["rid"], filename="shot_burp_xss.png", file_path=str(shot), is_deleted=False))
+    row = s.get(Finding, f["id"])
+    row.source_files = "shot_burp_xss.png"
+    s.commit()
+    s.close()
+    snaps = _by_title(env)[XSS]["poc_snapshots"]
+    assert snaps[0]["id"] == "source" and snaps[0]["description"] == ""
+    assert c.put(f"/api/audit/findings/{f['id']}/snapshots/source",
+                 json={"description": "Stored XSS fired in the profile page"}).status_code == 200
+    snaps = _by_title(env)[XSS]["poc_snapshots"]
+    assert [s["id"] for s in snaps].count("source") == 1, "the description is not a second screenshot"
+    assert snaps[0]["description"] == "Stored XSS fired in the profile page"
+    assert len(snaps) == 2                                       # the scan image and the report's one
+    s = S()
+    assert '"kind": "caption"' in s.get(Finding, f["id"]).poc_snapshots
+    s.close()
+    assert c.delete(f"/api/audit/findings/{f['id']}/snapshots/source").status_code == 400
+    docx_text = "\n".join(p.text for p in Document(io.BytesIO(c.get("/api/audit/export/docx?session_id=vapt-snap").content)).paragraphs)
+    assert "Figure 1: Stored XSS fired in the profile page" in docx_text
+    pdf_text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(c.get("/api/audit/export/pdf?session_id=vapt-snap").content)).pages)
+    assert "Stored XSS fired in the profile page" in pdf_text

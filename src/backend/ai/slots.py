@@ -311,13 +311,11 @@ class LLMPortPoolManager:
         # an explicit 1800s budget by two-thirds precisely when load is lowest.
         if timeout is None:
             try:
-                from src.backend.ai.metrics import get_live_metrics
-                m = get_live_metrics()
-                if m.get("redis_available"):
-                    active_cnt = max(1, len(m.get("active_sessions", [])))
-                else:
-                    from src.backend.jobs.running import _bg_running
-                    active_cnt = max(1, len(_bg_running))
+                # The audits running now -- not the admin dashboard's list, which
+                # holds up to 500 finished sessions too and made this wait hours
+                # (llm_client.py's same timeout was mended the same way).
+                from src.backend.ai.metrics import get_running_session_count
+                active_cnt = max(1, get_running_session_count())
                 timeout = max(600, active_cnt * 180)
             except Exception:
                 timeout = 600

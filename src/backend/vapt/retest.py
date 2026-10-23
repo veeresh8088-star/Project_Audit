@@ -315,6 +315,12 @@ def reopened_status(severity):
     return "Informational" if "INFO" in str(severity or "").upper() else "Non-Compliant"
 
 
+def is_manual(finding):
+    """Added by the auditor (Add vulnerability, Import manual findings), not
+    read from a scan."""
+    return str((finding or {}).get("source_tool") or "").strip().lower() == "manual entry"
+
+
 # ── the comparison ───────────────────────────────────────────────────────────
 
 # Titles some parsers used to cut at a fixed length (see compare(), step 2b).
@@ -527,7 +533,11 @@ def compare(previous, current, round_no, date=None):
                 state, retest = FOUND, STILL_OPEN
         else:
             hosts = hosts_of(p.get("target"))
-            if hosts and hosts <= scanned:
+            # A vulnerability the auditor found by hand is not one a scanner
+            # can find again: a scan of its host that does not report it says
+            # nothing about it. It is not retested -- never closed as fixed by
+            # the scanner's silence.
+            if hosts and hosts <= scanned and not is_manual(p):
                 state = NOT_FOUND
                 if was_closed:
                     retest = p.get("retest_status")

@@ -702,6 +702,53 @@ def _page_render_dpi(page, wanted=150):
     return max(24, int(72.0 * (_OCR_MAX_PIXELS / area) ** 0.5))
 
 
+def pdf_page_crops(page, boxes, resolution=150):
+    """A PIL image of each box (x0, top, x1, bottom, in the pdfplumber page's
+    points) as the page shows it -- the pictures a report's screenshots are
+    cut from (vapt/snapshots.py, vapt/manual_report.py).
+
+    An ordinary page is drawn once and cut, as it always was. A page past
+    _OCR_MAX_PIXELS at `resolution` (the browser-printed Burp report: two
+    pages 16 x 657 inches, 2400 x 98623 pixels -- 2 GB while PDFium draws it,
+    and PDFium ends the process when an allocation fails) has only each box
+    drawn, at the same resolution, so the pictures are as sharp as on any
+    other page. Under PDFium's lock, like every other use of it."""
+    width, height = float(page.width), float(page.height)
+    if width * height * (resolution / 72.0) ** 2 <= _OCR_MAX_PIXELS:
+        with _PDFIUM_LOCK:
+            page_image = page.to_image(resolution=resolution)
+            full = page_image.original.copy()
+            del page_image
+        sx, sy = full.size[0] / width, full.size[1] / height
+        return [full.crop((int(x0 * sx), int(top * sy), int(x1 * sx), int(bottom * sy)))
+                for x0, top, x1, bottom in boxes]
+    import pypdfium2
+    src = page.pdf.path or page.pdf.stream
+    if not page.pdf.path:
+        src.seek(0)
+    out = []
+    with _PDFIUM_LOCK:
+        doc = pypdfium2.PdfDocument(src, password=page.pdf.password)
+        try:
+            pdfium_page = doc[page.page_number - 1]
+            try:
+                p_w, p_h = pdfium_page.get_size()
+                for x0, top, x1, bottom in boxes:
+                    area = max(1.0, (x1 - x0) * (bottom - top))
+                    scale = min(resolution / 72.0, (_OCR_MAX_PIXELS / area) ** 0.5)
+                    bitmap = pdfium_page.render(
+                        scale=scale,
+                        crop=(max(0.0, x0), max(0.0, p_h - bottom), max(0.0, p_w - x1), max(0.0, top)),
+                        no_smoothtext=True, no_smoothpath=True, no_smoothimage=True, prefer_bgrx=True)
+                    out.append(bitmap.to_pil().convert("RGB"))
+                    del bitmap
+            finally:
+                pdfium_page.close()
+        finally:
+            doc.close()
+    return out
+
+
 def _preprocess_image_for_ocr(img_np):
     """Option 2: OpenCV pre-processing before OCR.
 

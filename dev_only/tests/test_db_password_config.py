@@ -74,7 +74,9 @@ def test_the_shakthidb_image_does_not_bake_a_password_in():
 def test_run_all_passes_the_variable_not_a_value():
     bat = _read("run_all.bat")
     assert '-e "POSTGRES_PASSWORD=%POSTGRES_PASSWORD%"' in bat
-    assert 'if /i "%%A"=="POSTGRES_PASSWORD"' in bat   # loaded from .env
+    # Loaded from .env with every other setting in it: each KEY=VALUE line.
+    assert 'for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%~dp0.env")' in bat
+    assert 'set "%%A=%%B"' in bat
 
 
 def test_an_env_example_documents_it():

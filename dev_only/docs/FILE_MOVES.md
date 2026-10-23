@@ -445,3 +445,19 @@ Only paths and names changed -- no logic.
 | `src/api/static/report_preview.html` | `src/frontend/report_preview.html` |
 | `src/api/static/shield_logo.png` | `src/frontend/shield_logo.png` |
 | `src/api/static/style.css` | `src/frontend/style.css` |
+
+## The prompts (2026-10-22)
+
+Every prompt sent to the model moved, word for word, into `src/backend/prompts/`
+(one file per area; `__init__.py` is the index). The modules that send them still
+import them under their old names. `dev_only/tests/test_prompts_in_one_place.py`
+pins each one's text.
+
+| old | new |
+|---|---|
+| `src/backend/iso/prompts.py` GENERATOR_PROMPT_TEMPLATE, EXCEL_SCOPING_JUDGE_PROMPT_TEMPLATE, RAG_QA_PROMPT_TEMPLATE, REFLECTION_PROMPT_TEMPLATE, VAPT_GENERATOR_PROMPT_TEMPLATE, VAPT_REFLECTION_PROMPT_TEMPLATE | `src/backend/prompts/audit_judge.py` (same names) |
+| `src/backend/jobs/runner.py` the f-string in `_generate_context_summary` | `src/backend/prompts/evidence.py` CONTEXT_SUMMARY_PROMPT |
+| `src/backend/jobs/runner.py` the f-string in `_extract_topics_llm` | `src/backend/prompts/evidence.py` EVIDENCE_TOPICS_PROMPT |
+| `src/backend/vapt/fixes.py` _PROMPT_TEMPLATE, _POINTWISE_PROMPT_TEMPLATE | `src/backend/prompts/vapt_report.py` REMEDIATION_PROMPT, REMEDIATION_POINTWISE_PROMPT |
+| `src/backend/vapt/summary.py` _PROMPT, _PQC_PROMPT | `src/backend/prompts/vapt_report.py` EXECUTIVE_SUMMARY_PROMPT, PQC_EXECUTIVE_SUMMARY_PROMPT |
+| `src/backend/api/audit.py` _APP_GUIDE, the f-string in `api_send_chat_message` | `src/backend/prompts/assistant.py` APP_GUIDE, ASSISTANT_PROMPT |
