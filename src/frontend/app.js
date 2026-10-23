@@ -2437,17 +2437,14 @@ async function populateAuditeeSelector() {
                 select.appendChild(opt);
             });
         } else {
-            select.innerHTML = `
-                <option value="auditee@organization.com">auditee@organization.com (Auditee User Account)</option>
-                <option value="auditee2@organization.com">auditee2@organization.com (Auditee User Account)</option>
-            `;
+            // No auditee has registered. This listed two default accounts the
+            // app used to create with a password written in its code -- a
+            // report sent there could be read by anyone who knew it.
+            select.innerHTML = `<option value="" disabled selected>No auditee account yet -- the client registers one with Create Account</option>`;
         }
     } catch (err) {
         console.error("Failed to populate auditee accounts:", err);
-        select.innerHTML = `
-            <option value="auditee@organization.com">auditee@organization.com (Auditee User Account)</option>
-            <option value="auditee2@organization.com">auditee2@organization.com (Auditee User Account)</option>
-        `;
+        select.innerHTML = `<option value="" disabled selected>Auditee accounts could not be loaded</option>`;
     }
 }
 
@@ -2486,7 +2483,8 @@ async function processEvidenceFiles(files) {
 
         if (["pdf"].includes(ext)) { fileType = "PDF"; iconClass = "file-type-pdf"; }
         else if (["xls", "xlsx", "csv"].includes(ext)) { fileType = "XLS"; iconClass = "file-type-xls"; }
-        else if (["xml", "json", "txt", "html", "htm"].includes(ext)) { fileType = "XML"; iconClass = "file-type-xml"; }
+        else if (["txt", "log", "conf", "cfg", "ini"].includes(ext)) { fileType = "TXT"; iconClass = "file-type-xml"; }
+        else if (["xml", "json", "html", "htm"].includes(ext)) { fileType = "XML"; iconClass = "file-type-xml"; }
         else if (["png", "jpg", "jpeg"].includes(ext)) { fileType = "IMG"; iconClass = "file-type-doc"; }
 
         const fileObj = {
@@ -3734,7 +3732,8 @@ async function loadEvidenceFileList() {
                     if (ext === "pdf") { fileClass = "file-type-pdf"; fileIconText = "PDF"; }
                     else if (["doc", "docx"].includes(ext)) { fileClass = "file-type-doc"; fileIconText = "DOC"; }
                     else if (["xls", "xlsx", "csv"].includes(ext)) { fileClass = "file-type-xls"; fileIconText = "XLS"; }
-                    else if (["xml", "json", "txt", "html", "htm"].includes(ext)) { fileClass = "file-type-xml"; fileIconText = "XML"; }
+                    else if (["txt", "log", "conf", "cfg", "ini"].includes(ext)) { fileClass = "file-type-xml"; fileIconText = "TXT"; }
+                    else if (["xml", "json", "html", "htm"].includes(ext)) { fileClass = "file-type-xml"; fileIconText = "XML"; }
                     else if (["png", "jpg", "jpeg"].includes(ext)) { fileClass = "file-type-doc"; fileIconText = "IMG"; }
                     else if (["ppt", "pptx"].includes(ext)) { fileClass = "file-type-doc"; fileIconText = "PPT"; }
                     else if (ext === "zip") { fileClass = "file-type-doc"; fileIconText = "ZIP"; }
@@ -4587,7 +4586,7 @@ function ensureAdminModalDOM() {
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
                     <span style="font-size: 0.78rem; color: #94a3b8; font-weight: 600; white-space: nowrap;">👤 Filter Auditor:</span>
                     <input id="admin-log-auditor-filter"
-                        type="text"
+                        type="text" oninput="filterAdminLogRows()"
                         placeholder="e.g. rk1@gmail.com  (leave blank = all)"
                         style="flex: 1; padding: 7px 12px; font-size: 0.8rem; border-radius: 8px; border: 1px solid rgba(148,163,184,0.3); background: rgba(15,23,42,0.7); color: #f1f5f9; outline: none;">
                 </div>
@@ -4842,12 +4841,25 @@ async function loadAdminOverridesData() {
                     <td style="padding: 10px; font-size: 0.78rem; color: var(--text-main, #0f172a);">${escapeHtml(log.details)}</td>
                 </tr>
             `).join("");
+            filterAdminLogRows();
         } else {
             tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:16px; color:#94a3b8;">No administrative overrides recorded yet.</td></tr>`;
         }
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:16px; color:#ef4444;">Failed to load overrides log: ${err.message}</td></tr>`;
     }
+}
+
+// "Filter Auditor" narrows the trail on screen to that auditor (its second
+// column), as well as the download. It filtered only the download, so the
+// list kept showing every account's rows while the box named one.
+function filterAdminLogRows() {
+    const q = String((document.getElementById("admin-log-auditor-filter") || {}).value || "").trim().toLowerCase();
+    document.querySelectorAll("#admin-log-table-body tr").forEach(tr => {
+        const cells = tr.querySelectorAll("td");
+        if (cells.length < 2) { tr.style.display = ""; return; }      // a "none recorded" or loading line
+        tr.style.display = !q || (cells[1].innerText || "").toLowerCase().includes(q) ? "" : "none";
+    });
 }
 
 window.toggleSelectAllBenchmarkSessions = function (checked) {
@@ -10353,6 +10365,7 @@ async function loadAuditeeEvidenceDocs() {
             if (ext === "pdf") { fileClass = "file-type-pdf"; fileIconText = "PDF"; }
             else if (["doc", "docx"].includes(ext)) { fileClass = "file-type-doc"; fileIconText = "DOC"; }
             else if (["xls", "xlsx", "csv"].includes(ext)) { fileClass = "file-type-xls"; fileIconText = "XLS"; }
+            else if (["txt", "log", "conf", "cfg", "ini"].includes(ext)) { fileIconText = "TXT"; }
 
             const assignedAuditor = f.assigned_auditor || (currentUser ? currentUser.username : "Auditor");
 

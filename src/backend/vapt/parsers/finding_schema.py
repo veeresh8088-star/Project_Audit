@@ -121,7 +121,11 @@ class Finding:
     remediation: str = ""                 # Solution / Recommended fix
     evidence: str = ""                    # Raw plugin output text / proof
     plugin_id: str = ""                   # Scanner plugin ID
-    confidence: Optional[str] = "Certain" # Certain, Firm, Tentative
+    # Certain, Firm, Tentative -- as the tool states it (Burp, ZAP, OpenVAS,
+    # code scanners). Empty for a tool that states none (Nessus, Qualys,
+    # Nikto...): the report printed "Confidence: Certain" for every Nessus
+    # finding, a rating Nessus never gave.
+    confidence: Optional[str] = ""
     source_tool: str = ""                 # Nessus, Nmap, Burp, Qualys, etc.
     control_id: str = ""                  # Mapped centrally by ControlMapper
     # ── New VAPT Enhancement Fields ──

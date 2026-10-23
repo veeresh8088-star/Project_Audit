@@ -188,6 +188,41 @@ def _written_report_not_scanned(fname, data, text, found):
     return len(read.get("findings") or [])
 
 
+def _with_policy_documents(matched, session_files, control, file_texts):
+    """Selective scope (MANUAL): the files a control matched by name, plus the
+    session's policy documents that name the control's subject, when none of
+    the matched files is a policy.
+
+    A control's policy is often one clause of a broader policy. 8.17 matched
+    only NTP_Configuration_Record.txt by name; "3.4 Clock synchronisation SHALL
+    be maintained across all logging sources" sat in
+    Logging_and_Monitoring_Policy.docx, which no 8.17 keyword names, so the
+    control was judged NON_COMPLIANT for "no formal policy was found".
+
+    Only a policy that names the subject ("clock synchronisation" for "8.17
+    Clock Synchronization", either spelling) is added: given every policy in
+    the session, 8.17 was failed on the review date of the Backup and Restore
+    Policy, which says nothing about clocks."""
+    import re as _re_pol
+
+    def _is_policy(name):
+        norm = _re_pol.sub(r"[_\-.]", " ", str(name or "").lower())
+        return bool(_re_pol.search(r"\b(?:polic(?:y|ies)|procedures?|standards?|manual|guidelines?|handbook|isms)\b", norm))
+
+    def _norm(text):
+        t = _re_pol.sub(r"[\s\-_/]+", " ", str(text or "").lower())
+        return _re_pol.sub(r"is(ation|ed|es|e|ing)\b", r"iz\1", t)          # UK and US spellings alike
+
+    matched = list(matched or [])
+    if any(_is_policy(f) for f in matched):
+        return matched
+    subject = _norm(_re_pol.sub(r"^\s*[A-Za-z]{0,6}[-\s]?[\d.]+\s*", "", str(control or "")).split("—")[0]).strip()
+    if len(subject) < 4:
+        return matched
+    return matched + [f for f in (session_files or [])
+                      if f not in matched and _is_policy(f) and subject in _norm((file_texts or {}).get(f, ""))]
+
+
 def _report_descriptions(fname, data, found):
     """A written report's findings that the report-table parser read from its
     table take the description the report gives each in its own section, read
@@ -1753,8 +1788,13 @@ def generate_ollama_findings(context, file_names_list, selected_sls, model_choic
                 elif ctrl_id_raw and _re_tier2.search(r'\b' + _re_tier2.escape(ctrl_id_raw) + r'\b', fname_norm):
                     tier2_matched.append(fname)
 
+            # Selective only: Control (Excel) and Checklist scope their files on
+            # the sheet's rows (Tier 1) and are left exactly as they were.
+            _selective = str(scoping_mode or "").upper() == "MANUAL"
+            _texts = file_registry if file_registry is not None else {}
             if tier2_matched:
-                control_file_names = tier2_matched
+                control_file_names = (_with_policy_documents(tier2_matched, file_names_list, c.get("control"), _texts)
+                                      if _selective else tier2_matched)
             else:
                 # Tier 3: Semantic keyword matching fallback
                 import re as _re_tier3  # local import: this scope doesn't reliably have
@@ -1782,7 +1822,8 @@ def generate_ollama_findings(context, file_names_list, selected_sls, model_choic
                     if any(_re_tier3.search(r'\b' + _re_tier3.escape(kw) + r'\b', fname_norm) for kw in ctrl_keywords if len(kw) >= 3):
                         tier3_matched.append(fname)
                 if tier3_matched:
-                    control_file_names = tier3_matched
+                    control_file_names = (_with_policy_documents(tier3_matched, file_names_list, c.get("control"), _texts)
+                                          if _selective else tier3_matched)
                 else:
                     # Tier 4: no filename/keyword match. Previously this meant NO
                     # authorized files at all (control_file_names = []) -- which

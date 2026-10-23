@@ -5269,7 +5269,18 @@ def _chat_finding_line(f, is_scan):
         else:
             state = ("Closed" if _vapt_is_closed({"status": f.status, "final_result": f.final_result})
                      else "Open") + " vulnerability"
-        return (f"• [{label}]: {state}, Severity={f.severity or 'N/A'}, "
+        # Its score, CVE/CWE ids and CIA impact, as the card and the reports show
+        # them. Without them the assistant answered "CVE-2016-2183 is not present
+        # in this session" about a session whose SWEET32 finding carries it.
+        try:
+            _score = float(getattr(f, "severity_score", None) or 0)
+        except (TypeError, ValueError):
+            _score = 0.0
+        _facts = (f"CVSS={_score:.1f}" if _score > 0 else "CVSS=none assigned") \
+            + f", CVE/CWE={getattr(f, 'cve_refs', None) or 'none'}"
+        if getattr(f, "cia_impact", None):
+            _facts += f", CIA impact={f.cia_impact}"
+        return (f"• [{label}]: {state}, Severity={f.severity or 'N/A'}, {_facts}, "
                 f"Target={f.target or 'N/A'}, Found by={_chat_finding_source(f)}, "
                 f"Auditor review={review}. Description: {detail}")
     verdict = str(f.final_result or "").strip().upper() or _derive_final_result(f.status, None)
@@ -5331,6 +5342,9 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
         _is_scan_session = False
         _counted = ""
         report = db.query(AuditReport).filter(AuditReport.session_id == session_id).first()
+        # The session as the auditor knows it: its title, not the internal id the
+        # replies quoted ("For your current session (a5fcb9d63cd9...)").
+        session_name = (report.session_title or session_id) if report else session_id
         if report:
             findings = db.query(Finding).filter(Finding.report_id == report.id).all()
             _is_scan_session = any(k in str(report.framework or "").upper() for k in ("VAPT", "PQC"))
@@ -5351,7 +5365,7 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
 
         # 3. Formulate prompt & invoke AI assistant
         prompt_with_context = ASSISTANT_PROMPT.format(
-            session_id=session_id, finding_count=len(findings_summary),
+            session_id=session_name, finding_count=len(findings_summary),
             session_context=session_context_str, control_reference=control_ref_str,
             app_guide=_APP_GUIDE, user_message=user_message)
 
@@ -5430,24 +5444,24 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
                     # compliant controls: none read as "NON_COMPLIANT", so a
                     # session of open vulnerabilities was called all COMPLIANT.
                     opened = [f for f in findings_summary if "Open vulnerability" in f]
-                    assistant_reply = (f"Session `{session_id}` has {len(opened)} open vulnerabilit"
+                    assistant_reply = (f"Session '{session_name}' has {len(opened)} open vulnerabilit"
                                        f"{'y' if len(opened) == 1 else 'ies'} of {len(findings_summary)} finding(s)"
                                        + (":\n\n" + "\n".join(opened[:8]) if opened else ".")) if findings_summary else (
-                        f"No findings have been recorded yet for session `{session_id}`.")
+                        f"No findings have been recorded yet for session '{session_name}'.")
                     gaps = None
                 else:
                     gaps = [f for f in findings_summary if "NON_COMPLIANT" in f or "Non-Compliant" in f]
                 if gaps is None:
                     pass
                 elif gaps:
-                    assistant_reply = f"Here is the real-time summary of non-compliant gaps for session `{session_id}` ({len(gaps)} total):\n\n" + "\n".join(gaps[:5])
+                    assistant_reply = f"Here is the real-time summary of non-compliant gaps for session '{session_name}' ({len(gaps)} total):\n\n" + "\n".join(gaps[:5])
                 elif findings_summary:
-                    assistant_reply = f"All {len(findings_summary)} evaluated controls for session `{session_id}` are currently **COMPLIANT**!"
+                    assistant_reply = f"All {len(findings_summary)} evaluated controls for session '{session_name}' are currently **COMPLIANT**!"
                 else:
-                    assistant_reply = f"No audit findings have been recorded yet for session `{session_id}`. Upload evidence files in the **Scan Workspace** tab to begin evaluation."
+                    assistant_reply = f"No audit findings have been recorded yet for session '{session_name}'. Upload evidence files in the **Scan Workspace** tab to begin evaluation."
             elif any(q in msg_lower for q in ["hi", "hello", "hey", "help", "who are you"]):
                 assistant_reply = (
-                    f"Hello! I am your **AI Personal Compliance Assistant** for session `{session_id}`.\n\n"
+                    f"Hello! I am your **AI Personal Compliance Assistant** for session '{session_name}'.\n\n"
                     "I am ready to help you with:\n"
                     "• Explaining compliance standards (ISO 27001, SOC 2, VAPT, DPDP)\n"
                     "• Guiding you on uploading evidence and running audit scans\n"
@@ -5457,14 +5471,14 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
             else:
                 if findings_summary:
                     assistant_reply = (
-                        f"Active Session: `{session_id}`\n"
+                        f"Active Session: '{session_name}'\n"
                         f"• Total Findings Evaluated: {len(findings_summary)}\n\n"
                         f"Latest Finding Context:\n{findings_summary[0]}\n\n"
                         "Feel free to ask me any specific question about your audit evidence, policies, or compliance standards!"
                     )
                 else:
                     assistant_reply = (
-                        f"I am your AI Personal Compliance Assistant for active session `{session_id}`.\n\n"
+                        f"I am your AI Personal Compliance Assistant for active session '{session_name}'.\n\n"
                         "Currently, no evidence documents have been scanned for this session yet. "
                         "You can upload policy documents under the **Scan Workspace** tab or ask me any question about ISO 27001, SOC 2, VAPT, or audit procedures!"
                     )

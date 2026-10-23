@@ -56,7 +56,12 @@ def summarise_findings(findings: List[Dict]) -> Dict:
             if sev.startswith(key[:4]):
                 sev_counts[key] += 1
                 break
-        for h in str(f.get("target") or f.get("host") or "").replace(",", " ").split():
+        # A scanner's note beside the address is not a host: Nessus's service
+        # name in "10.20.30.40:443/tcp (www)" became host "(www)", and the
+        # summary said "the assessment targeted the (www) host". Only a note
+        # after a space -- an IPv6 address in a URL keeps its brackets.
+        target = re.sub(r"\s+(?:\([^)]*\)|\[[^\]]*\])", " ", str(f.get("target") or f.get("host") or ""))
+        for h in target.replace(",", " ").split():
             h = h.strip()
             if h and h.lower() not in ("n/a", "none", "unknown"):
                 hosts.add(h)
