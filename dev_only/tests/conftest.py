@@ -27,6 +27,12 @@ import os
 os.environ.setdefault("REMEDIATION_RETRY_DELAY_SEC", "0")
 os.environ.setdefault("LLM_RETRY_DELAY_SEC", "0")
 os.environ.setdefault("LLM_SLOTS", "4")
+# The progress bar learns how long each step of a run takes (jobs/running.py)
+# and keeps it in data/. Tests run steps in milliseconds: kept apart, so they
+# never teach the app here that a model step takes no time.
+import tempfile as _tempfile
+os.environ.setdefault("AUDITBOX_PROGRESS_TIMES_FILE",
+                      os.path.join(_tempfile.mkdtemp(prefix="auditbox_progress_"), "progress_step_times.json"))
 
 # Scripts, not tests: each calls sys.exit() at module level.
 collect_ignore = [

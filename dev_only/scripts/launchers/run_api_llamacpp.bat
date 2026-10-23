@@ -68,9 +68,6 @@ echo.
 echo [3/3] Launching AISecurityAudit Local HTTP Dashboard...
 set LLM_BACKEND=llama.cpp
 set EMBEDDING_HOST=http://127.0.0.1:11435
-set OLLAMA_KEEP_ALIVE=24h
-set OLLAMA_NUM_PARALLEL=4
-set OLLAMA_MAX_LOADED_MODELS=3
 
 start http://localhost:8000/
 python -m uvicorn src.backend.main:app --host 0.0.0.0 --port 8000

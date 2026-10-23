@@ -511,6 +511,12 @@
                                 <input type="file" id="evidence-folder-input" webkitdirectory directory multiple
                                     style="display: none;" onchange="handleEvidenceFolderUpload(event)">
                             </div>
+                            <!-- VAPT: vulnerabilities found by hand are merged on the Audit Records page. -->
+                            <div id="vapt-manual-hint" style="display:none; margin: -4px 0 12px; font-size: 0.74rem; color: var(--text-muted); line-height: 1.4;">
+                                Vulnerabilities found by hand? Merge them on the <b>Audit Records</b> page with
+                                ⬆ Import manual findings: your own report (Word, PDF or Excel) or the
+                                <a href="#" onclick="downloadManualVulnTemplate(event)" style="color:#2563eb; font-weight:600;">template (.xlsx)</a>,
+                                kept as written. Or add one at a time with ＋ Add vulnerability.</div>
 
 
                             <div class="submitted-files-card"
@@ -836,9 +842,13 @@
                                 placeholder="🔍 Search findings: title, host, CVE, control, text"
                                 style="flex:1; min-width:220px; padding:7px 10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); font-size:0.82rem;">
                             <label style="display:flex; align-items:center; gap:6px; white-space:nowrap; font-size:0.8rem; color:var(--text-muted); cursor:pointer; text-transform:none; letter-spacing:normal;">
-                                <input type="checkbox" id="select-all-shown" onchange="selectAllShown(this.checked)"> Select all shown
+                                <input type="checkbox" id="select-all-shown" onchange="selectAllShown(this.checked)"> <span id="select-all-shown-label">Select all shown</span>
                             </label>
                             <button type="button" id="btn-add-vulnerability" onclick="openAddVulnModal()" style="display:none; padding:6px 12px; border-radius:6px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:#059669; font-weight:700; font-size:0.8rem; cursor:pointer; white-space:nowrap;">＋ Add vulnerability</button>
+                            <!-- Vulnerabilities found by hand, from the auditor's own report: read, checked, then merged into the latest version (no rescan). -->
+                            <button type="button" id="btn-import-vulnerabilities" onclick="document.getElementById('import-vulns-file').click()" title="Your own pentest report (Word, PDF, Excel or CSV): check what was read, then merge it into this session" style="display:none; padding:6px 12px; border-radius:6px; border:1px solid rgba(37,99,235,0.45); background:rgba(37,99,235,0.10); color:#2563eb; font-weight:700; font-size:0.8rem; cursor:pointer; white-space:nowrap;">⬆ Import manual findings</button>
+                            <a href="#" id="link-vuln-template" onclick="downloadManualVulnTemplate(event)" title="An Excel template for vulnerabilities found by hand" style="display:none; font-size:0.78rem; font-weight:600; color:#2563eb; white-space:nowrap;">⬇ Template (.xlsx)</a>
+                            <input type="file" id="import-vulns-file" accept=".docx,.pdf,.xlsx,.xls,.csv" style="display:none;" onchange="importManualVulns(event)">
                         </div>
                     </div>
 
@@ -1449,6 +1459,13 @@
                 <div class="form-group" id="edit-vapt-steps-group" style="display:none;">
                     <label>Developer Actionable Mitigation Steps</label>
                     <textarea id="edit-vapt-steps"></textarea>
+                </div>
+
+                <!-- Fields the auditor names and fills (e.g. "Business owner: Finance team"): shown on the card and printed with this finding in the final report. -->
+                <div class="form-group" id="edit-custom-fields-group">
+                    <label>Additional fields <span style="color:#64748b; font-weight:400; font-size:0.78rem;">(optional -- each one is printed with this finding in the final report)</span></label>
+                    <div id="edit-custom-fields"></div>
+                    <button type="button" id="btn-add-custom-field" onclick="addCustomFieldRow()" style="margin-top:6px; padding:5px 12px; border-radius:6px; border:1px solid rgba(37,99,235,0.45); background:rgba(37,99,235,0.10); color:#2563eb; font-weight:700; font-size:0.8rem; cursor:pointer;">＋ Add field</button>
                 </div>
 
                 <div class="modal-actions">
@@ -2233,6 +2250,37 @@
         </div>
     </div>
 
+    <!-- Import manual findings: what was read from the auditor's own report, to check before it is merged. -->
+    <div class="modal-overlay" id="manual-import-modal"
+        style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px); z-index: 10010; align-items: center; justify-content: center; padding: 16px;">
+        <div class="modal-card"
+            style="background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 16px; width: 100%; max-width: 1040px; max-height: 92vh; display: flex; flex-direction: column; padding: 22px; color: #f8fafc;">
+            <h3 style="margin:0 0 4px 0;">Manual findings from <span id="manual-import-file" style="color:#60a5fa;"></span></h3>
+            <p style="margin:0 0 10px 0; font-size:0.8rem; color:var(--text-muted);">Read from your report as written. Tick the ones to merge: each becomes a finding of this session marked <b>Manual entry</b>, beside the tool's findings, and appears in the final report on the same template. Nothing in them is reworded.</p>
+            <div id="manual-import-notes" style="font-size:0.76rem; margin-bottom:8px;"></div>
+            <div style="display:flex; align-items:center; gap:12px; font-size:0.78rem; margin-bottom:6px;">
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer; text-transform:none; letter-spacing:normal; font-weight:600;"><input type="checkbox" id="manual-import-all" onchange="toggleManualImportAll(this.checked)"> Tick all new</label>
+                <span id="manual-import-count" style="color:var(--text-muted);"></span>
+            </div>
+            <div style="overflow:auto; flex:1 1 auto; min-height:120px; border:1px solid rgba(148,163,184,0.2); border-radius:10px;">
+                <table id="manual-import-table" style="width:100%; border-collapse:collapse; font-size:0.78rem;">
+                    <thead><tr style="position:sticky; top:0; background:#1e293b; text-align:left;">
+                        <th style="padding:7px 8px; width:28px;"></th><th style="padding:7px 4px; width:28px;">#</th>
+                        <th style="padding:7px 4px;">Vulnerability</th><th style="padding:7px 4px;">Severity</th>
+                        <th style="padding:7px 4px;">CVSS</th><th style="padding:7px 4px;">Host / URL</th>
+                        <th style="padding:7px 4px;">Status</th><th style="padding:7px 4px;">Screenshots</th><th style="padding:7px 8px;"></th>
+                    </tr></thead>
+                    <tbody id="manual-import-rows"></tbody>
+                </table>
+            </div>
+            <div id="manual-import-error" style="color:#ef4444; font-size:0.8rem; min-height:1.1em; margin-top:6px;"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+                <button type="button" class="btn-secondary" onclick="closeManualImportModal(true)">Cancel</button>
+                <button type="button" class="btn-primary" id="manual-import-confirm" onclick="confirmManualImport()">Merge into this session</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="reject-reason-modal" onclick="if (event.target === this) closeRejectReasonModal(null)"
         style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px); z-index: 10010; align-items: center; justify-content: center; padding: 16px;">
         <div class="modal-card"
@@ -2255,7 +2303,7 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261017_v430034"></script>
+    <script src="/static/app.js?v=20261023_v430038"></script>
 </body>
 
 </html>

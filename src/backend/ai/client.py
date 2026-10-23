@@ -366,6 +366,35 @@ def _read_completion_stream(r, deadline=None):
     return out
 
 
+# The model's tokens and time spent for each session, summed as its calls end.
+# A VAPT/PQC scan makes its calls in several places (AI recommendations, its
+# summary), each naming the session; the scan takes the total when it ends
+# (jobs/runner.py) for the admin's statistics, where it had none at all.
+_session_usage = {}
+_session_usage_lock = threading.Lock()
+_SESSION_USAGE_CAP = 2000
+
+
+def take_session_usage(session_id):
+    """(prompt tokens, completion tokens, model seconds) of the calls made for
+    `session_id` since it was last taken, which forgets them."""
+    with _session_usage_lock:
+        used = _session_usage.pop(session_id, None)
+    return (int(used[0]), int(used[1]), float(used[2])) if used else (0, 0, 0.0)
+
+
+def _note_session_usage(session_id, prompt_tokens, comp_tokens, seconds):
+    if not session_id:
+        return
+    with _session_usage_lock:
+        if session_id not in _session_usage and len(_session_usage) >= _SESSION_USAGE_CAP:
+            _session_usage.pop(next(iter(_session_usage)))     # an audit's, never taken
+        used = _session_usage.setdefault(session_id, [0, 0, 0.0])
+        used[0] += int(prompt_tokens or 0)
+        used[1] += int(comp_tokens or 0)
+        used[2] += float(seconds or 0.0)
+
+
 def query_llm(prompt, model, format=None, num_ctx=16384, temperature=0.0, num_thread=None, timeout=None, stop=None, session_id=None, token_stats=None, no_time_limit=False):
     """Prompt completion from llama-server, streamed.
 
@@ -526,6 +555,7 @@ def query_llm(prompt, model, format=None, num_ctx=16384, temperature=0.0, num_th
             # re-run this control" message instead of the generic parse-failure
             # fallback, which otherwise looks identical to a real compliance gap.
             token_stats["truncated"] = (result.get("stop_type") == "limit")
+        _note_session_usage(session_id, total_prompt_toks, total_comp_toks, _time.time() - _t0)
 
         return accumulated.strip()
 

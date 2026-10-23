@@ -25,7 +25,7 @@ from src.database.db import (
     AuditorFeedback,
     force_master
 )
-from src.backend.jobs.running import _bg_store, _bg_results, _bg_running, _bg_lock, _bg_stop_flags, _auditor_sessions, MAX_AUDITS_PER_AUDITOR, MAX_CONCURRENT_AUDITS, current_audit_limit
+from src.backend.jobs.running import _bg_store, _bg_results, _bg_running, _bg_lock, _bg_stop_flags, _auditor_sessions, MAX_AUDITS_PER_AUDITOR, MAX_CONCURRENT_AUDITS, current_audit_limit, progress_view
 from src.backend.jobs.runner import (
     _run_ollama_bg,
     _run_fast_technical_vapt_bg,
@@ -314,6 +314,41 @@ _VAPT_SHORT_LIMITS = {"source_tool": 100, "confidence": 20, "cvss_vector": 200,
                       "category": 200, "cia_impact": 300}
 
 
+_CUSTOM_FIELDS_MAX = 20
+
+
+def _clean_custom_fields(rows):
+    """The added fields as they are kept: each with a name and a value (a row
+    left empty is dropped; a row with only one of them is refused, saying
+    which), at most _CUSTOM_FIELDS_MAX. Markup is allowed and escaped where
+    shown, as in the finding's other text."""
+    out = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            raise ValueError("Each added field needs a name and a value.")
+        name = (_clean_safe_text(str(row.get("name") or ""), "Field name", 100, allow_markup=True) or "").strip()
+        value = (_clean_safe_text(str(row.get("value") or ""), "Field value", 2000, allow_markup=True) or "").strip()
+        if not name and not value:
+            continue
+        if not name:
+            raise ValueError("Give each added field a name.")
+        if not value:
+            raise ValueError(f"Fill in a value for '{name}', or remove that field.")
+        out.append({"name": name, "value": value})
+    if len(out) > _CUSTOM_FIELDS_MAX:
+        raise ValueError(f"A finding keeps at most {_CUSTOM_FIELDS_MAX} added fields.")
+    return out
+
+
+def _custom_fields_of(f):
+    """A finding's added fields, as stored ([] when none)."""
+    try:
+        rows = json.loads(getattr(f, "custom_fields", None) or "[]")
+    except (TypeError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
 class UpdateFindingRequest(BaseModel):
     status: str
     severity: Optional[str] = None
@@ -364,6 +399,17 @@ class UpdateFindingRequest(BaseModel):
     cia_impact: Optional[str] = None           # "C:HIGH | I:HIGH | A:NONE"
     remediation_actionable: Optional[str] = None
     severity_score: Optional[str] = None       # "7.5"; "" = no score assigned
+    # Fields the auditor adds in Modify ("Add field"), each named by them:
+    # [{"name": "Business owner", "value": "Finance team"}]. Shown on the card
+    # and printed in every report. None = leave unchanged; [] removes them all.
+    custom_fields: Optional[List[dict]] = None
+
+    @field_validator("custom_fields")
+    @classmethod
+    def _validate_custom_fields(cls, v):
+        if v is None:
+            return v
+        return _clean_custom_fields(v)
 
     # Short status/enum-like fields (e.g. "COMPLIANT", version strings, dates)
     _SHORT_FIELDS = (
@@ -1500,6 +1546,12 @@ def _rerun_conflict(db, report):
 
     cited = set()
     for f in verified:
+        # A vulnerability the auditor added by hand cites no evidence file of the
+        # session ("Manual entry", "Manual entry (their report.docx)"). Read as
+        # one, it was always missing, and every later scan or retest of the
+        # session was refused.
+        if str(f.source_tool or "").strip().lower() == "manual entry":
+            continue
         for name in str(f.source_files or "").split(","):
             name = name.strip()
             if name:
@@ -2278,6 +2330,8 @@ def api_get_status(session_id: str, request: Request):
         is_running = session_id in _bg_running
         progress = _bg_store["progress"].get(session_id)
         result = _bg_results.get(session_id)
+    # Within a step, the bar moves on toward the next milestone (running.set_progress).
+    progress = progress_view(progress)
     
     # Check if complete or in progress in DB checkpoint
     checkpoint = get_resumable_checkpoint(session_id)
@@ -2383,14 +2437,24 @@ def _vapt_snapshot_entries(f, image_evidence):
     its report, and added by the auditor (vapt/snapshots.py)."""
     from src.backend.vapt import snapshots as _snap
     out = []
+    stored = _snap.load(getattr(f, "poc_snapshots", None))
     for name in (s.strip() for s in (f.source_files or "").split(",")):
         if name and name in image_evidence:
-            out.append({"id": "source", "path": image_evidence[name], "description": "", "source": "scan",
+            out.append({"id": "source", "path": image_evidence[name],
+                        "description": _snap.source_caption(stored), "source": "scan",
                         "source_file": name, "page": None, "added_by": "", "added_at": "", "round": None})
             break
-    for e in _snap.load(getattr(f, "poc_snapshots", None)):
+    for e in stored:
+        if _snap.is_caption_only(e):
+            continue                    # the scan image's description, shown with it above
         out.append(dict(_snap.public(e), path=e.get("file") or ""))
     return out
+
+
+def _vapt_source_caption(f):
+    """The auditor's description of the scan image a finding was read from."""
+    from src.backend.vapt import snapshots as _snap
+    return _snap.source_caption(_snap.load(getattr(f, "poc_snapshots", None)))
 
 
 def _is_vapt_only(report):
@@ -2591,6 +2655,8 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 # and the dialog read it; without it here they kept the scanner's
                 # name while the Word and PDF reports printed the auditor's.
                 "custom_heading": getattr(f, "custom_heading", None) or "",
+                # The fields the auditor added in Modify ("Add field").
+                "custom_fields": _custom_fields_of(f),
                 "severity": sev,
                 "severity_score": _sev_score,
                 "description": desc,
@@ -2874,7 +2940,7 @@ async def api_add_finding_snapshot(finding_id: int, request: Request, file: Uplo
         with force_master():
             finding, report = _vapt_finding_for(db, finding_id, auth_user)
             entries = _snap.load(finding.poc_snapshots)
-            if len(entries) >= 30:
+            if len([e for e in entries if not _snap.is_caption_only(e)]) >= 30:
                 raise HTTPException(status_code=400, detail="A finding keeps at most 30 screenshots.")
             entry = _snap.store(report.id, finding.id, converted[0], converted[1],
                                 _vapt_text(description, "Description", 500),
@@ -2884,6 +2950,35 @@ async def api_add_finding_snapshot(finding_id: int, request: Request, file: Uplo
             finding.poc_snapshots = _snap.dump(entries)
             db.commit()
             return {"success": True, "snapshot": _snap.public(entry)}
+    finally:
+        db.close()
+
+
+class SnapshotDescriptionRequest(BaseModel):
+    description: str = ""
+
+
+@router.put("/findings/{finding_id}/snapshots/{snap_id}")
+def api_describe_finding_snapshot(finding_id: int, snap_id: str, req: SnapshotDescriptionRequest, request: Request):
+    """The auditor edits a screenshot's description -- the "Figure n:" line
+    under it on the card and in both reports. Optional: empty clears it. The
+    scan image a finding was read from ("source") can be described too."""
+    from src.backend.vapt import snapshots as _snap
+    auth_user = _require_auth(request)
+    description = _vapt_text(req.description or "", "Description", 500)
+    db = SessionLocal()
+    try:
+        with force_master():
+            finding, report = _vapt_finding_for(db, finding_id, auth_user)
+            if snap_id == "source" and not any(
+                    e["id"] == "source" for e in _vapt_snapshot_entries(finding, _vapt_image_evidence(db, report))):
+                raise HTTPException(status_code=404, detail="Screenshot not found.")
+            entries = _snap.with_description(_snap.load(finding.poc_snapshots), snap_id, description)
+            if entries is None:
+                raise HTTPException(status_code=404, detail="Screenshot not found.")
+            finding.poc_snapshots = _snap.dump(entries)
+            db.commit()
+            return {"success": True, "id": snap_id, "description": description}
     finally:
         db.close()
 
@@ -2915,6 +3010,406 @@ def api_delete_finding_snapshot(finding_id: int, snap_id: str, request: Request)
                 except OSError:
                     pass
         return {"success": True}
+    finally:
+        db.close()
+
+
+def _manual_vapt_row(report, pf, user, source_files, fill_description=True):
+    """A Finding row for a vulnerability the auditor found by hand -- from the
+    Add vulnerability form or their own report (Import manual findings) -- on
+    the same template as a scanned one. It belongs to the latest version: an
+    older version's view (the version picker) left one added after a retest in
+    v1 as well. An imported one keeps an empty description empty
+    (fill_description=False): the report's words are not added to."""
+    refs = [str(r).strip().upper() for r in (pf.cve_list or []) if re.match(r"^(CVE|CWE)-\d", str(r).strip(), re.I)]
+    target = "" if str(pf.target or "").strip() in ("", "Not recorded") else str(pf.target).strip()
+    title = pf.title
+    score = pf.severity_score
+    if not score and pf.cvss_vector:
+        from src.backend.vapt.parsers.finding_schema import _calculate_cvss_score
+        score = _calculate_cvss_score(pf.cvss_vector) or None
+    poc_lines = []
+    if target:
+        poc_lines.append(f"Target Host: {target}")
+    if [r for r in refs if r.startswith("CVE-")]:
+        poc_lines.append(f"CVE(s):      {', '.join(r for r in refs if r.startswith('CVE-'))}")
+    if [r for r in refs if r.startswith("CWE-")]:
+        poc_lines.append(f"CWE(s):      {', '.join(r for r in refs if r.startswith('CWE-'))}")
+    poc_lines.append("Scanner:     Manual entry (auditor)")
+    if pf.evidence:
+        poc_lines.append(f"Plugin Output:\n{pf.evidence}")
+    closed = str(getattr(pf, "report_status", "") or "").strip().lower() == "closed"
+    is_info = pf.severity == "INFO"
+    key_title = re.sub(r"\s+", " ", title.lower())
+    from src.backend.vapt import retest as _rt
+    latest = max((int(r["round"]) for r in _rt.load_rounds(getattr(report, "vapt_rounds_json", None))), default=1)
+    description = pf.description or (title if fill_description else "")
+    return Finding(
+        report_id=report.id, control_id=pf.control_id, control_name=title,
+        severity=pf.severity, severity_score=score or 0.0,
+        evidence_found=str(score or 0.0),
+        description=description, gap_detected=description,
+        evidence_snippet="\n".join(poc_lines),
+        recommendation=pf.remediation or "", reasoning="",
+        status="Closed" if closed else ("Informational" if is_info else "Non-Compliant"),
+        final_result="CLOSED" if closed else None,
+        source_files=source_files, category=pf.category or "", cia_impact=pf.cia_impact or "",
+        is_pii_exposed=bool(pf.is_pii_exposed), remediation_actionable=pf.remediation_actionable or "",
+        dedup_key=f"manual:{key_title}|target:{target.lower()}",
+        target=target or None, source_tool="Manual entry", confidence="Certain",
+        cvss_vector=pf.cvss_vector or None, cve_refs=", ".join(refs) or None,
+        first_round=latest if latest > 1 else None,
+        human_verified=True, verified_by=(user or "")[:100] or None,
+        verified_date=datetime.now(timezone.utc).replace(tzinfo=None),
+    )
+
+
+# The manual-findings template: the columns the upload and the import read.
+MANUAL_TEMPLATE_COLUMNS = [
+    ("Vulnerability", "Required. The issue's name, e.g. Stored XSS in the comment field."),
+    ("Severity", "Required. Critical, High, Medium, Low or Informational."),
+    ("CVSS Score", "Optional. 0.0 to 10.0, e.g. 7.5."),
+    ("CVSS Vector", "Optional. e.g. CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N (sets the score if that is empty)."),
+    ("Host / URL", "The affected host, IP or URL, e.g. https://portal.example.com/blog or 10.0.0.5."),
+    ("Port", "Optional. e.g. 443 -- added to the host."),
+    ("CVE / CWE", "Optional. e.g. CVE-2016-2183, CWE-79."),
+    ("Description", "What the vulnerability is and why it matters."),
+    ("Proof of Concept", "How it was found or reproduced: the request, payload or steps."),
+    ("Recommendation", "How to fix it."),
+    ("Status", "Open or Closed (Closed = already fixed). Empty means Open."),
+]
+
+
+@router.get("/vapt/manual-template")
+def api_manual_vulnerability_template(request: Request):
+    """An Excel template for vulnerabilities found by hand in a pentest: fill one
+    row per vulnerability, then upload it with the scan files (Scan Workspace)
+    or import it on the review page."""
+    _require_auth(request)
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from fastapi.responses import Response
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Vulnerabilities"
+    ws.append([c for c, _ in MANUAL_TEMPLATE_COLUMNS])
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="1F4E79")
+    for col, width in zip("ABCDEFGHIJK", (38, 14, 11, 44, 34, 8, 22, 50, 50, 50, 10)):
+        ws.column_dimensions[col].width = width
+    ws.freeze_panes = "A2"
+    sev = DataValidation(type="list", formula1='"Critical,High,Medium,Low,Informational"', allow_blank=False)
+    status = DataValidation(type="list", formula1='"Open,Closed"', allow_blank=True)
+    ws.add_data_validation(sev)
+    ws.add_data_validation(status)
+    sev.add("B2:B500")
+    status.add("K2:K500")
+    how = wb.create_sheet("How to fill")
+    how.append(["Column", "What to write"])
+    for cell in how[1]:
+        cell.font = Font(bold=True)
+    for name, note in MANUAL_TEMPLATE_COLUMNS:
+        how.append([name, note])
+    how.append(["", ""])
+    how.append(["Then", "One row per vulnerability on the Vulnerabilities sheet. On the Audit Records page, use "
+                        "Import manual findings: check what was read, then merge it into the session."])
+    how.column_dimensions["A"].width = 18
+    how.column_dimensions["B"].width = 110
+    for row in how.iter_rows(min_row=2):
+        row[1].alignment = Alignment(wrap_text=True)
+    buf = BytesIO()
+    wb.save(buf)
+    return Response(content=buf.getvalue(),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="AICyberAuditBox_manual_vulnerabilities_template.xlsx"'})
+
+
+# ── Import manual findings: the auditor's own pentest report ─────────────────
+# Read (vapt/manual_report.py) and shown first; only what the auditor then
+# ticks is merged. Between the two the read findings and their screenshots wait
+# beside the session's evidence, under a one-time token.
+_MANUAL_IMPORT_TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
+_MANUAL_IMPORT_TTL_SEC = 24 * 3600
+
+
+def _manual_imports_dir(report_id):
+    return os.path.join(os.getcwd(), "data", "evidence", str(report_id), "manual_imports")
+
+
+def _manual_import_session(db, session_id, auth_user, running_check=True):
+    report = db.query(AuditReport).filter(AuditReport.session_id == session_id).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Audit session not found.")
+    _assert_session_access(db, report, auth_user)
+    if not _is_vapt_only(report):
+        raise HTTPException(status_code=400, detail="Vulnerabilities are added to VAPT sessions.")
+    if running_check:
+        _assert_session_not_running(session_id, "add vulnerabilities")
+    return report
+
+
+def _session_finding_keys(db, report):
+    """What the session already holds: {"keys": Counter of (name, place),
+    "texts": {((name, place), description)}}."""
+    from collections import Counter
+    from src.backend.vapt.manual_report import finding_key
+    held = {"keys": Counter(), "texts": set()}
+    for title, target, description in db.query(Finding.control_name, Finding.target, Finding.description).filter(
+            Finding.report_id == report.id).all():
+        _hold(held, finding_key(title or "", target or ""), description)
+    return held
+
+
+def _file_instances(findings):
+    """How many different findings an import lists under each name and place."""
+    from collections import Counter
+    from src.backend.vapt.manual_report import finding_key
+    return Counter(finding_key(f["title"], f["target"]) for f in
+                   {(f["title"], f["target"], f.get("instance") or ""): f for f in findings}.values())
+
+
+def _hold(held, key, description):
+    held["keys"][key] += 1
+    held["texts"].add((key, " ".join(str(description or "").split())))
+
+
+def _already_held(held, key, finding, file_instances):
+    """Whether an imported finding is one the session holds already: a
+    report's finding by its name and place. A scanner's issues can share both
+    (Burp's 7.1 and 7.2, two DOM open redirections on one page), so one of
+    those is held when a finding of that name and place says the same, or when
+    the session holds as many of that name and place as the file lists."""
+    if not finding.get("instance"):
+        return held["keys"][key] > 0
+    return ((key, " ".join(str(finding.get("description") or "").split())) in held["texts"]
+            or held["keys"][key] >= file_instances.get(key, 1))
+
+
+def _drop_stale_summary(report, round_no):
+    """A version's AI-written executive summary, once a vulnerability found by
+    hand is added to it, no longer describes it: written from the scan alone, it
+    said "moderate risk ... the most significant finding is SWEET32" on a report
+    that now lists a Critical SQL injection. The version's summary is dropped, so
+    the report prints its standard wording (a retest with AI recommendations
+    writes one again, from every finding). Returns whether there was one."""
+    if _load_report_narrative(report, latest_version=round_no) is None:
+        return False
+    from src.backend.jobs.runner import _save_report_narrative
+    _save_report_narrative(report.session_id, None, round_no)
+    return True
+
+
+def _drop_manual_import(folder, token):
+    try:
+        for name in os.listdir(folder):
+            if name.startswith(token):
+                os.remove(os.path.join(folder, name))
+    except OSError:
+        pass
+
+
+@router.post("/findings/manual-import/preview")
+async def api_manual_import_preview(request: Request, session_id: str = Form(...), file: UploadFile = File(...)):
+    """Reads the auditor's own pentest report -- Word, PDF, Excel or CSV -- and
+    returns the vulnerabilities in it, as written, for the auditor to check.
+    Nothing is added to the session here (see /findings/manual-import/merge)."""
+    import time as _time
+    from fastapi.concurrency import run_in_threadpool
+    from src.backend.vapt import manual_report as _mr
+    auth_user = _require_auth(request)
+    name = os.path.basename(file.filename or "")
+    low = name.lower()
+    if low.endswith(".doc"):
+        raise HTTPException(status_code=400, detail="A .doc file (Word 97-2003) cannot be read: open it in Word and save it as .docx.")
+    if not low.endswith(_mr.ACCEPTED_EXTS):
+        raise HTTPException(status_code=400, detail="Import a Word (.docx), PDF, Excel (.xlsx / .xls) or CSV file.")
+    data = await file.read(_mr.MAX_BYTES + 1)
+    if len(data) > _mr.MAX_BYTES:
+        raise HTTPException(status_code=400, detail=f"The file is over {_mr.MAX_BYTES // (1024 * 1024)} MB.")
+    if not data:
+        raise HTTPException(status_code=400, detail="The file is empty.")
+    # The checks every evidence upload passes (file type against its content,
+    # macros, an archive that expands out of all proportion) before it is opened.
+    from src.backend.security.upload_check import scan_document
+    is_clean, reason = scan_document(name, data, "")
+    if not is_clean:
+        raise HTTPException(status_code=400, detail=f"File rejected by security scan: {reason}")
+    db = SessionLocal()
+    try:
+        with force_master():
+            report = _manual_import_session(db, session_id, auth_user)
+            report_id = report.id
+            existing = _session_finding_keys(db, report)
+    finally:
+        db.close()
+    try:
+        result = await run_in_threadpool(_mr.read_report, name, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not result["findings"] and result.get("empty_tables"):
+        # The template downloaded and imported as it came: its header, no rows.
+        raise HTTPException(status_code=400, detail=(
+            "This file has the vulnerability table's column names but no vulnerabilities under them. "
+            "Fill in one row per vulnerability -- at least its name and severity -- save the file, then import it."))
+    if not result["findings"]:
+        detail = ("No vulnerabilities were read from this file. Each one needs its name and a severity (or a CVSS "
+                  "score): a table with Vulnerability and Severity columns, a table per vulnerability, or a "
+                  "'Severity: High' line under each vulnerability's name. The template shows the simplest form.")
+        if result["notes"]:
+            detail += " Not read: " + "; ".join(result["notes"][:3]) + (" ..." if len(result["notes"]) > 3 else "")
+        raise HTTPException(status_code=400, detail=detail)
+    folder = _manual_imports_dir(report_id)
+    os.makedirs(folder, exist_ok=True)
+    now = _time.time()
+    for old in os.listdir(folder):                         # imports never merged nor cancelled
+        try:
+            if now - os.path.getmtime(os.path.join(folder, old)) > _MANUAL_IMPORT_TTL_SEC:
+                os.remove(os.path.join(folder, old))
+        except OSError:
+            pass
+    token = uuid.uuid4().hex
+    seen, kept = set(), []
+    file_instances = _file_instances(result["findings"])
+    for i, f in enumerate(result["findings"]):
+        key = _mr.finding_key(f["title"], f["target"])
+        mine = (key, f.get("instance") or "")
+        f["duplicate"] = ("already in this session" if _already_held(existing, key, f, file_instances)
+                          else "listed twice in this file" if mine in seen else "")
+        seen.add(mine)
+        shots = []
+        for k, img in enumerate(f.pop("images")):
+            fname = f"{token}_{i}_{k}.{img['ext']}"
+            with open(os.path.join(folder, fname), "wb") as fh:
+                fh.write(img["data"])
+            shots.append({"file": fname, "ext": img["ext"], "description": img["description"]})
+        f["screenshots"] = shots
+        kept.append(f)
+    user = (auth_user or {}).get("username", "")
+    with open(os.path.join(folder, f"{token}.json"), "w", encoding="utf-8") as fh:
+        json.dump({"token": token, "session_id": session_id, "report_id": report_id, "file": name,
+                   "by": user, "at": now, "findings": kept}, fh)
+    return {
+        "success": True, "token": token, "file": name, "layouts": result["layouts"],
+        "scanned": result["scanned"], "scanner": result.get("scanner") or "",
+        "notes": result["notes"][:50], "notes_total": len(result["notes"]),
+        "findings": [{
+            "index": i, "title": f["title"], "severity": f["severity"], "severity_text": f["severity_text"],
+            "score": f["score"], "vector": f["vector"], "target": f["target"], "refs": f["refs"],
+            "description": f["description"], "poc": f["poc"], "recommendation": f["recommendation"],
+            "status": f["status"], "status_text": f["status_text"], "origin": f["origin"],
+            "screenshots": [s["description"] for s in f["screenshots"]], "duplicate": f["duplicate"],
+        } for i, f in enumerate(kept)],
+    }
+
+
+class ManualImportMergeRequest(BaseModel):
+    session_id: str
+    token: str
+    include: List[int]
+
+
+@router.post("/findings/manual-import/merge")
+def api_manual_import_merge(req: ManualImportMergeRequest, request: Request):
+    """Adds the ticked vulnerabilities of a previewed import to the session's
+    latest version, each as its own finding marked Manual entry, with its
+    screenshots, on the same template as the scanner's findings. Their text is
+    the report's: no developer steps or other words are generated for them."""
+    from src.backend.vapt import manual_report as _mr
+    from src.backend.vapt import snapshots as _snap
+    from src.backend.vapt import retest as _rt
+    from src.backend.vapt.parsers.control_mapper import (
+        evaluate_cia_and_pii_impact, map_finding_to_control, map_finding_to_risk_category)
+    from src.backend.vapt.parsers.finding_schema import Finding as ParsedFinding
+    auth_user = _require_auth(request)
+    if not _MANUAL_IMPORT_TOKEN_RE.match(req.token or ""):
+        raise HTTPException(status_code=400, detail="Unknown import.")
+    db = SessionLocal()
+    try:
+        with force_master():
+            report = _manual_import_session(db, req.session_id, auth_user)
+            folder = _manual_imports_dir(report.id)
+            path = os.path.join(folder, f"{req.token}.json")
+            if not os.path.exists(path):
+                raise HTTPException(status_code=404, detail="This import was already merged or has expired: import the file again.")
+            with open(path, encoding="utf-8") as fh:
+                pending = json.load(fh)
+            if pending.get("session_id") != req.session_id:
+                raise HTTPException(status_code=400, detail="This import belongs to another session.")
+            found = pending.get("findings") or []
+            include = sorted({i for i in (req.include or []) if isinstance(i, int) and 0 <= i < len(found)})
+            if not include:
+                raise HTTPException(status_code=400, detail="Tick at least one vulnerability to merge.")
+            user = (auth_user or {}).get("username", "")
+            existing = _session_finding_keys(db, report)
+            latest = max((int(r["round"]) for r in _rt.load_rounds(getattr(report, "vapt_rounds_json", None))), default=1)
+            added, skipped, shots = [], 0, 0
+            file_instances = _file_instances(found)
+            for i in include:
+                f = found[i]
+                key = _mr.finding_key(f["title"], f["target"])
+                if _already_held(existing, key, f, file_instances):
+                    skipped += 1
+                    continue
+                _hold(existing, key, f.get("description"))
+                pf = ParsedFinding(
+                    title=f["title"], severity=f["severity"], severity_score=f.get("score"),
+                    cvss_vector=f.get("vector") or None, cve_list=list(f.get("refs") or []),
+                    target=f.get("target") or "", description=f.get("description") or "",
+                    remediation=f.get("recommendation") or "", evidence=f.get("poc") or "",
+                    source_tool="Manual entry", report_status="Closed" if f.get("status") == "Closed" else "")
+                # Classified as a scanned finding is (control, risk category,
+                # CIA impact), for the template's own fields; no text is added.
+                pf.control_id = map_finding_to_control(pf)
+                pf.category = map_finding_to_risk_category(pf)
+                pf.cia_impact, pf.is_pii_exposed = evaluate_cia_and_pii_impact(pf)
+                row = _manual_vapt_row(report, pf, user, f"Manual entry ({pending.get('file') or 'report'})",
+                                       fill_description=False)
+                db.add(row)
+                db.flush()
+                entries = []
+                for s in f.get("screenshots") or []:
+                    src = os.path.join(folder, os.path.basename(s.get("file") or ""))
+                    if not os.path.exists(src):
+                        continue
+                    with open(src, "rb") as fh:
+                        entries.append(_snap.store(report.id, row.id, fh.read(), s.get("ext") or "png",
+                                                   s.get("description") or "", source="report",
+                                                   source_file=pending.get("file") or "", added_by=user,
+                                                   round_no=latest))
+                if entries:
+                    row.poc_snapshots = _snap.dump(entries)
+                    shots += len(entries)
+                added.append(row.control_name)
+            if added:
+                report.status = "Pending Review"
+            db.commit()
+            _drop_manual_import(folder, req.token)
+            summary_dropped = bool(added) and _drop_stale_summary(report, latest)
+            log_system_event("FINDINGS_IMPORTED", "INFO",
+                             f"{len(added)} manual vulnerabilit{'y' if len(added) == 1 else 'ies'} merged from "
+                             f"{pending.get('file')} ({skipped} already in the session)",
+                             session_id=req.session_id, actor=user or "Auditor")
+            return {"success": True, "added": len(added), "skipped": skipped, "screenshots": shots,
+                    "summary_dropped": summary_dropped}
+    finally:
+        db.close()
+
+
+@router.delete("/findings/manual-import/{token}")
+def api_manual_import_discard(token: str, request: Request, session_id: str = Query(...)):
+    """Forgets a previewed import the auditor closed without merging."""
+    auth_user = _require_auth(request)
+    if not _MANUAL_IMPORT_TOKEN_RE.match(token or ""):
+        raise HTTPException(status_code=400, detail="Unknown import.")
+    db = SessionLocal()
+    try:
+        with force_master():
+            report = _manual_import_session(db, session_id, auth_user, running_check=False)
+            _drop_manual_import(_manual_imports_dir(report.id), token)
+            return {"success": True}
     finally:
         db.close()
 
@@ -2968,41 +3463,18 @@ def api_add_manual_vulnerability(req: ManualVulnerabilityRequest, request: Reque
                                source_tool="Manual entry",
                                remediation_actionable=_vapt_text(req.remediation_actionable, "Developer steps", 8000))
             map_findings_list([pf])
-            poc_lines = []
-            if target:
-                poc_lines.append(f"Target Host: {target}")
-            if [r for r in refs if r.startswith("CVE-")]:
-                poc_lines.append(f"CVE(s):      {', '.join(r for r in refs if r.startswith('CVE-'))}")
-            if [r for r in refs if r.startswith("CWE-")]:
-                poc_lines.append(f"CWE(s):      {', '.join(r for r in refs if r.startswith('CWE-'))}")
-            poc_lines.append("Scanner:     Manual entry (auditor)")
-            if pf.evidence:
-                poc_lines.append(f"Plugin Output:\n{pf.evidence}")
             user = (auth_user or {}).get("username", "")
-            is_info = pf.severity == "INFO"
-            key_title = re.sub(r"\s+", " ", title.lower())
-            row = Finding(
-                report_id=report.id, control_id=pf.control_id, control_name=title,
-                severity=pf.severity, severity_score=pf.severity_score or 0.0,
-                evidence_found=str(pf.severity_score or 0.0),
-                description=pf.description or title, gap_detected=pf.description or title,
-                evidence_snippet="\n".join(poc_lines),
-                recommendation=pf.remediation or "", reasoning="",
-                status="Informational" if is_info else "Non-Compliant",
-                source_files="Manual entry", category=pf.category or "", cia_impact=pf.cia_impact or "",
-                is_pii_exposed=bool(pf.is_pii_exposed), remediation_actionable=pf.remediation_actionable or "",
-                dedup_key=f"manual:{key_title}|target:{target.lower()}",
-                target=target or None, source_tool="Manual entry", confidence="Certain",
-                cvss_vector=pf.cvss_vector or None, cve_refs=", ".join(refs) or None,
-                human_verified=True, verified_by=user[:100] or None,
-                verified_date=datetime.now(timezone.utc).replace(tzinfo=None),
-            )
+            row = _manual_vapt_row(report, pf, user, "Manual entry")
             db.add(row)
             report.status = "Pending Review"
             db.commit()
+            from src.backend.vapt import retest as _rt
+            latest = max((int(r["round"]) for r in _rt.load_rounds(getattr(report, "vapt_rounds_json", None))), default=1)
+            summary_dropped = _drop_stale_summary(report, latest)
             log_system_event("FINDING_ADDED", "INFO", f"Vulnerability added by hand: {title}",
                              session_id=req.session_id, actor=user or "Auditor")
-            return {"success": True, "finding_id": row.id, "control_id": row.control_id}
+            return {"success": True, "finding_id": row.id, "control_id": row.control_id,
+                    "summary_dropped": summary_dropped}
     finally:
         db.close()
 
@@ -3194,6 +3666,9 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
             if req.final_reason is not None: finding.final_reason = req.final_reason
             # Custom heading override (VAPT + ISO): auditor-set title for UI and exported reports
             if req.custom_heading is not None: finding.custom_heading = req.custom_heading
+            # The fields the auditor added (Modify -> Add field); [] removes them.
+            if req.custom_fields is not None:
+                finding.custom_fields = json.dumps(req.custom_fields) if req.custom_fields else None
             # VAPT scanner fields, as the auditor corrected them. "" clears one.
             for _col in ("target", "source_tool", "confidence", "cvss_vector", "cve_refs",
                          "category", "cia_impact", "remediation_actionable"):
@@ -4497,6 +4972,7 @@ def api_export_docx(
                     "migration_dependency_flag": bool(f.migration_dependency_flag or False),
                     # Custom auditor heading (VAPT + ISO)
                     "custom_heading": f.custom_heading or "",
+                    "custom_fields": _custom_fields_of(f),
                     # VAPT only: resolved full path of the first uploaded image in source_files
                     "poc_image": next(
                         (_ev_path_lookup[fn] for fn in (f.source_files or "").split(",")
@@ -4508,6 +4984,8 @@ def api_export_docx(
                     "poc_snapshots": ([{"path": e["path"], "description": e.get("description") or ""}
                                        for e in _vapt_snapshot_entries(f, {}) if e.get("path")]
                                       if _is_vapt_only(report) else []),
+                    # The auditor's description of the scan image (poc_image).
+                    "poc_source_caption": _vapt_source_caption(f) if _is_vapt_only(report) else "",
                     # Policy vs Evidence split (RAG accuracy overhaul, Phase 5/6/7)
                     "policy_status": f.policy_status,
                     "policy_assessment": f.policy_assessment,
@@ -4701,6 +5179,63 @@ def _chat_control_reference(message, limit=6):
     return lines[:limit]
 
 
+def _chat_session_summary(findings, is_scan):
+    """The counts and lists a question about the session needs, worked out
+    here rather than left to the model: asked which vulnerabilities came from
+    the auditor's report, it named three of the five the context listed."""
+    if not findings:
+        return ""
+    from collections import Counter, OrderedDict
+    from src.backend.shared.finding_status import is_thrown_out
+    lines = []
+    if is_scan:
+        from src.backend.reports.export import _vapt_is_closed
+        kept = [f for f in findings if not is_thrown_out(f.status)]
+        thrown = [f for f in findings if is_thrown_out(f.status)]
+        opened = [f for f in kept if not _vapt_is_closed({"status": f.status, "final_result": f.final_result})]
+        order = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
+        sev = Counter(str(f.severity or "N/A").upper() for f in opened)
+        sev_txt = ", ".join(f"{k.title()} {sev[k]}" for k in order if sev.get(k)) or "none"
+        lines.append(f"Open vulnerabilities: {len(opened)} ({sev_txt}); closed: {len(kept) - len(opened)}; "
+                     f"rejected by the auditor: {len(thrown)}.")
+        is_manual = [str(getattr(f, "source_tool", "") or "").strip().lower() == "manual entry" for f in findings]
+        manual = [_finding_label(f) for f, m in zip(findings, is_manual) if m]
+        lines.append(f"Added by the auditor (Found by=Manual entry), {len(manual)}: "
+                     + ("; ".join(manual) if manual else "none") + ".")
+        tools = OrderedDict()
+        for f, m in zip(findings, is_manual):
+            if not m:
+                tools.setdefault(str(getattr(f, "source_tool", "") or "scanner").strip() or "scanner", []).append(
+                    _finding_label(f))
+        for tool, labels in tools.items():
+            lines.append(f"Found by {tool}, {len(labels)}: " + "; ".join(labels) + ".")
+    else:
+        verdicts = [(f, str(f.final_result or "").strip().upper() or _derive_final_result(f.status, None)) for f in findings]
+        counts = Counter(v for _f, v in verdicts)
+        lines.append("Verdicts: " + ", ".join(f"{k} {v}" for k, v in counts.most_common()) + ".")
+        nc = [_finding_label(f) for f, v in verdicts if v == "NON_COMPLIANT"]
+        lines.append(f"Non-compliant, {len(nc)}: " + ("; ".join(nc) if nc else "none") + ".")
+    return "Session summary (counted from the findings below):\n" + "\n".join("- " + ln for ln in lines)
+
+
+def _chat_finding_source(f):
+    """Where a scan finding came from, as the assistant is told: asked which
+    vulnerabilities came from the auditor's own report, it could only say it
+    did not know."""
+    tool = str(getattr(f, "source_tool", "") or "").strip()
+    files = str(getattr(f, "source_files", "") or "").strip()
+    if tool.lower() == "manual entry":
+        m = re.match(r"(?i)^manual entry \((.+)\)$", files)
+        return (f"Manual entry (imported from the auditor's report {m.group(1)})" if m
+                else "Manual entry (added by hand)")
+    return f"{tool or 'scanner'}" + (f" ({files})" if files else "")
+
+
+# The assistant's prompt and its app guide are in src/backend/prompts/assistant.py,
+# with every other prompt the app sends.
+from src.backend.prompts.assistant import APP_GUIDE as _APP_GUIDE, ASSISTANT_PROMPT  # noqa: E402
+
+
 def _chat_finding_line(f, is_scan):
     """One finding as the assistant is told about it.
 
@@ -4728,7 +5263,8 @@ def _chat_finding_line(f, is_scan):
             state = ("Closed" if _vapt_is_closed({"status": f.status, "final_result": f.final_result})
                      else "Open") + " vulnerability"
         return (f"• [{label}]: {state}, Severity={f.severity or 'N/A'}, "
-                f"Target={f.target or 'N/A'}, Auditor review={review}. Description: {detail}")
+                f"Target={f.target or 'N/A'}, Found by={_chat_finding_source(f)}, "
+                f"Auditor review={review}. Description: {detail}")
     verdict = str(f.final_result or "").strip().upper() or _derive_final_result(f.status, None)
     why = []
     pv = str(f.policy_validity or "").upper()
@@ -4785,44 +5321,32 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
 
         # 2. Gather real-time context from active session findings in DB
         findings_summary = []
+        _is_scan_session = False
+        _counted = ""
         report = db.query(AuditReport).filter(AuditReport.session_id == session_id).first()
         if report:
             findings = db.query(Finding).filter(Finding.report_id == report.id).all()
-            _is_scan = any(k in str(report.framework or "").upper() for k in ("VAPT", "PQC"))
+            _is_scan_session = any(k in str(report.framework or "").upper() for k in ("VAPT", "PQC"))
             for f in findings:
-                findings_summary.append(_chat_finding_line(f, _is_scan))
+                findings_summary.append(_chat_finding_line(f, _is_scan_session))
+            try:
+                _counted = _chat_session_summary(findings, _is_scan_session)
+            except Exception:
+                _counted = ""
 
         session_context_str = "\n".join(findings_summary) if findings_summary else "No active audit findings recorded yet for this session."
+        if _counted:
+            session_context_str = _counted + "\n\nThe findings:\n" + session_context_str
 
         control_refs = _chat_control_reference(user_message)
         control_ref_str = ("\nControl reference -- the controls named in the question, as this appliance's "
                            "catalogue defines them:\n" + "\n".join(control_refs) + "\n") if control_refs else ""
 
         # 3. Formulate prompt & invoke AI assistant
-        prompt_with_context = f"""You are the Lead Cyber Security Auditor & AI Personal Assistant for Shakthi Audit DB.
-Your role: Act as a helpful, intelligent personal AI compliance assistant. Help users understand audit concepts, how to use the workspace, upload evidence, interpret ISO 27001 / SOC 2 / VAPT controls, and review real-time findings for active session '{session_id}'.
-
-Active Session Context ({len(findings_summary)} findings recorded):
-{session_context_str}
-{control_ref_str}
-User Query: {user_message}
-
-ANSWER STYLE -- follow exactly:
-- LEAD WITH THE ANSWER. First sentence answers the question directly. No preamble,
-  no "Certainly", no restating the question back, no describing what you are about to do.
-- BE SHORT. 2-4 sentences for a normal question. Use a short bullet list only when the
-  answer really is a list (e.g. several findings, several steps); never more than 6 bullets.
-- BE SPECIFIC TO THIS SESSION. When the question is about the audit, cite the actual
-  control ids, findings and file names from the context above rather than describing
-  ISO 27001 in general terms.
-- SAY WHAT YOU DO NOT KNOW. If the context above does not contain the answer, say so in
-  one sentence instead of filling the gap with generic compliance prose.
-- CONTROL NAMES COME FROM THIS APPLIANCE'S CATALOGUE. When you say what a control number
-  is or covers, take it from the Control reference above and keep its title word for word.
-  Where the reference says the catalogue has no control with that number, say so and do
-  not describe one; never work out what a number covers from memory.
-- NO FILLER. Drop "It is important to note", "As an AI", "In conclusion", and closing
-  offers of further help."""
+        prompt_with_context = ASSISTANT_PROMPT.format(
+            session_id=session_id, finding_count=len(findings_summary),
+            session_context=session_context_str, control_reference=control_ref_str,
+            app_guide=_APP_GUIDE, user_message=user_message)
 
         assistant_reply = ""
         try:
@@ -4864,14 +5388,26 @@ ANSWER STYLE -- follow exactly:
                     "such as **ISO/IEC 27001:2022**, **SOC 2 Type II**, or **DPDP/GDPR**.\n\n"
                     "Its primary goal is to identify compliance gaps, verify evidence, and ensure data protection."
                 )
-            elif any(q in msg_lower for q in ["how to upload", "upload evidence", "how to scan", "where to upload", "how to start"]):
+            elif any(q in msg_lower for q in ["manual pentest", "manual report", "manual finding", "import manual",
+                                              "my own report", "found by hand", "manual vulnerab"]):
                 assistant_reply = (
-                    "Here is how to upload evidence and execute an audit evaluation in your workspace:\n\n"
-                    "1. **Navigate to Scan Workspace**: Click on the **Scan Workspace** tab in the main header.\n"
-                    "2. **Upload Documents**: Drag and drop policy documents, PDFs, DOCX, or logs into the evidence upload box.\n"
-                    "3. **Run Audit Evaluation**: Select your Target Framework (e.g. ISO 27001:2022) and click **Step 3: Run RAG Scan**.\n"
-                    "4. **Commit Records**: Review generated findings and click **Save to Shakthi DB** to finalize."
+                    "In the **Audit Records & Findings** tab of a VAPT session, click **Import manual findings** and "
+                    "choose your report (Word, PDF, Excel or CSV). The vulnerabilities read from it are shown as written; "
+                    "tick the ones to keep and click **Merge into this session**. They are added beside the scanner's "
+                    "findings, marked Manual entry, with their screenshots. **Template (.xlsx)** downloads a template, "
+                    "and **+ Add vulnerability** adds one at a time."
                 )
+            elif any(q in msg_lower for q in ["how to upload", "upload evidence", "how to scan", "where to upload", "how to start"]):
+                # The page's own names: this sent the auditor to a "Step 3 ... RAG Scan" button the page does not have.
+                assistant_reply = (
+                    "Here is how to upload evidence and run an audit in your workspace:\n\n"
+                    "1. **Scan Workspace** tab: drag and drop your evidence (PDF, DOCX, XLSX, CSV, logs) into the upload box.\n"
+                    "2. Choose the mode -- **Scanner** for VAPT / PQC scan files, **Quick Audit** or **Deep Audit** for ISO 27001 "
+                    "and the other frameworks -- and click **Run Audit Scan**.\n"
+                    "3. **Audit Records & Findings** tab: review the findings and click **Save to Shakthi DB**."
+                )
+            elif any(q in msg_lower for q in ["how do i", "how to ", "where do i", "where is the", "where can i"]):
+                assistant_reply = "The model is not answering right now. From the app guide:\n\n" + _APP_GUIDE.split("\n", 1)[1]
             elif any(q in msg_lower for q in ["iso 27001", "iso27001", "what is iso"]):
                 assistant_reply = (
                     "**ISO/IEC 27001:2022** is the global standard for Information Security Management Systems (ISMS).\n\n"
@@ -4882,8 +5418,21 @@ ANSWER STYLE -- follow exactly:
                     "• **Technological Controls** (A.8: 34 controls)"
                 )
             elif any(q in msg_lower for q in ["gap", "summarize", "non-compliant", "finding", "findings", "result"]):
-                gaps = [f for f in findings_summary if "NON_COMPLIANT" in f or "Non-Compliant" in f]
-                if gaps:
+                if _is_scan_session:
+                    # A scan's findings are open or closed vulnerabilities, not
+                    # compliant controls: none read as "NON_COMPLIANT", so a
+                    # session of open vulnerabilities was called all COMPLIANT.
+                    opened = [f for f in findings_summary if "Open vulnerability" in f]
+                    assistant_reply = (f"Session `{session_id}` has {len(opened)} open vulnerabilit"
+                                       f"{'y' if len(opened) == 1 else 'ies'} of {len(findings_summary)} finding(s)"
+                                       + (":\n\n" + "\n".join(opened[:8]) if opened else ".")) if findings_summary else (
+                        f"No findings have been recorded yet for session `{session_id}`.")
+                    gaps = None
+                else:
+                    gaps = [f for f in findings_summary if "NON_COMPLIANT" in f or "Non-Compliant" in f]
+                if gaps is None:
+                    pass
+                elif gaps:
                     assistant_reply = f"Here is the real-time summary of non-compliant gaps for session `{session_id}` ({len(gaps)} total):\n\n" + "\n".join(gaps[:5])
                 elif findings_summary:
                     assistant_reply = f"All {len(findings_summary)} evaluated controls for session `{session_id}` are currently **COMPLIANT**!"
@@ -5154,6 +5703,7 @@ def api_export_pdf(
                     "migration_dependency_flag": bool(f.migration_dependency_flag or False),
                     # Custom auditor heading (VAPT + ISO)
                     "custom_heading": f.custom_heading or "",
+                    "custom_fields": _custom_fields_of(f),
                     # VAPT only: resolved full path of the first uploaded image in source_files
                     "poc_image": next(
                         (_ev_path_lookup_pdf[fn] for fn in (f.source_files or "").split(",")
@@ -5165,6 +5715,8 @@ def api_export_pdf(
                     "poc_snapshots": ([{"path": e["path"], "description": e.get("description") or ""}
                                        for e in _vapt_snapshot_entries(f, {}) if e.get("path")]
                                       if _is_vapt_only(report) else []),
+                    # The auditor's description of the scan image (poc_image).
+                    "poc_source_caption": _vapt_source_caption(f) if _is_vapt_only(report) else "",
                     # Policy vs Evidence split (RAG accuracy overhaul, Phase 5/6/7)
                     "policy_status": f.policy_status,
                     "policy_assessment": f.policy_assessment,

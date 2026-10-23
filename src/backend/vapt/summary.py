@@ -99,82 +99,10 @@ def summarise_findings(findings: List[Dict]) -> Dict:
     }
 
 
-_PQC_PROMPT = """You are a cryptography consultant writing the executive summary of a
-Post-Quantum Cryptography (PQC) Readiness Assessment for a client's management.
-
-These are the VERIFIED facts of this assessment. They come from the deterministic
-PQC parser and are already correct -- use them, do not recompute them, and do not
-contradict them:
-
-Total findings: {total}
-Quantum readiness: {q_vulnerable} quantum-vulnerable, {q_weak} classically weak, {q_safe} quantum-safe
-By severity: CRITICAL {critical}, HIGH {high}, MEDIUM {medium}, LOW {low}, INFO {info}
-Algorithms observed: {algorithms}
-Asset categories: {asset_categories}
-Assets in scope: {hosts}
-
-Findings observed:
-{titles}
-
-Write TWO things about THIS assessment:
-
-1. "overview" -- 3 to 5 sentences for management. State what was assessed, the
-   organisation's quantum readiness posture, and which specific algorithms or asset
-   classes carry the most exposure. Reference the "Harvest Now, Decrypt Later" risk
-   only where long-lived or externally exposed data is genuinely implicated by the
-   findings above.
-
-2. "recommendations" -- 3 to 5 prioritised migration actions for THIS assessment,
-   most urgent first, each tracing to a finding listed above. Name the actual
-   algorithm and its NIST replacement (FIPS 203 ML-KEM for key exchange, FIPS 204
-   ML-DSA for signatures) where the findings support it. Do NOT write generic advice
-   like "follow NIST PQC standards" -- that is what this is replacing.
-
-RULES, followed exactly:
-  - Do not invent an algorithm, asset, count or standard that is not listed above.
-  - Do not restate the counts as a list; write prose.
-  - No filler ("It is important to note", "In conclusion"), no closing offer of help.
-  - Output ONLY a JSON object, no other text, in exactly this shape:
-    {{"overview": "...", "recommendations": "..."}}
-"""
-
-
-_PROMPT = """You are a senior penetration tester writing the executive summary of a
-vulnerability assessment report for a client's management.
-
-These are the VERIFIED facts of this scan. They come from the scanners themselves
-and are already correct -- use them, do not recompute them, and do not contradict
-them:
-
-Total findings: {total}
-By severity: CRITICAL {critical}, HIGH {high}, MEDIUM {medium}, LOW {low}, INFO {info}
-Hosts in scope: {hosts}
-Tools used: {tools}
-CVEs identified: {cves}
-
-Findings observed (each with its own CVE/CWE references in brackets):
-{titles}
-
-Write TWO things about THIS scan:
-
-1. "overview" -- 3 to 5 sentences for management. State what was assessed, what the
-   overall security posture looks like, and the most serious themes actually present
-   in the findings above. Name the real issues. If the scan is clean or only
-   informational, say so plainly rather than manufacturing alarm.
-
-2. "recommendations" -- 3 to 5 prioritised, concrete actions for THIS scan, most
-   urgent first. Each must trace to a finding listed above. Do NOT write generic
-   advice like "follow OWASP guidelines" or "implement secure SDLC" -- that is what
-   this is replacing.
-
-RULES, followed exactly:
-  - Do not invent a host, CVE, tool, count or vulnerability that is not listed above.
-  - A CVE or CWE belongs only to the finding it is listed with; never cite it for another.
-  - Do not restate the severity counts as a list; write prose.
-  - No filler ("It is important to note", "In conclusion"), no closing offer of help.
-  - Output ONLY a JSON object, no other text, in exactly this shape:
-    {{"overview": "...", "recommendations": "..."}}
-"""
+# The prompts are in src/backend/prompts/vapt_report.py, with every other
+# prompt the app sends.
+from src.backend.prompts.vapt_report import EXECUTIVE_SUMMARY_PROMPT as _PROMPT  # noqa: E402
+from src.backend.prompts.vapt_report import PQC_EXECUTIVE_SUMMARY_PROMPT as _PQC_PROMPT  # noqa: E402
 
 
 def _extract_json_object(raw: str):

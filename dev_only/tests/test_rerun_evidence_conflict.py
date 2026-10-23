@@ -224,3 +224,31 @@ def test_resume_gets_its_own_guard_rather_than_an_exemption():
     assert "if req.is_resume:" in src
     assert "_resume_conflict(" in src
     assert "_rerun_conflict(" in src
+
+
+# ── vulnerabilities added by hand ────────────────────────────────────────────
+# Their source is "Manual entry" or "Manual entry (the auditor's report.docx)",
+# never one of the session's evidence files. Read as one, it was always
+# "missing": every later scan or retest of a VAPT session holding a manual
+# finding was refused (e2e v20), and the page had no way to go on.
+
+def test_a_vulnerability_added_by_hand_cites_no_evidence_file(session):
+    db, rep, rid = session
+    _evidence(db, rid, "scan.nessus")
+    _finding(db, rid, "VAPT-14", "scan.nessus", verified=True)
+    with force_master():
+        db.add(Finding(report_id=rid, control_id="VAPT-4", status="Non-Compliant", source_tool="Manual entry",
+                       source_files="Manual entry (pentest report.docx)", human_verified=True))
+        db.add(Finding(report_id=rid, control_id="VAPT-1", status="Non-Compliant", source_tool="Manual entry",
+                       source_files="Manual entry", human_verified=True))
+        db.commit()
+    assert _conflict(db, rid) is None
+
+
+def test_the_page_offers_re_run_anyway():
+    import io
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    js = io.open(os.path.join(root, "src", "frontend", "app.js"), encoding="utf-8").read()
+    guard = js[js.index('_guard.reason === "evidence_changed_since_verified_findings"'):]
+    assert "confirm(" in guard[:600] and "confirm_rerun: true" in guard[:900]

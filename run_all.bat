@@ -22,14 +22,24 @@ if exist "%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin\docker.exe" (
     set "PATH=%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin;%PATH%"
 )
 
-:: ShaktiDB password, from .env (see .env.example). It used to be written into
-:: this script. Loaded here, before anything starts, so the Postgres container
-:: below AND the uvicorn process started at the end both inherit it.
+:: Settings, from .env (see .env.example): every KEY=VALUE line in it -- the
+:: ShaktiDB password, the LLM's address, the context size... Loaded here, before
+:: anything starts, so the Postgres container, the model servers and the
+:: uvicorn process started at the end all see them. A setting .env does not
+:: give (or leaves empty) keeps the default this script sets below with
+:: "if not defined". Lines starting with # are comments.
 if exist "%~dp0.env" (
     for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%~dp0.env") do (
-        if /i "%%A"=="POSTGRES_PASSWORD" set "POSTGRES_PASSWORD=%%B"
+        if not "%%B"=="" (
+            set "%%A=%%B"
+            echo [i] .env sets %%A
+        )
     )
 )
+:: "auto" in .env -- or a setting .env leaves out -- for these: worked out on
+:: this machine below (its cores, its RAM, the model files on its disk). What
+:: each became is listed before the model servers start.
+for %%K in (LLM_SLOTS LLM_THREADS EMBED_THREADS MODEL_FILE EMBED_FILE LLM_NUM_CTX) do call :AutoSetting %%K
 title AISecurityAudit - Start All Local Services
 echo ==================================================
 echo   AISecurityAudit: Unified Single-Click Launcher
@@ -121,10 +131,10 @@ for /f "tokens=*" %%c in ('powershell -NoProfile -Command "(Get-CimInstance Win3
 if "%PHYSICAL_CORES%"=="" set /a PHYSICAL_CORES=%NUMBER_OF_PROCESSORS% / 2
 if %PHYSICAL_CORES% LSS 1 set PHYSICAL_CORES=4
 
-set /a LLM_THREADS=%NUMBER_OF_PROCESSORS%
+if not defined LLM_THREADS set /a LLM_THREADS=%NUMBER_OF_PROCESSORS%
 if %LLM_THREADS% LSS 1 set LLM_THREADS=4
 
-set /a EMBED_THREADS=%NUMBER_OF_PROCESSORS%
+if not defined EMBED_THREADS set /a EMBED_THREADS=%NUMBER_OF_PROCESSORS%
 if %EMBED_THREADS% LSS 1 set EMBED_THREADS=4
 
 :: Calculate parallel LLM slots and the total context pool.
@@ -145,6 +155,13 @@ if "%MIN_CTX_PER_REQUEST%"=="" set MIN_CTX_PER_REQUEST=32768
 
 :: Model chosen BEFORE the slot maths below, which needs its real size on disk.
 :: engines\models first; the top folder is where an older setup keeps them.
+:: MODEL_FILE / EMBED_FILE in .env name a file outright (a full path, or one
+:: relative to this folder).
+:: Made a full path: llama-server starts in its own folder (start /d), where a
+:: relative one would not be found. This script runs in its own folder (cd /d
+:: above), so %%~fF resolves a relative path against it.
+if defined MODEL_FILE for %%F in ("%MODEL_FILE%") do set "MODEL_FILE=%%~fF"
+if defined MODEL_FILE goto MODEL_FILE_CHOSEN
 set "MODEL_FILE=%~dp0engines\models\gemma-4-12B-it-Q8_0.gguf"
 if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0engines\models\gemma-4-12b-it-Q8_0.gguf"
 if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0gemma-4-12B-it-Q8_0.gguf"
@@ -153,8 +170,12 @@ if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0engines\models\gemma-2-9b-it-Q8
 if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0gemma-2-9b-it-Q8_0.gguf"
 if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0engines\models\google_gemma-4-E4B-it-Q4_K_M.gguf"
 if not exist "%MODEL_FILE%" set "MODEL_FILE=%~dp0google_gemma-4-E4B-it-Q4_K_M.gguf"
+:MODEL_FILE_CHOSEN
+if defined EMBED_FILE for %%F in ("%EMBED_FILE%") do set "EMBED_FILE=%%~fF"
+if defined EMBED_FILE goto EMBED_FILE_CHOSEN
 set "EMBED_FILE=%~dp0engines\models\nomic-embed-text-v1.5.f16.gguf"
 if not exist "%EMBED_FILE%" set "EMBED_FILE=%~dp0nomic-embed-text-v1.5.f16.gguf"
+:EMBED_FILE_CHOSEN
 
 :: The model size is MEASURED, not assumed. This reserved a flat 4.5GB for
 :: "model and OS", which is about right for E4B (5.1GB) and badly wrong for
@@ -179,9 +200,13 @@ for /f "usebackq delims=" %%R in (`powershell -NoProfile -Command ^
   "Write-Output $s"`) do set RAM_SLOTS=%%R
 if "%RAM_SLOTS%"=="" set RAM_SLOTS=2
 
-if "%LLM_SLOTS%"=="" set LLM_SLOTS=%PHYSICAL_CORES%
+:: LLM_SLOTS in .env is used as given: an override for hardware you have
+:: load-tested, so the RAM cap above does not lower it.
+if defined LLM_SLOTS goto LLM_SLOTS_CHOSEN
+set LLM_SLOTS=%PHYSICAL_CORES%
 if "%LLM_SLOTS%"=="" set LLM_SLOTS=4
 if %RAM_SLOTS% LSS %LLM_SLOTS% set LLM_SLOTS=%RAM_SLOTS%
+:LLM_SLOTS_CHOSEN
 if %LLM_SLOTS% LSS 1 set LLM_SLOTS=1
 
 set /a LLM_TOTAL_CTX=%LLM_SLOTS% * %MIN_CTX_PER_REQUEST%
@@ -192,27 +217,74 @@ set /a LLM_TOTAL_CTX=%LLM_SLOTS% * %MIN_CTX_PER_REQUEST%
 :: Because llama-server then reports the WHOLE pool as each slot's n_ctx,
 :: LLM_NUM_CTX is pinned below so the app budgets prompts against the real
 :: per-request share rather than the full pool.
-set LLM_NUM_CTX=%MIN_CTX_PER_REQUEST%
+if not defined LLM_NUM_CTX set LLM_NUM_CTX=%MIN_CTX_PER_REQUEST%
 
+:: Which model servers this script starts itself. LLM_HOSTS (the answer
+:: model) and EMBEDDING_HOST (the embeddings) in .env can point the app at
+:: another engine's server -- Kompact AI's, say. Then llama.cpp's own server
+:: for that job is not started: it would hold the model's RAM for nothing.
+:: Left out of .env, or naming llama.cpp's own port (11434 / 11435), both
+:: start as always.
+set "START_LOCAL_LLM=1"
+if defined LLM_HOSTS (
+    echo %LLM_HOSTS%| findstr /C:"11434" >nul || set "START_LOCAL_LLM=0"
+)
+if not defined EMBEDDING_HOST set "EMBEDDING_HOST=http://127.0.0.1:11435"
+set "START_LOCAL_EMBED=1"
+echo %EMBEDDING_HOST%| findstr /C:"11435" >nul || set "START_LOCAL_EMBED=0"
+if not defined REDIS_PORT set REDIS_PORT=6380
+if not defined REDIS_URL set "REDIS_URL=redis://127.0.0.1:%REDIS_PORT%/0"
+:: Resource guard thresholds: lowered so audits aren't paused or blocked prematurely on tight host RAM.
+:: 2% free / 0.5GB absolute floor prevents OOM while avoiding false alarms on 16GB machines.
+if not defined RESOURCE_GUARD_CRITICAL_PERCENT set RESOURCE_GUARD_CRITICAL_PERCENT=2
+if not defined RESOURCE_GUARD_CRITICAL_FLOOR_GB set RESOURCE_GUARD_CRITICAL_FLOOR_GB=0.5
+if not defined RESOURCE_GUARD_WARN_PERCENT set RESOURCE_GUARD_WARN_PERCENT=5
 
-
-
+:: Every setting this launch uses, as .env names them, so what the machine runs
+:: with can be read off this window (and the log) at a glance.
+set "_SHOW_LLM_HOSTS=%LLM_HOSTS%"
+if not defined LLM_HOSTS set "_SHOW_LLM_HOSTS=http://127.0.0.1:11434 (default)"
+echo.
+echo [i] Settings in use -- from .env; "(auto)" = worked out on this machine:
+echo     LLM_HOSTS=%_SHOW_LLM_HOSTS%
+echo     EMBEDDING_HOST=%EMBEDDING_HOST%
+echo     MIN_CTX_PER_REQUEST=%MIN_CTX_PER_REQUEST%
+echo     LLM_NUM_CTX=%LLM_NUM_CTX%%LLM_NUM_CTX_AUTO%
+echo     LLM_SLOTS=%LLM_SLOTS%%LLM_SLOTS_AUTO%
+echo     LLM_THREADS=%LLM_THREADS%%LLM_THREADS_AUTO%
+echo     EMBED_THREADS=%EMBED_THREADS%%EMBED_THREADS_AUTO%
+echo     MODEL_FILE=%MODEL_FILE%%MODEL_FILE_AUTO%
+echo     EMBED_FILE=%EMBED_FILE%%EMBED_FILE_AUTO%
+echo     REDIS_PORT=%REDIS_PORT%
+echo     RESOURCE_GUARD_CRITICAL_PERCENT=%RESOURCE_GUARD_CRITICAL_PERCENT%
+echo     RESOURCE_GUARD_CRITICAL_FLOOR_GB=%RESOURCE_GUARD_CRITICAL_FLOOR_GB%
+echo     RESOURCE_GUARD_WARN_PERCENT=%RESOURCE_GUARD_WARN_PERCENT%
 
 echo.
+if "%START_LOCAL_LLM%"=="0" goto SKIP_LOCAL_LLM
 echo [3/6] Starting llama.cpp LLM Server (%PHYSICAL_CORES% Physical Cores -^> %LLM_SLOTS% Slots x %MIN_CTX_PER_REQUEST% tokens = %LLM_TOTAL_CTX% Fluid Shared Pool / 8-bit KV Cache)...
 start "Llama LLM Server" /d "%LLAMA_DIR%" /min "%LLAMA_SERVER_EXE%" --port 11434 -m "%MODEL_FILE%" -c %LLM_TOTAL_CTX% -np %LLM_SLOTS% -t %LLM_THREADS% -b 2048 -ub 512 --flash-attn on --cont-batching --kv-unified -ctk q8_0 -ctv q8_0
+goto LOCAL_LLM_DONE
+:SKIP_LOCAL_LLM
+echo [3/6] Answer model: %LLM_HOSTS% ^(LLM_HOSTS, from .env^) -- llama.cpp's own LLM server is not started.
+:LOCAL_LLM_DONE
 
 echo.
+if "%START_LOCAL_EMBED%"=="0" goto SKIP_LOCAL_EMBED
 echo [4/6] Starting llama.cpp Embedding Server (Port 11435 with %EMBED_THREADS% threads)...
 start "Llama Embedding Server" /d "%LLAMA_DIR%" /min "%LLAMA_SERVER_EXE%" --port 11435 -m "%EMBED_FILE%" -t %EMBED_THREADS% --embedding
+goto LOCAL_EMBED_DONE
+:SKIP_LOCAL_EMBED
+echo [4/6] Embeddings: %EMBEDDING_HOST% ^(EMBEDDING_HOST, from .env^) -- llama.cpp's own embedding server is not started.
+:LOCAL_EMBED_DONE
 
 echo.
-echo [5/6] Starting Database ^& Live Telemetry (SQLite / PostgreSQL ^& Redis Port 6380)...
+echo [5/6] Starting Database ^& Live Telemetry (SQLite / PostgreSQL ^& Redis Port %REDIS_PORT%)...
 :: engines\redis first; tools\redis is where an older setup keeps it.
 set "REDIS_DIR=%~dp0engines\redis"
 if not exist "%REDIS_DIR%\redis-server.exe" set "REDIS_DIR=%~dp0tools\redis"
 if exist "%REDIS_DIR%\redis-server.exe" (
-    start "Windows Redis Server" /d "%REDIS_DIR%" /min "%REDIS_DIR%\redis-server.exe" --port 6380
+    start "Windows Redis Server" /d "%REDIS_DIR%" /min "%REDIS_DIR%\redis-server.exe" --port %REDIS_PORT%
 )
 docker ps > nul 2>&1
 if %errorlevel% equ 0 (
@@ -242,21 +314,13 @@ echo Waiting 12 seconds for models to load in RAM...
 timeout /t 12 >nul 2>&1 || ping 127.0.0.1 -n 13 >nul
 
 set LLM_BACKEND=llama.cpp
-set EMBEDDING_HOST=http://127.0.0.1:11435
-set OLLAMA_KEEP_ALIVE=24h
-set OLLAMA_NUM_PARALLEL=4
-set OLLAMA_MAX_LOADED_MODELS=3
+:: EMBEDDING_HOST and REDIS_URL are set above, before their servers start.
 :: MAX_CONCURRENT_AUDITS is NOT set here: the app sizes it from the hardware
 :: (bg_state.current_audit_limit: about 2 physical cores per audit, capped by
 :: the model's slots) -- 2 on a 4-core machine. This used to set slots x 2 = 8,
 :: admitting four times what a 4-core box can run comfortably. Set it yourself
 :: only for hardware you have load-tested.
-set REDIS_URL=redis://127.0.0.1:6380/0
-:: Resource guard thresholds: lowered so audits aren't paused or blocked prematurely on tight host RAM.
-:: 2% free / 0.5GB absolute floor prevents OOM while avoiding false alarms on 16GB machines.
-set RESOURCE_GUARD_CRITICAL_PERCENT=2
-set RESOURCE_GUARD_CRITICAL_FLOOR_GB=0.5
-set RESOURCE_GUARD_WARN_PERCENT=5
+:: The resource guard thresholds are set above, with the other settings.
 :: JWT_SECRET intentionally not set here -- that hardcoded value was a real,
 :: exploitable credential (forge any session, including admin) once committed
 :: to source control. src/backend/api/login.py generates and persists a
@@ -304,6 +368,17 @@ python -u -m uvicorn src.backend.main:app --host 0.0.0.0 --port 8000 2>&1 | powe
 echo.
 echo [i] Server process stopped. Press any key to close this window...
 pause
+exit /b
+
+:: ── A setting .env gives as "auto", or leaves out ────────────────────────────
+:: %1 names it. "auto" is cleared, so the "if not defined" defaults below the
+:: .env loading work the value out on this machine; and either way it is marked
+:: "(auto)" in the list of settings in use. Called once per name at the top.
+:AutoSetting
+call set "_AUTO_VALUE=%%%~1%%"
+if /i "%_AUTO_VALUE%"=="auto" set "%~1="
+if not defined %~1 set "%~1_AUTO= (auto)"
+set "_AUTO_VALUE="
 exit /b
 
 :: ── AUTO-BACKUP: snapshot shakthidb_master BEFORE anything else touches it ──

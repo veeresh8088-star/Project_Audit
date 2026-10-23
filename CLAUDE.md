@@ -125,7 +125,9 @@ src/backend/api/audit.py        /audit/start (admission: hardware limit AND lice
                                 findings serialisation, evidence add/delete (409 while running)
 src/backend/api/controls.py     scope parsing: /controls/parse-scope-excel (read-only)
 src/backend/iso/steps.py        LangGraph: retrieve -> generate -> validate -> reflect
-src/backend/iso/prompts.py      prompt templates; XML reply parsing
+src/backend/prompts/            EVERY prompt sent to the model, one file per area (index in
+                                __init__.py); text pinned by test_prompts_in_one_place.py
+src/backend/iso/prompts.py      the audit chains: fill the judging prompts; XML reply parsing
 src/backend/iso/checker.py      grounding gates + post_process (the COMPLIANT rule)
 src/backend/iso/search.py       embeddings, chunk retrieval, .embeddings_cache.pkl
 src/backend/jobs/runner.py      ISO worker (_run_ollama_bg); VAPT/PQC (_run_fast_technical_vapt_bg)

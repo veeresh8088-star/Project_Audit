@@ -162,6 +162,39 @@ def push_control_metrics(session_id: str, prompt_tokens: int, comp_tokens: int, 
         logger.warning(f"[Redis] push_control_metrics failed: {e}")
 
 
+def push_session_usage(session_id: str, prompt_tokens: int, comp_tokens: int, latency_sec: float):
+    """Model tokens and time a run spent outside any control: an ISO audit's
+    first step (the documents' scope), or a whole VAPT/PQC scan with its AI
+    recommendations. Counted in the session's and the global totals, never as a
+    control -- "Avg / Control" stays the controls' own time."""
+    r = _get_redis()
+    if not r:
+        return
+    try:
+        total_tokens = int(prompt_tokens or 0) + int(comp_tokens or 0)
+        latency_sec = float(latency_sec or 0.0)
+        pipe = r.pipeline()
+        prefix = f"session:{session_id}"
+        pipe.incrby(f"{prefix}:tokens",        total_tokens)
+        pipe.incrby(f"{prefix}:prompt_tokens", int(prompt_tokens or 0))
+        pipe.incrby(f"{prefix}:comp_tokens",   int(comp_tokens or 0))
+        pipe.incrbyfloat(f"{prefix}:latency_sec", latency_sec)
+        pipe.incrbyfloat(f"{prefix}:other_latency_sec", latency_sec)
+        pipe.set(f"{prefix}:updated_at", _ts())
+        for key in [
+            f"{prefix}:tokens", f"{prefix}:prompt_tokens", f"{prefix}:comp_tokens",
+            f"{prefix}:latency_sec", f"{prefix}:other_latency_sec", f"{prefix}:updated_at",
+        ]:
+            pipe.expire(key, SESSION_TTL)
+        pipe.incrby("global:tokens", total_tokens)
+        pipe.incrbyfloat("global:latency_sec", latency_sec)
+        pipe.expire("global:tokens", SESSION_TTL)
+        pipe.expire("global:latency_sec", SESSION_TTL)
+        pipe.execute()
+    except Exception as e:
+        logger.warning(f"[Redis] push_session_usage failed: {e}")
+
+
 def push_error(session_id: str):
     """Increment error counter for this session and globally."""
     r = _get_redis()
@@ -206,59 +239,77 @@ def session_done(session_id: str, status: str = "done"):
         logger.warning(f"[Redis] session_done failed: {e}")
 
 
+def _lat_str(sec):
+    if sec is None:
+        return None
+    mins = int(sec // 60)
+    secs = round(sec % 60, 1)
+    return f"{mins}m {secs}s" if mins > 0 else f"0m {secs}s"
+
+
+def _live_active_ids(r):
+    """The ids of sessions running now, the dead ones pruned.
+
+    Membership is added by session_start() and removed by session_done(). A
+    process killed between the two leaves its id behind forever, and the set is
+    not just a display: llm_client.py sizes every LLM timeout as
+    max(600, len(active)*180). Measured on this box, it had reached 425
+    "active" audits with nothing running -- a 21-hour timeout, which means a
+    wedged model server is never caught.
+
+    An id is dead if its per-session keys have expired (they carry a TTL, the
+    set membership does not), or if its own status says it finished. Pruning
+    here keeps the count honest for every reader."""
+    active_ids = r.smembers("global:active_sessions") or set()
+    stale = set()
+    for sid in active_ids:
+        st = r.get(f"session:{sid}:status")
+        if st is None or str(st).lower() in ("done", "failed", "completed", "stopped", "error", "paused"):
+            stale.add(sid)
+    if stale:
+        try:
+            r.srem("global:active_sessions", *stale)
+            logger.info(f"[Redis] pruned {len(stale)} stale session id(s) from global:active_sessions")
+        except Exception:
+            pass
+    return active_ids - stale
+
+
 def get_live_metrics(limit: int = 500) -> dict:
-    """
-    Read all live metrics from Redis for the Admin Dashboard KPI panel.
-    Returns a dict with global totals and per-session active session details.
-    Falls back to empty/zero values if Redis is not available.
+    """The admin's Live Server Metrics (Redis Stream) panel.
+
+    Each session Redis measured (kept 24 h): its model tokens and time, files
+    and controls. Then the sessions the database holds that have no measurement
+    -- they ran before measurements were kept, over 24 h ago, or while Redis was
+    down. Their tokens and time are not known, and are reported as not known
+    (is_estimated): a per-finding formula used to fill them in (350 tokens,
+    1.5 s), and gave a session never run 350 tokens, 1 control and one file.
+
+    The totals are the measured rows' own, so they add up to what the table
+    shows. "Avg / Control" is the controls' model time over the controls: the
+    time a run spends outside them (an ISO audit's first scope step, a VAPT
+    scan) is in the totals, not in that average -- divided by every row's
+    controls, measured or not, it read 1 s for a 137 s control.
+
+    Newest first: the page shows the first 25, and sorted oldest first, the
+    session just run was not among them.
     """
     r = _get_redis()
     if not r:
         db_sessions = _fetch_db_completed_sessions(set(), limit=limit)
+        db_sessions.sort(key=lambda s: s.get("updated_at", ""), reverse=True)
         return {
             "redis_available": False,
-            "global_tokens": sum(s["tokens"] for s in db_sessions),
-            "global_latency_sec": 0.0,
-            "global_latency_str": "0m 0.0s",
-            "avg_latency_per_ctrl_str": "0m 0.0s",
-            "global_files": sum(s["files"] for s in db_sessions),
-            "global_errors": 0,
-            "active_sessions": db_sessions
+            "global_tokens": None,
+            "global_latency_sec": None,
+            "global_latency_str": None,
+            "avg_latency_per_ctrl_str": None,
+            "global_files": None,
+            "global_errors": None,
+            "active_sessions": db_sessions,
         }
     try:
-        global_tokens  = int(r.get("global:tokens") or 0)
-        global_latency = float(r.get("global:latency_sec") or 0.0)
-        global_files   = int(r.get("global:files") or 0)
-        global_errors  = int(r.get("global:errors") or 0)
-
-        active_ids = r.smembers("global:active_sessions") or set()
-
-        # ── Self-heal the active set ─────────────────────────────────────
-        # Membership is added by session_start() and removed by session_done().
-        # A process killed between the two leaves its id behind forever, and the
-        # set is not just a display: llm_client.py sizes every LLM timeout as
-        # max(600, len(active)*180). Measured on this box, it had reached 425
-        # "active" audits with nothing running -- a 21-hour timeout, which means
-        # a wedged model server is never caught.
-        #
-        # An id is dead if its per-session keys have expired (they carry a TTL,
-        # the set membership does not), or if its own status says it finished.
-        # Pruning here keeps the count honest for every reader.
-        _stale = set()
-        for _sid in active_ids:
-            _st = r.get(f"session:{_sid}:status")
-            if _st is None or str(_st).lower() in ("done", "failed", "completed", "stopped"):
-                _stale.add(_sid)
-        if _stale:
-            try:
-                r.srem("global:active_sessions", *_stale)
-                logger.info(f"[Redis] pruned {len(_stale)} stale session id(s) "
-                            f"from global:active_sessions")
-            except Exception:
-                pass
-            active_ids = active_ids - _stale
-
-        # ── Build session rows: active first, then completed ──────────────────
+        active_ids = _live_active_ids(r)
         sessions = []
         seen_sids = set()
 
@@ -270,21 +321,21 @@ def get_live_metrics(limit: int = 500) -> dict:
             auditor    = r.get(f"session:{sid}:auditor") or "SYSTEM"
             tokens     = int(r.get(f"session:{sid}:tokens") or 0)
             latency    = float(r.get(f"session:{sid}:latency_sec") or 0.0)
+            other      = float(r.get(f"session:{sid}:other_latency_sec") or 0.0)
             files      = int(r.get(f"session:{sid}:files") or 0)
             file_mb    = float(r.get(f"session:{sid}:file_mb") or 0.0)
             controls   = int(r.get(f"session:{sid}:controls") or 0)
             errors     = int(r.get(f"session:{sid}:errors") or 0)
             updated_at = r.get(f"session:{sid}:updated_at") or ""
             started_at = r.get(f"session:{sid}:started_at") or ""
-            mins = int(latency // 60); secs = round(latency % 60, 1)
-            lat_str = f"{mins}m {secs}s" if mins > 0 else f"0m {secs}s"
             return {
                 "session_id":  sid,
                 "auditor":     auditor,
                 "status":      status,
                 "tokens":      tokens,
                 "latency_sec": round(latency, 1),
-                "latency_str": lat_str,
+                "latency_str": _lat_str(latency),
+                "control_latency_sec": round(max(0.0, latency - other), 1),
                 "files":       files,
                 "file_mb":     round(file_mb, 2),
                 "controls":    controls,
@@ -294,59 +345,51 @@ def get_live_metrics(limit: int = 500) -> dict:
                 "is_estimated": False,  # a real key was read from Redis, not reconstructed
             }
 
-        # Active sessions first
         for sid in active_ids:
             row = _build_session_row(sid)
             if row:
                 sessions.append(row)
-
-        # Completed sessions — LPUSH prepends, so LRANGE already returns newest first.
-        done_ids = r.lrange("global:completed_sessions", 0, limit - 1) or []
-        for sid in done_ids:
+        # Completed sessions -- LPUSH prepends, so LRANGE returns newest first.
+        for sid in r.lrange("global:completed_sessions", 0, limit - 1) or []:
             row = _build_session_row(sid)
             if row:
                 sessions.append(row)
 
-        # ── DB Fallback: Load saved AuditReports if Redis has no completed sessions ──
+        # The database's sessions with no measurement.
         if len(sessions) < limit:
-            db_sessions = _fetch_db_completed_sessions(seen_sids, limit=limit - len(sessions))
-            sessions.extend(db_sessions)
+            sessions.extend(_fetch_db_completed_sessions(seen_sids, limit=limit - len(sessions)))
 
-        # Sort: running first, then done by updated_at descending
-        def _sort_key(s):
-            order = 0 if s["status"] == "running" else (1 if s["status"] == "done" else 2)
-            return (order, s.get("updated_at", ""))
-        sessions.sort(key=_sort_key)
+        # Running first, then the newest.
+        sessions.sort(key=lambda s: s.get("updated_at", ""), reverse=True)
+        sessions.sort(key=lambda s: 0 if s["status"] == "running" else 1)
 
-        g_mins = int(global_latency // 60); g_secs = round(global_latency % 60, 1)
-        g_lat_str = f"{g_mins}m {g_secs}s" if g_mins > 0 else f"0m {g_secs}s"
-        total_controls = sum(s["controls"] for s in sessions) or 1
-        avg_lat = global_latency / max(1, total_controls)
-        avg_mins = int(avg_lat // 60); avg_secs = round(avg_lat % 60, 1)
-        avg_lat_str = f"{avg_mins}m {avg_secs}s" if avg_mins > 0 else f"0m {avg_secs}s"
-
+        measured = [s for s in sessions if not s.get("is_estimated")]
+        total_lat = sum(s["latency_sec"] for s in measured)
+        ctrl = sum(s["controls"] for s in measured)
+        ctrl_lat = sum(s.get("control_latency_sec", 0.0) for s in measured)
         return {
-            "redis_available": True,
-            "global_tokens":              global_tokens or (sum(s["tokens"] for s in sessions)),
-            "global_latency_sec":         round(global_latency, 1),
-            "global_latency_str":         g_lat_str,
-            "avg_latency_per_ctrl_str":   avg_lat_str,
-            "global_files":               global_files or (sum(s["files"] for s in sessions)),
-            "global_errors":              global_errors,
-            "active_sessions":            sessions,
+            "redis_available":          True,
+            "global_tokens":            sum(s["tokens"] for s in measured),
+            "global_latency_sec":       round(total_lat, 1),
+            "global_latency_str":       _lat_str(total_lat),
+            "avg_latency_per_ctrl_str": _lat_str(ctrl_lat / ctrl) if ctrl else _lat_str(0.0),
+            "global_files":             sum(s["files"] for s in measured),
+            "global_errors":            sum(s["errors"] for s in measured),
+            "active_sessions":          sessions,
         }
     except Exception as e:
         logger.warning(f"[Redis] get_live_metrics failed: {e}")
         db_sessions = _fetch_db_completed_sessions(set(), limit=limit)
+        db_sessions.sort(key=lambda s: s.get("updated_at", ""), reverse=True)
         return {
             "redis_available": False,
-            "global_tokens": sum(s["tokens"] for s in db_sessions),
-            "global_latency_sec": 0.0,
-            "global_latency_str": "0m 0.0s",
-            "avg_latency_per_ctrl_str": "0m 0.0s",
-            "global_files": sum(s["files"] for s in db_sessions),
-            "global_errors": 0,
-            "active_sessions": db_sessions
+            "global_tokens": None,
+            "global_latency_sec": None,
+            "global_latency_str": None,
+            "avg_latency_per_ctrl_str": None,
+            "global_files": None,
+            "global_errors": None,
+            "active_sessions": db_sessions,
         }
 
 
@@ -358,13 +401,15 @@ def get_running_session_count() -> int:
     the "system busy" warning (bg_worker.py) so both use one tested source of
     truth instead of duplicating the Redis-vs-in-memory fallback logic.
 
-    Falls back to the in-memory _bg_running set if Redis is unavailable.
+    Read from Redis's own running set: building the admin's list read the
+    database for up to 500 sessions, on every model call that worked out a
+    timeout. Falls back to the in-memory _bg_running set if Redis is unavailable.
     """
     try:
-        m = get_live_metrics()
-        if m.get("redis_available"):
-            running = [s for s in m.get("active_sessions", []) if s.get("status") == "running"]
-            return len(running)
+        r = _get_redis()
+        if r:
+            return len([sid for sid in _live_active_ids(r)
+                        if str(r.get(f"session:{sid}:status") or "").lower() == "running"])
     except Exception:
         pass
     try:
@@ -375,36 +420,44 @@ def get_running_session_count() -> int:
 
 
 def _fetch_db_completed_sessions(seen_sids: set, limit: int = 500) -> list:
-    """Helper to query completed AuditReports from ShaktiDB / SQLite when Redis buffer is empty."""
+    """The sessions Redis has no measurement for, as the database knows them:
+    their evidence files (deleted ones not counted), whether they ran, and for
+    an ISO-path session the controls it evaluated. Their tokens and model time
+    are not known (is_estimated) and are given as 0, never guessed."""
     db_rows = []
     try:
+        from sqlalchemy import func
         from src.database.db import SessionLocal, AuditReport, Finding, EvidenceFile
         db = SessionLocal()
         try:
             reports = db.query(AuditReport).order_by(AuditReport.created_at.desc()).limit(limit * 2).all()
+            ids = [r.id for r in reports]
+            findings = dict(db.query(Finding.report_id, func.count(Finding.id))
+                            .filter(Finding.report_id.in_(ids)).group_by(Finding.report_id).all()) if ids else {}
+            files = dict(db.query(EvidenceFile.report_id, func.count(EvidenceFile.id))
+                         .filter(EvidenceFile.report_id.in_(ids))
+                         .filter((EvidenceFile.is_deleted == False) | (EvidenceFile.is_deleted.is_(None)))  # noqa: E712
+                         .group_by(EvidenceFile.report_id).all()) if ids else {}
             for r in reports:
                 if not r.session_id or r.session_id in seen_sids:
                     continue
                 seen_sids.add(r.session_id)
-                findings_cnt = db.query(Finding).filter(Finding.report_id == r.id).count() or 1
-                files_cnt = db.query(EvidenceFile).filter(EvidenceFile.report_id == r.id).count() or 1
-                status = "done"
+                n_find = int(findings.get(r.id, 0))
+                ran = n_find > 0 or str(r.status or "Draft").strip().lower() != "draft"
+                fw = str(r.framework or "").upper()
+                is_scan = "VAPT" in fw or "PQC" in fw
                 created_str = r.created_at.strftime("%Y-%m-%dT%H:%M:%SZ") if r.created_at else _ts()
-                # tokens/latency_sec here are a rough per-finding placeholder formula
-                # (350 tok, 1.5s), NOT a measured value -- this branch only runs when
-                # Redis has no key for the session (unreachable, or its 24h TTL already
-                # expired), so the real push_control_metrics() numbers are gone. Tagged
-                # is_estimated=True so callers/UI never present this as real telemetry.
                 db_rows.append({
                     "session_id":  r.session_id,
                     "auditor":     r.created_by or r.assigned_auditor_username or "Auditor",
-                    "status":      status,
-                    "tokens":      findings_cnt * 350,
-                    "latency_sec": round(findings_cnt * 1.5, 1),
-                    "latency_str": f"{int(findings_cnt*1.5//60)}m {round(findings_cnt*1.5%60, 1)}s",
-                    "files":       files_cnt,
-                    "file_mb":     0.5,
-                    "controls":    findings_cnt,
+                    "status":      "done" if ran else "not run",
+                    "tokens":      0,
+                    "latency_sec": 0.0,
+                    "latency_str": None,
+                    "control_latency_sec": 0.0,
+                    "files":       int(files.get(r.id, 0)),
+                    "file_mb":     None,
+                    "controls":    0 if is_scan else n_find,
                     "errors":      0,
                     "updated_at":  created_str,
                     "started_at":  created_str,
@@ -417,5 +470,3 @@ def _fetch_db_completed_sessions(seen_sids: set, limit: int = 500) -> list:
     except Exception as db_err:
         logger.warning(f"[Redis] _fetch_db_completed_sessions failed: {db_err}")
     return db_rows
-
-

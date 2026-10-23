@@ -130,8 +130,15 @@ def _split_tool_segments(content: str) -> List[str]:
 
 
 def parse_tool_file(filename: str, content: str, framework: str = "",
-                    table_rows: Optional[Callable[[], List[str]]] = None) -> Tuple[List[Finding], Any]:
-    """`table_rows`: a PDF's or Word document's table rows, given as a function
+                    table_rows: Optional[Callable[[], List[str]]] = None,
+                    scanners_only: bool = False) -> Tuple[List[Finding], Any]:
+    """`scanners_only`: only a scanner's own export is read (Burp, Nessus, ZAP
+    ...): no written pentest report (PentestReportParser), no PQC, and no
+    Nessus/Burp guess at a file no parser recognised. The manual-findings
+    import reads written reports itself (vapt/manual_report.py) and asks this
+    only for a file it found nothing in.
+
+    `table_rows`: a PDF's or Word document's table rows, given as a function
     and read only when they are needed. Only PentestReportParser reads them, and it comes after
     every scanner parser, so for a Burp, Nessus or other scanner PDF they were
     never used -- yet reading them parsed the PDF a second time and searched it
@@ -157,21 +164,22 @@ def parse_tool_file(filename: str, content: str, framework: str = "",
     if len(segments) > 1:
         findings, extra = [], []
         for seg in segments:
-            f_seg, e_seg = _parse_tool_file(filename, seg, framework)
+            f_seg, e_seg = _parse_tool_file(filename, seg, framework, scanners_only=scanners_only)
             findings.extend(f_seg or [])
             if isinstance(e_seg, list):
                 extra.extend(e_seg)
         _scrub(findings)
         _scrub(extra)
         return findings, extra
-    findings, extra = _parse_tool_file(filename, content, framework, table_rows)
+    findings, extra = _parse_tool_file(filename, content, framework, table_rows, scanners_only)
     _scrub(findings)
     _scrub(extra)
     return findings, extra
 
 
 def _parse_tool_file(filename: str, content: str, framework: str = "",
-                     table_rows: Optional[Callable[[], List[str]]] = None) -> Tuple[List[Finding], Any]:
+                     table_rows: Optional[Callable[[], List[str]]] = None,
+                     scanners_only: bool = False) -> Tuple[List[Finding], Any]:
     """
     Auto-detects file type and dispatches to the appropriate security tool parser.
 
@@ -232,7 +240,7 @@ def _parse_tool_file(filename: str, content: str, framework: str = "",
     # reports must never be misclassified as PQC findings simply because they
     # mention "TLS 1.0" or "RSA" in their OCR text.
     ext_lower = __import__('os').path.splitext(filename.lower())[1]
-    if ext_lower in _PQC_BINARY_EXTENSIONS and not _is_vapt_framework:
+    if ext_lower in _PQC_BINARY_EXTENSIONS and not _is_vapt_framework and not scanners_only:
         # Looked up by type rather than by position. `ALL_PARSERS[-1]` relied on
         # PQCParser staying last in the list; appending any parser would have
         # silently handed this fast-path to the wrong one, with no error.
@@ -273,6 +281,7 @@ def _parse_tool_file(filename: str, content: str, framework: str = "",
     _parsers = [
         p for p in ALL_PARSERS
         if not (_is_vapt_framework and p.__class__.__name__ == "PQCParser")
+        and not (scanners_only and isinstance(p, (PentestReportParser, PQCParser)))
     ]
     for p in _parsers:
         _content = content
@@ -313,6 +322,9 @@ def _parse_tool_file(filename: str, content: str, framework: str = "",
                     if _informational:
                         map_findings_list(_informational)
                 return findings, extra
+
+    if scanners_only:
+        return [], None
 
     # ── Stage 3: Fallback (general HTML/XML/PDF via NessusParser & BurpParser) ──
     findings, extra = NessusParser().parse(filename, content)

@@ -162,7 +162,8 @@ def test_a_rejected_card_in_an_older_version_restores_to_the_latest():
 
 def test_several_can_be_ticked_and_restored_together_in_an_older_version():
     render = _fn("renderFindingsList")
-    assert "findingSelectStrip(f, { likeButton: false })" in render
+    # A card's strip is only "Select" now (no "Select all like this" anywhere).
+    assert "else if (_readOnly && _rejected && !f._restored_later) card.prepend(findingSelectStrip(f));" in render
     assert "isRejectedFinding(c.originalFinding) && !c.originalFinding._restored_later" in render
     assert 'id="bulk-restore-latest"' in HTML and "bulkRestoreSelectedToLatest()" in HTML
     assert 'class="btn-secondary bulk-latest-only"' in HTML                # Accept all: latest only

@@ -717,7 +717,7 @@ def _get_template_fixed_tokens(mode="standard"):
         return _template_token_cache[mode]
     try:
         from src.backend.ai.client import count_tokens
-        from src.backend.iso.prompts import GENERATOR_PROMPT_TEMPLATE, EXCEL_SCOPING_JUDGE_PROMPT_TEMPLATE
+        from src.backend.prompts import GENERATOR_PROMPT_TEMPLATE, EXCEL_SCOPING_JUDGE_PROMPT_TEMPLATE
         template = EXCEL_SCOPING_JUDGE_PROMPT_TEMPLATE if mode == "excel_scoping" else GENERATOR_PROMPT_TEMPLATE
         stripped = re.sub(r'\{[a-zA-Z_]+\}', '', template)
         tokens = count_tokens(stripped)

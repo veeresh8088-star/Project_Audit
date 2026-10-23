@@ -190,6 +190,7 @@ from src.backend.iso.keyword_weights import CONTROL_KEYWORDS
 from src.backend.security.upload_check import scan_document
 from src.backend.shared.file_reader import extract_text
 from src.backend.iso.search import save_document_chunks
+from src.backend.prompts.evidence import CONTEXT_SUMMARY_PROMPT, EVIDENCE_TOPICS_PROMPT
 from src.backend.jobs.running import _bg_store, _bg_results, _bg_running, _bg_lock, _bg_stop_flags
 from src.backend.iso.steps import audit_graph
 from src.backend.ai.tokens import record_token_metrics
@@ -739,9 +740,10 @@ def _context_summary_timeout():
         return 120
 
 
-def _generate_context_summary(context, llm_model):
+def _generate_context_summary(context, llm_model, token_stats=None):
     """Generates a brief document scope summary using the configured LLM backend.
     Routes through query_llm() so it correctly uses llama.cpp or Ollama.
+    `token_stats` (a dict) receives the call's prompt and completion tokens.
 
     Optional, and bounded: it skips gracefully when the model does not answer in
     time (CONTEXT_SUMMARY_TIMEOUT_SEC, default 120s). This said "hard timeout of
@@ -765,19 +767,7 @@ def _generate_context_summary(context, llm_model):
 
     sample_text = sample_text[:8000]   # Keep prompt short for fast response
 
-    summary_prompt = f"""You are a forensic compliance auditor assistant.
-Analyze the following document beginning text and extract its overall scope:
-1. What is the main purpose of this document?
-2. What are the key topics it covers?
-3. What does it explicitly state it does NOT cover (exclusions)?
-
-Keep your response brief, under 150 words.
-
---- START DOCUMENT TEXT ---
-{sample_text}
---- END DOCUMENT TEXT ---
-
-Output:"""
+    summary_prompt = CONTEXT_SUMMARY_PROMPT.format(sample_text=sample_text)
 
     try:
         from src.backend.ai.client import query_llm
@@ -788,6 +778,7 @@ Output:"""
             num_ctx=get_num_ctx(llm_model),
             temperature=0.0,
             timeout=_context_summary_timeout(),
+            token_stats=token_stats,
         )
         return summary if summary.strip() else "Document scope summary unavailable."
     except Exception as e:
@@ -1027,7 +1018,8 @@ def _scoping_label(scoping_mode, audit_mode):
     return "Excel / Manual Scoping"
 
 
-def generate_ollama_findings(context, file_names_list, selected_sls, model_choice, bg_key=None, batch_size=None, checkpoint_session_id=None, audit_mode="Deep", custom_docs=None, custom_evidence=None, file_registry=None, already_done_ids=None, username=None, scoping_mode=None):
+def generate_ollama_findings(context, file_names_list, selected_sls, model_choice, bg_key=None, batch_size=None, checkpoint_session_id=None, audit_mode="Deep", custom_docs=None, custom_evidence=None, file_registry=None, already_done_ids=None, username=None, scoping_mode=None,
+                             file_sizes=None):
     os.environ["RAG_RERANK_MODE"] = "quick" if "quick" in str(audit_mode).lower() else "deep"
     llm_model = _resolve_llm_model(model_choice)
     controls = _build_controls_for_audit(selected_sls, custom_evidence, scoping_mode)
@@ -1090,19 +1082,7 @@ def generate_ollama_findings(context, file_names_list, selected_sls, model_choic
                 file_summaries.append(f"FILE: {fname}\nCONTENT: {snippet}")
             files_block = "\n\n".join(file_summaries) if file_summaries else context_text[:2000]
 
-            prompt = f"""You are a security auditor assistant. Below are evidence files for an ISO 27001 audit.
-Extract the specific security topics these files cover.
-Rules:
-- Return ONLY a JSON array of short topic strings (1-4 words each)
-- Cover ALL files listed
-- Focus on: authentication, access control, logging, NTP/clock, cloud, backup, encryption, fraud, monitoring
-- Maximum 20 topics, no duplicates
-- No explanation, just the JSON array
-
-Evidence Files:
-{files_block}
-
-Return format: ["topic1", "topic2", ...]"""
+            prompt = EVIDENCE_TOPICS_PROMPT.format(files_block=files_block)
 
             try:
                 response = query_llm(
@@ -1306,15 +1286,24 @@ Return format: ["topic1", "topic2", ...]"""
     # so say so: the page otherwise sat at 0% with no word of what was running.
     if bg_key:
         try:
-            with _bg_lock:
-                _bg_store["progress"][bg_key] = {
-                    **(_bg_store["progress"].get(bg_key) or {}),
-                    "text": "Reading the documents' scope (first AI step)...",
-                    "percent": 0,
-                }
+            from src.backend.jobs.running import set_progress
+            set_progress(bg_key, 0, "Reading the documents' scope (first AI step)...", ceiling=3, tau=40,
+                         step="iso.context")
         except Exception:
             pass
-    summary_text = _generate_context_summary(context, llm_model)
+    # Its tokens and time are the audit's too: the admin's statistics and the
+    # benchmark counted only the controls' calls (5,344 of the 6,186 tokens the
+    # model server processed for a one-control audit, and 137 s of its 171 s).
+    _ctx_stats = {}
+    _ctx_t0 = time.time()
+    summary_text = _generate_context_summary(context, llm_model, token_stats=_ctx_stats)
+    _audit_real_prompt_toks += int(_ctx_stats.get("prompt_tokens") or 0)
+    _audit_real_comp_toks += int(_ctx_stats.get("completion_tokens") or 0)
+    try:
+        _rm.push_session_usage(checkpoint_session_id or bg_key, int(_ctx_stats.get("prompt_tokens") or 0),
+                               int(_ctx_stats.get("completion_tokens") or 0), time.time() - _ctx_t0)
+    except Exception:
+        pass                     # Redis write failures never break an audit
 
     # ── Universal Pre-Ingest for Top 6 RAG Vector Retrieval across ALL Scoping Modes (Manual, AI Auto-Scoping, Excel) ──
     if file_registry:
@@ -1347,13 +1336,12 @@ Return format: ["topic1", "topic2", ...]"""
             print(f"[RESOURCE GUARD] CRITICAL memory pressure at control {idx + 1}/{total}: {_mem['reason']} Stopping audit gracefully.", flush=True)
             was_resource_paused = True
             if bg_key:
-                with _bg_lock:
-                    _bg_store["progress"][bg_key] = {
-                        "text": f"Paused: system resources critically low ({_mem['available_gb']}GB RAM available). "
-                                f"Completed {idx}/{total} controls — resume once resources free up.",
-                        "percent": int((idx / total) * 100),
-                        "resource_status": "CRITICAL",
-                    }
+                from src.backend.iso.steps import iso_pct
+                from src.backend.jobs.running import set_progress
+                set_progress(bg_key, iso_pct(idx / total),
+                             f"Paused: system resources critically low ({_mem['available_gb']}GB RAM available). "
+                             f"Completed {idx}/{total} controls — resume once resources free up.",
+                             resource_status="CRITICAL")
             break
         # ────────────────────────────────────────────────────────────────
 
@@ -1366,16 +1354,17 @@ Return format: ["topic1", "topic2", ...]"""
             )
             # Update progress bar so UI shows correct % even for skipped controls
             if bg_key:
-                pct = int(((idx + 1) / total) * 100)
-                with _bg_lock:
-                    _bg_store["progress"][bg_key] = {
-                        "text": f"Resuming: {idx + 1}/{total} controls (skipping already done)...",
-                        "percent": pct
-                    }
+                from src.backend.iso.steps import iso_pct
+                from src.backend.jobs.running import set_progress
+                set_progress(bg_key, iso_pct((idx + 1) / total),
+                             f"Resuming: {idx + 1}/{total} controls (skipping already done)...")
             continue
         # ─────────────────────────────────────────────────────────────────
 
         control_start_time = time.time()
+        if bg_key:
+            from src.backend.iso.steps import control_started
+            control_started(bg_key, idx)
         c_label = c.get("label") or c.get("control")
         start_msg = f"-> Running Control {idx + 1}/{total}: {c['control']} ({c_label})"
         print(f"[{time.strftime('%H:%M:%S')}]   {start_msg}", flush=True)
@@ -1982,15 +1971,20 @@ Return format: ["topic1", "topic2", ...]"""
                 all_results
             )
 
-        # Update progress bar
+        # Update progress bar: this control is done, and the next one's own
+        # preparation (its evidence scope, before its first model step) begins,
+        # with its share of the bar (iso/steps.py control_band).
         if bg_key:
-            pct = int(((idx + 1) / total) * 100)
-            with _bg_lock:
-                _bg_store["progress"][bg_key] = {
-                    "text": f"Scanning: {idx + 1}/{total} controls...",
-                    "percent": pct,
-                    "warning": _busy_warning,
-                }
+            from src.backend.iso.steps import control_band, control_finished, iso_pct
+            from src.backend.jobs.running import set_progress
+            control_finished(bg_key, idx)
+            if idx + 1 < total:
+                _pct, _ceil, _expect = control_band(bg_key, idx + 1, total, "iso.start")
+                set_progress(bg_key, _pct, f"Scanning: {idx + 1}/{total} controls...", ceiling=_ceil,
+                             tau=_expect, step="iso.start", warning=_busy_warning)
+            else:
+                set_progress(bg_key, iso_pct(1.0), f"Scanning: {idx + 1}/{total} controls...",
+                             warning=_busy_warning)
 
         # Legacy batch checkpoint for backward compat (kept but superseded by per-control)
         if checkpoint_session_id and batch_size and (idx + 1) % batch_size == 0:
@@ -2070,7 +2064,10 @@ Return format: ["topic1", "topic2", ...]"""
                     txt_c = len(fmeta.get("text", ""))
                 elif isinstance(fmeta, str):
                     txt_c = len(fmeta)
-                    sz = max(512, txt_c * 2)
+                    # The file's real size (the worker passes it); twice the
+                    # extracted text's length only when no caller said: a 109 KB
+                    # upload was recorded, and shown to the admin, as 4 KB.
+                    sz = (file_sizes or {}).get(fname) or max(512, txt_c * 2)
 
                 total_file_bytes += sz
                 ext = os.path.splitext(str(fname))[1].lower().replace('.', '') or 'doc'
@@ -2300,10 +2297,9 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
 
         # ── Redis: register session as started ───────────────────────────────
         try:
-            _total_file_bytes_pre = sum(
-                f_data.get("size_bytes", max(512, len(f_data.get("text", "")) * 2))
-                for f_data in files_data
-            )
+            # The files' real size: twice the extracted text's length stood in
+            # for it (a 109 KB upload was recorded as 4 KB).
+            _total_file_bytes_pre = sum(len(f_data.get("bytes") or b"") for f_data in files_data)
             _file_mb_pre = round(_total_file_bytes_pre / (1024 * 1024), 3)
             _auditor_pre = username or "Unknown Auditor"
             _rm.session_start(
@@ -2375,8 +2371,17 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
             context_str, file_names_list, selected_sls_copy, ai_model, bg_key=bg_key,
             checkpoint_session_id=_sid, audit_mode=audit_mode,
             custom_docs=custom_docs, custom_evidence=custom_evidence, file_registry=file_registry,
-            already_done_ids=already_done_ids or [], username=username, scoping_mode=scoping_mode
+            already_done_ids=already_done_ids or [], username=username, scoping_mode=scoping_mode,
+            file_sizes={f.get("name"): len(f.get("bytes") or b"") for f in files_data if f.get("name")}
         )
+        try:
+            # The audit's own counts went to the statistics control by control;
+            # the per-session sum the client kept for its calls is not needed.
+            from src.backend.ai.client import take_session_usage
+            take_session_usage(bg_key)
+            take_session_usage(_sid)
+        except Exception:
+            pass
         if len(res) == 4:
             resolved_combined, findings_combined, all_results_combined, is_resource_paused = res
         else:
@@ -2706,6 +2711,47 @@ def _save_report_narrative(bg_key, narrative, round_no):
         print(f"[VAPT/PQC] Executive summary not recorded for version {round_no}: {_persist_err}", flush=True)
 
 
+def _vapt_metrics_start(bg_key, files_data):
+    """A VAPT/PQC scan in the admin's Live Server Metrics, measured as an audit
+    is: registered as running, with its files' count and real size. Scans were
+    never measured -- every one showed a formula's guess for its tokens and time."""
+    if not bg_key:
+        return
+    try:
+        from src.backend.ai.client import take_session_usage
+        take_session_usage(bg_key)                      # nothing left from an earlier run
+        auditor = "Unknown Auditor"
+        with force_master():
+            _db = SessionLocal()
+            try:
+                _rep = _db.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
+                auditor = (_rep.created_by if _rep is not None else None) or auditor
+            finally:
+                _db.close()
+        files = [fd for fd in (files_data or []) if isinstance(fd, dict)]
+        total = sum(len(fd.get("bytes") or b"") for fd in files)
+        _rm.session_start(session_id=bg_key, auditor=auditor, files_count=len(files),
+                          file_mb=round(total / (1024 * 1024), 3))
+    except Exception as e:
+        print(f"[Redis session_start ignored] {e}", flush=True)
+
+
+def _vapt_metrics_finish(bg_key, started, failed=False):
+    """The scan's model tokens (its AI recommendations and summary, from
+    ai.client.take_session_usage) and its time, then done -- or an error."""
+    if not bg_key:
+        return
+    try:
+        from src.backend.ai.client import take_session_usage
+        prompt_toks, comp_toks, _model_s = take_session_usage(bg_key)
+        _rm.push_session_usage(bg_key, prompt_toks, comp_toks, time.time() - started)
+        if failed:
+            _rm.push_error(bg_key)
+        _rm.session_done(session_id=bg_key, status="error" if failed else "done")
+    except Exception as e:
+        print(f"[Redis scan metrics ignored] {e}", flush=True)
+
+
 def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=None,
                                 framework="", ai_recommendations=False, ai_model=None,
                                 retest=False, evidence_files=None):
@@ -2747,16 +2793,43 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         if not bg_key:
             return
         try:
-            with _bg_lock:
-                _prev = _bg_store["progress"].get(bg_key, {}) or {}
-                _bg_store["progress"][bg_key] = {
-                    **_prev,
-                    "text": text,
-                    "percent": max(0, min(100, int(percent))),
-                    **extra,
-                }
+            from src.backend.jobs.running import set_progress
+            set_progress(bg_key, percent, text, **extra)
         except Exception:
             pass          # progress reporting must never take the scan down
+
+    # The scan's steps, each given the share of the rest of the bar that its
+    # expected time -- as measured on this machine (running.step_estimate),
+    # else these -- is of the time left: reading a small scan file takes a
+    # second and the model minutes, so the reading no longer takes half the
+    # bar and then the model's wait the rest in one jump.
+    _STEP_DEFAULTS = {"vapt.parse": 10, "vapt.map": 1, "vapt.retest": 2, "vapt.ai_prep": 2,
+                      "vapt.ai_batch": 120, "vapt.summary": 60, "vapt.save": 5}
+
+    def _vapt_tail(after, ai_batches=1):
+        """The steps that follow `after`, in order: (step, how many)."""
+        order = [("vapt.map", 1)]
+        if _retest:
+            order.append(("vapt.retest", 1))
+        if ai_recommendations:
+            order += [("vapt.ai_prep", 1), ("vapt.ai_batch", ai_batches), ("vapt.summary", 1)]
+        order.append(("vapt.save", 1))
+        names = [n for n, _c in order]
+        return order[names.index(after) + 1:] if after in names else order
+
+    def _vapt_step(step, count, text, after=None, ai_batches=1, **extra):
+        """Publish the start of a step of the scan, with its share of the bar."""
+        try:
+            from src.backend.jobs.running import plan_band
+            rest = [(step, count, _STEP_DEFAULTS[step])] + [
+                (n, c, _STEP_DEFAULTS[n]) for n, c in _vapt_tail(after or step, ai_batches)]
+            pct, ceil, expect = plan_band(bg_key, rest)
+        except Exception:
+            pct, ceil, expect = 0, None, 60
+        _vapt_progress(pct, text, ceiling=ceil, tau=expect, step=step, **extra)
+
+    _scan_t0 = time.time()
+    _vapt_metrics_start(bg_key, files_data)
     try:
         from src.backend.vapt.parsers import parse_tool_file, map_finding_to_control
         # Aliased to avoid colliding with the module-level `Finding` import (the
@@ -2793,11 +2866,10 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # Archives and workbooks become one entry per member / worksheet.
         files_data = _expand_scan_containers(files_data)
         _total_files = len(files_data) or 1
-        _vapt_progress(3, f"Reading {_total_files} evidence file(s)...")
         for _fi, fd in enumerate(files_data, start=1):
             fname = fd.get("name", "")
-            _vapt_progress(3 + int(42 * (_fi - 1) / _total_files),
-                           f"Parsing {fname or 'evidence'} ({_fi}/{_total_files})...")
+            _vapt_step("vapt.parse", _total_files - _fi + 1,
+                       f"Parsing {fname or 'evidence'} ({_fi}/{_total_files})...", after="vapt.parse")
             ftext = fd.get("text", "")
             fname_lower = fname.lower()
             if not ftext and fd.get("bytes"):
@@ -3099,8 +3171,7 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # text, and only when the auditor explicitly asked for it. Left off,
         # this scan is exactly as fast and exactly as deterministic as it has
         # always been.
-        _vapt_progress(48, f"{len(all_findings)} finding(s) parsed and mapped "
-                           f"to controls.")
+        _vapt_step("vapt.map", 1, f"{len(all_findings)} finding(s) parsed and mapped to controls.")
 
         # A retest: compare the new files' findings with the session's saved
         # ones. From here on all_findings is only what is NEW -- the rows the
@@ -3113,8 +3184,8 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                   f"not retested {_c['not_retested']}, reopened {_c['reopened']}, "
                   f"kept out by an earlier decision {_c.get('excluded', 0)}; "
                   f"hosts scanned: {', '.join(_retest_plan['hosts']) or 'none'}", flush=True)
-            _vapt_progress(50, f"Retest v{_retest_round} compared with v{_retest_round - 1}: "
-                               f"{_c['still_open']} still open, {_c['fixed']} fixed, {_c['new']} new.")
+            _vapt_step("vapt.retest", 1, f"Retest v{_retest_round} compared with v{_retest_round - 1}: "
+                                         f"{_c['still_open']} still open, {_c['fixed']} fixed, {_c['new']} new.")
             all_findings = _retest_plan["new"]
 
         if ai_recommendations and all_findings:
@@ -3123,15 +3194,21 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 _model = _resolve_llm_model(ai_model) if ai_model else "gemma4:e4b"
                 print(f"[VAPT/PQC] AI-tailored recommendations requested -- "
                       f"enriching {len(all_findings)} finding(s) with {_model}.", flush=True)
-                _vapt_progress(52, f"Generating AI recommendations for "
-                                   f"{len(all_findings)} finding(s)...")
+                _vapt_step("vapt.ai_prep", 1, f"Generating AI recommendations for "
+                                              f"{len(all_findings)} finding(s)...")
 
                 def _enrich_progress(_done, _total):
-                    # 52 -> 88. Every LLM call in a technical scan happens in
-                    # here, so this is the phase the auditor actually waits on.
-                    _vapt_progress(52 + int(36 * _done / max(_total, 1)),
-                                   f"AI recommendations: {_done}/{_total} "
-                                   f"batch(es) complete...")
+                    # Every LLM call in a technical scan happens in here, so
+                    # this is the phase the auditor actually waits on: each
+                    # batch still to come has its share, and moves on its own.
+                    if _done < _total:
+                        _vapt_step("vapt.ai_batch", _total - _done,
+                                   f"AI recommendations: {_done}/{_total} batch(es) complete...",
+                                   after="vapt.ai_batch")
+                    else:
+                        from src.backend.jobs.running import current_percent
+                        _vapt_progress(current_percent(bg_key),
+                                       f"AI recommendations: {_done}/{_total} batch(es) complete.")
 
                 # Not a closed finding: it is fixed, needs no fix text, and what
                 # the model wrote would be saved as the report's own advice.
@@ -3154,7 +3231,8 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                              f"{_total_b} batch(es); those findings show the standard "
                              f"parser-generated text.")
                     print(f"[VAPT/PQC] {_note}", flush=True)
-                    _vapt_progress(88, _note, ai_note=_note)
+                    from src.backend.jobs.running import current_percent
+                    _vapt_progress(current_percent(bg_key), _note, ai_note=_note)
             except Exception as _enrich_err:
                 # A failure here must never take the scan down with it -- the
                 # deterministic remediation text every finding already has is a
@@ -3179,7 +3257,7 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             _save_report_narrative(bg_key, None, _narr_round)
         if _narrative_source and ai_recommendations:
             _model = _resolve_llm_model(ai_model) if ai_model else "gemma4:e4b"
-            _vapt_progress(90, "Writing executive summary and tactical recommendations...")
+            _vapt_step("vapt.summary", 1, "Writing executive summary and tactical recommendations...")
 
             # ── Scan-level narrative: executive summary + tactical recommendations ──
             # The report's executive summary and its "Tactical Recommendations" were
@@ -3261,14 +3339,14 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # Surfaced so the report and the UI can say the scan was narrowed, rather
         # than a filtered report looking like a complete one to whoever reads it next.
         if _excluded_count:
-            _vapt_progress(
-                94, f"Saving {len(all_findings)} finding(s)...",
+            _vapt_step(
+                "vapt.save", 1, f"Saving {len(all_findings)} finding(s)...",
                 scope_excluded_count=_excluded_count,
                 scope_note=(f"{_excluded_count} finding(s) outside the selected "
                             f"controls were excluded from this report."),
             )
         else:
-            _vapt_progress(94, f"Saving {len(all_findings)} finding(s)...")
+            _vapt_step("vapt.save", 1, f"Saving {len(all_findings)} finding(s)...")
 
         # Update database with VAPT findings
         _save_error = None
@@ -3506,9 +3584,11 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             }
             if _retest and not _save_error:
                 _bg_results[bg_key]["retest"] = {"round": _retest_round, "counts": _retest_plan["counts"]}
+        _vapt_metrics_finish(bg_key, _scan_t0, failed=bool(_save_error))
         with _bg_lock:
             _bg_running.discard(bg_key)
     except Exception as e:
+        _vapt_metrics_finish(bg_key, _scan_t0, failed=True)
         with _bg_lock:
             _bg_results[bg_key] = {
                 "findings": [],
