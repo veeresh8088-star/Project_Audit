@@ -1188,10 +1188,15 @@ async def api_upload_evidence(
                             if entry.endswith("/") or "__MACOSX" in entry or os.path.basename(entry).startswith("."):
                                 continue
                             ext = os.path.splitext(entry.lower())[1]
+                            # Every type a file can be uploaded as on its own. A zip
+                            # of a .png screenshot, a .webp one and a .nessus scan
+                            # kept only the .png: the others were dropped unseen.
                             if ext in (
                                 ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".csv",
                                 ".pptx", ".ppt", ".txt", ".html", ".htm", ".json",
-                                ".png", ".jpg", ".jpeg"
+                                ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif",
+                                ".xml", ".nessus", ".gnmap", ".nmap", ".log", ".md", ".markdown",
+                                ".jsonl", ".sarif"
                             ):
                                 # Check the entry's declared size/ratio BEFORE decompressing
                                 # it -- previously zf.read() decompressed every matching
@@ -2423,6 +2428,10 @@ def api_get_progress(session_id: str, request: Request):
     """
     return api_get_status(session_id, request)
 
+# Every image type a VAPT scan reads a finding from (vapt/snapshots.IMAGE_EXTS).
+_SCAN_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff")
+
+
 def _vapt_image_evidence(db, report):
     """{file name: path} of the session's uploaded image files."""
     from src.backend.vapt import snapshots as _snap
@@ -2918,6 +2927,16 @@ def api_finding_snapshot(finding_id: int, snap_id: str, request: Request):
                           if e["id"] == snap_id), None)
         if not entry or not entry.get("path") or not os.path.exists(entry["path"]):
             raise HTTPException(status_code=404, detail="Screenshot not found.")
+        if not entry["path"].lower().endswith((".png", ".jpg", ".jpeg", ".gif")):
+            # A scan image uploaded as TIFF (which no browser shows), WEBP or
+            # BMP: sent as PNG, as the stored screenshots are.
+            from fastapi.responses import Response
+            from src.backend.vapt import snapshots as _snap
+            with open(entry["path"], "rb") as fh:
+                converted = _snap.as_png_or_jpeg(fh.read())
+            if converted:
+                return Response(converted[0], media_type="image/png" if converted[1] == "png" else "image/jpeg",
+                                headers={"Cache-Control": "private, max-age=3600"})
         return FileResponse(entry["path"], media_type=mimetypes.guess_type(entry["path"])[0] or "image/png",
                             headers={"Cache-Control": "private, max-age=3600"})
     finally:
@@ -4980,9 +4999,10 @@ def api_export_docx(
                     "custom_heading": f.custom_heading or "",
                     "custom_fields": _custom_fields_of(f),
                     # VAPT only: resolved full path of the first uploaded image in source_files
+                    # (any image type a scan reads: a .webp or .tif scan image was left out)
                     "poc_image": next(
                         (_ev_path_lookup[fn] for fn in (f.source_files or "").split(",")
-                         if fn.strip() in _ev_path_lookup and fn.strip().lower().endswith((".png", ".jpg", ".jpeg"))),
+                         if fn.strip() in _ev_path_lookup and fn.strip().lower().endswith(_SCAN_IMAGE_EXTS)),
                         None
                     ) if _is_vapt_session else None,
                     # VAPT: the stored screenshots, each with its description
@@ -5280,9 +5300,15 @@ def _chat_finding_line(f, is_scan):
             + f", CVE/CWE={getattr(f, 'cve_refs', None) or 'none'}"
         if getattr(f, "cia_impact", None):
             _facts += f", CIA impact={f.cia_impact}"
+        # What its screenshot says. The card and the reports show the picture,
+        # which the assistant cannot see: it is told the words read from it.
+        _shot = " / ".join(ln.strip() for ln in str(getattr(f, "poc_screenshot_text", None) or "").splitlines()
+                           if ln.strip())
+        _shot = (f" Screenshot text (read by OCR, may hold misreadings): {_shot[:700]}"
+                 + ("..." if len(_shot) > 700 else "")) if _shot else ""
         return (f"• [{label}]: {state}, Severity={f.severity or 'N/A'}, {_facts}, "
                 f"Target={f.target or 'N/A'}, Found by={_chat_finding_source(f)}, "
-                f"Auditor review={review}. Description: {detail}")
+                f"Auditor review={review}. Description: {detail}{_shot}")
     verdict = str(f.final_result or "").strip().upper() or _derive_final_result(f.status, None)
     why = []
     pv = str(f.policy_validity or "").upper()
@@ -5727,9 +5753,10 @@ def api_export_pdf(
                     "custom_heading": f.custom_heading or "",
                     "custom_fields": _custom_fields_of(f),
                     # VAPT only: resolved full path of the first uploaded image in source_files
+                    # (any image type a scan reads: a .webp or .tif scan image was left out)
                     "poc_image": next(
                         (_ev_path_lookup_pdf[fn] for fn in (f.source_files or "").split(",")
-                         if fn.strip() in _ev_path_lookup_pdf and fn.strip().lower().endswith((".png", ".jpg", ".jpeg"))),
+                         if fn.strip() in _ev_path_lookup_pdf and fn.strip().lower().endswith(_SCAN_IMAGE_EXTS)),
                         None
                     ) if _is_vapt_session_pdf else None,
                     # VAPT: the stored screenshots, each with its description

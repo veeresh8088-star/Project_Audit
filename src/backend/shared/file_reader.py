@@ -176,6 +176,50 @@ def extract_docx_table_rows(docx_bytes):
     return rows
 
 
+def extract_pptx_table_rows(pptx_bytes):
+    """Every table on every slide of a PowerPoint deck, one row per line,
+    cells split by " | ". FOR THE VAPT PATH ONLY, like
+    extract_docx_table_rows. Read from the slide text instead, a findings
+    table's last row ran on into the slides after it: its host became
+    "https://shop.example.test/login --- Slide 3 --- Title: 1. Reflected ..."."""
+    try:
+        from pptx import Presentation
+        prs = Presentation(io.BytesIO(pptx_bytes))
+    except Exception:
+        return []
+    rows = []
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if not getattr(shape, "has_table", False) or not shape.has_table:
+                continue
+            for row in shape.table.rows:
+                cells = [" ".join(cell.text.split()) for cell in row.cells]
+                if any(cells) and len(cells) >= 2:
+                    rows.append(" | ".join(cells))
+    return rows
+
+
+def extract_html_table_rows(html_bytes):
+    """Every table row of an HTML page, one per line, cells split by " | ".
+
+    FOR THE VAPT PATH ONLY, like extract_docx_table_rows. The scan hands the
+    parsers an HTML file as it is written, which no report-table reader can
+    take a row from: a pentest report's findings table in HTML gave nothing.
+    """
+    try:
+        from bs4 import BeautifulSoup
+        html = html_bytes.decode("utf-8", "replace") if isinstance(html_bytes, bytes) else str(html_bytes or "")
+        soup = BeautifulSoup(html, "html.parser")
+    except Exception:
+        return []
+    rows = []
+    for tr in soup.find_all("tr"):
+        cells = [" ".join(td.get_text(" ", strip=True).split()) for td in tr.find_all(["th", "td"], recursive=False)]
+        if any(cells) and len(cells) >= 2:
+            rows.append(" | ".join(cells))
+    return rows
+
+
 # A printed Burp report's request / response / Collaborator heading, and every
 # heading that can follow one (the end of that block). Line ends may be \r\n.
 _EXCHANGE_HEAD_RE = re.compile(r"^(?:(?:Request|Response)(?:\s+\d+)?|Collaborator (?:HTTP|DNS|SMTP) interaction)$")
@@ -1046,7 +1090,13 @@ def _extract_ole_embedded_images_heuristic(ole, stream_name: str):
     return images
 
 
-def extract_text(f):
+def extract_text(f, picture_ocr=True):
+    """The text of an uploaded file. `picture_ocr`: also the words OCR reads in
+    the pictures of a Word, PowerPoint or HTML document. The VAPT scan reads a
+    document without them (False): a report's screenshots prove its findings
+    and are shown as pictures, and their words are not the report's -- the
+    request in a Burp screenshot made a PowerPoint report's findings table
+    read as two guessed "Visual PoC" findings. Everything else keeps them."""
     name_lower = f.name.lower()
 
     # ── ZIP / Folder Upload ─────────────────────────────────────────────────
@@ -1505,7 +1555,7 @@ def extract_text(f):
                             if row_text:
                                 shape_texts.append(" | ".join(row_text))
                     # Check for embedded picture shapes (type 13 is PICTURE)
-                    if hasattr(shape, "shape_type") and shape.shape_type == 13:
+                    if picture_ocr and hasattr(shape, "shape_type") and shape.shape_type == 13:
                         try:
                             import io as _io
                             image_bytes = shape.image.blob
@@ -2059,7 +2109,7 @@ def extract_text(f):
                     # elements in document order, so this stays correctly
                     # positioned relative to the surrounding text automatically.
                     src = element.get("src", "")
-                    if src.startswith("data:image"):
+                    if picture_ocr and src.startswith("data:image"):
                         try:
                             import base64
                             import io as _html_io
@@ -2238,7 +2288,7 @@ def extract_text(f):
                         current_section = p_text
                     paragraphs_data.append((p_text, current_section))
 
-                for run in p.runs:
+                for run in (p.runs if picture_ocr else []):
                     for drawing in run._element.findall(qn("w:drawing")):
                         for blip in drawing.findall(".//" + qn("a:blip")):
                             embed_id = blip.get(qn("r:embed"))
@@ -2285,7 +2335,8 @@ def extract_text(f):
                 with zipfile.ZipFile(_io.BytesIO(file_bytes)) as zf:
                     media_files = [
                         n for n in zf.namelist()
-                        if n.startswith("word/media/") and n.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".tiff", ".bmp"))
+                        if picture_ocr
+                        and n.startswith("word/media/") and n.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".tiff", ".bmp"))
                         and os.path.basename(n) not in processed_media_names
                     ]
                     if media_files:
