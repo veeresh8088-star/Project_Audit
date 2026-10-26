@@ -846,9 +846,9 @@
                             </label>
                             <button type="button" id="btn-add-vulnerability" onclick="openAddVulnModal()" style="display:none; padding:6px 12px; border-radius:6px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:#059669; font-weight:700; font-size:0.8rem; cursor:pointer; white-space:nowrap;">＋ Add vulnerability</button>
                             <!-- Vulnerabilities found by hand, from the auditor's own report: read, checked, then merged into the latest version (no rescan). -->
-                            <button type="button" id="btn-import-vulnerabilities" onclick="document.getElementById('import-vulns-file').click()" title="Your own pentest report (Word, PDF, Excel or CSV): check what was read, then merge it into this session" style="display:none; padding:6px 12px; border-radius:6px; border:1px solid rgba(37,99,235,0.45); background:rgba(37,99,235,0.10); color:#2563eb; font-weight:700; font-size:0.8rem; cursor:pointer; white-space:nowrap;">⬆ Import manual findings</button>
+                            <button type="button" id="btn-import-vulnerabilities" onclick="document.getElementById('import-vulns-file').click()" title="Your own pentest report (Word, PDF, PowerPoint, HTML, Excel or CSV): check what was read, then merge it into this session" style="display:none; padding:6px 12px; border-radius:6px; border:1px solid rgba(37,99,235,0.45); background:rgba(37,99,235,0.10); color:#2563eb; font-weight:700; font-size:0.8rem; cursor:pointer; white-space:nowrap;">⬆ Import manual findings</button>
                             <a href="#" id="link-vuln-template" onclick="downloadManualVulnTemplate(event)" title="An Excel template for vulnerabilities found by hand" style="display:none; font-size:0.78rem; font-weight:600; color:#2563eb; white-space:nowrap;">⬇ Template (.xlsx)</a>
-                            <input type="file" id="import-vulns-file" accept=".docx,.pdf,.xlsx,.xls,.csv" style="display:none;" onchange="importManualVulns(event)">
+                            <input type="file" id="import-vulns-file" accept=".docx,.pdf,.pptx,.html,.htm,.xlsx,.xls,.csv" style="display:none;" onchange="importManualVulns(event)">
                         </div>
                     </div>
 

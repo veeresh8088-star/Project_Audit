@@ -248,16 +248,32 @@ def test_a_pdf_of_screenshots_is_read_picture_by_picture_a_scan_whole(env, monke
     assert NMAP_LINE not in words_of(f) and [s["source_file"] for s in f["poc_snapshots"]] == ["evidence.pdf"]
 
 
-def test_a_written_report_is_never_read_as_screenshots(env):
-    """Its screenshots prove its own findings: guessed from, they gave
-    "Visual PoC" findings. A PowerPoint or HTML one nothing is read from is
-    told to the page."""
-    sections = "".join(f"<h2>{t}</h2><p>Severity: High</p><p>What it is.</p>"
-                       f"<img src='data:image/png;base64,{base64.b64encode(png(BURP)).decode()}'>"
-                       for t in (XSS, SQLI))
+def test_a_written_report_is_read_as_written_never_from_its_screenshots(env):
+    """A written report -- here HTML, a section per vulnerability -- gives its
+    vulnerabilities as Import manual findings reads them, each with its own
+    screenshot; the screenshots prove them and are not read as findings
+    (guessed from, they gave "Visual PoC" findings)."""
+    sections = "".join(f"<h2>{t}</h2><p>Severity: {sev}</p><p>What {t} is.</p>"
+                       f"<figure><img src='data:image/png;base64,{base64.b64encode(png(BURP)).decode()}'>"
+                       f"<figcaption>Figure {n}: proof of {t}</figcaption></figure>"
+                       for n, (t, sev) in enumerate(((XSS, "High"), (SQLI, "Critical")), 1))
     found, notice = scan(env, [("writeup.html", f"<html><body>{sections}</body></html>".encode())])
+    by = {f["control_name"]: f for f in found}
+    assert set(by) == {XSS, SQLI} and by[SQLI]["severity"] == "CRITICAL" and notice == ""
+    assert by[XSS]["description"] == f"What {XSS} is."
+    assert [s["description"] for s in by[SQLI]["poc_snapshots"]] == [f"proof of {SQLI}"]
+    assert not _fake_findings_from_image.seen, "a report's screenshots are not read as findings"
+
+
+def test_a_written_report_nothing_can_be_read_from_is_told_to_the_page(env):
+    """Its findings table's header and no row under it -- the template, not
+    filled in: nothing is guessed from its screenshot, and the page says what
+    each vulnerability needs."""
+    html = (f"<html><body><h1>Penetration Test Report</h1><table><tr>{''.join(f'<th>{h}</th>' for h in HEAD)}</tr>"
+            f"</table><img src='data:image/png;base64,{base64.b64encode(png(BURP)).decode()}'></body></html>")
+    found, notice = scan(env, [("template.html", html.encode())])
     assert found == [] and not _fake_findings_from_image.seen
-    assert "writeup.html looks like a written pentest report" in notice and "Import manual findings" in notice
+    assert "template.html looks like a written pentest report" in notice and "a severity" in notice
     assert worker._looks_like_written_report(" | ".join(HEAD))
     assert worker._looks_like_written_report("Severity: Critical")
     assert not worker._looks_like_written_report("Network scan evidence\nFigure 1: nmap of 10.20.30.40")
@@ -300,15 +316,19 @@ def test_a_powerpoint_report_is_read_as_written_with_each_slides_screenshot(env)
     assert not _fake_findings_from_image.seen, "a report's screenshots are not read as findings"
 
 
-def test_an_html_report_is_read_from_its_table_with_its_figures(env):
+def html_report():
     b64 = lambda c: base64.b64encode(png(c)).decode()
     rows = "".join("<tr>" + "".join(f"<td>{v}</td>" for v in r) + "</tr>" for r in ROWS)
-    html = (f"<html><body><h1>Penetration Test Report</h1><table><tr>{''.join(f'<th>{h}</th>' for h in HEAD)}</tr>"
+    return (f"<html><body><h1>Penetration Test Report</h1><table><tr>{''.join(f'<th>{h}</th>' for h in HEAD)}</tr>"
             f"{rows}</table><h2>1. {XSS}</h2><p>The q parameter is reflected.</p>"
             f"<figure><img src='data:image/png;base64,{b64((200, 120, 30))}'><figcaption>Figure 1: Alert box</figcaption>"
             f"</figure><h2>2. {SQLI}</h2><p>The username is concatenated.</p>"
             f"<figure><img src='data:image/png;base64,{b64((30, 120, 60))}'><figcaption>Figure 2: Admin login"
             f"</figcaption></figure></body></html>")
+
+
+def test_an_html_report_is_read_from_its_table_with_its_figures(env):
+    html = html_report()
     assert file_reader.extract_html_table_rows(html.encode())[1].startswith("1 | " + XSS)
     found, _ = scan(env, [("report.html", html.encode())])
     by = {f["control_name"]: f for f in found}
@@ -345,6 +365,21 @@ def test_an_excel_reports_screenshots_go_to_the_rows_they_are_in(env):
         img = env["client"].get(f"/api/audit/findings/{f['id']}/snapshots/{shot['id']}").content
         colours[title] = Image.open(io.BytesIO(img)).convert("RGB").getpixel((5, 5))
     assert colours == {XSS: (200, 120, 30), SQLI: (30, 120, 60)}
+
+
+def test_import_reads_a_powerpoint_and_an_html_report_with_their_screenshots():
+    """Import manual findings took Word, PDF, Excel and CSV only: a report as a
+    PowerPoint deck or a web page could not be imported at all."""
+    from src.backend.vapt import manual_report
+    deck = {f["title"]: f for f in manual_report.read_report("report.pptx", pptx_report())["findings"]}
+    assert set(deck) == {XSS, SQLI} and deck[SQLI]["severity"] == "CRITICAL"
+    assert [i["description"] for i in deck[XSS]["images"]] == ["Alert box in Firefox"]
+    assert deck[XSS]["description"] == f"How {XSS} works."
+    page = {f["title"]: f for f in manual_report.read_report("report.html", html_report().encode())["findings"]}
+    assert set(page) == {XSS, SQLI} and page[XSS]["description"] == "The q parameter is reflected."
+    assert [i["description"] for i in page[SQLI]["images"]] == ["Admin login"]
+    with pytest.raises(ValueError, match="save it as .pptx"):
+        manual_report.read_report("old.ppt", b"\xd0\xcf\x11\xe0")
 
 
 def test_import_manual_findings_keeps_an_excel_reports_screenshots():
