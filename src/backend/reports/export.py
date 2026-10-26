@@ -412,6 +412,23 @@ def _vapt_screenshots(f, scan_images=()):
             for n, (p, d) in enumerate(shots, 1)]
 
 
+def _embeddable_image(path):
+    """A screenshot as both reports can embed it: a PNG or JPEG as it is, any
+    other picture -- a scan image uploaded as WEBP, TIFF, BMP or GIF -- as PNG
+    in memory. Word cannot take a WEBP: the report said "could not be
+    embedded" where the screenshot belonged."""
+    if str(path).lower().endswith((".png", ".jpg", ".jpeg")):
+        return path
+    try:
+        import io as _io
+        from src.backend.vapt.snapshots import as_png_or_jpeg
+        with open(path, "rb") as fh:
+            converted = as_png_or_jpeg(fh.read())
+        return _io.BytesIO(converted[0]) if converted else path
+    except Exception:
+        return path
+
+
 def _pdf_screenshots(pdf, shots, clean_text, width=170.0, max_height=150.0, header=""):
     """Each screenshot at the full text width (shorter when it is tall), its
     caption under it, on a new page when it does not fit. `header` goes with
@@ -440,7 +457,7 @@ def _pdf_screenshots(pdf, shots, clean_text, width=170.0, max_height=150.0, head
                 pdf.cell(0, 4.5, clean_text(header), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
                 pdf.ln(1)
             y = pdf.get_y()
-            pdf.image(path, x=pdf.l_margin, y=y, w=w, h=h)
+            pdf.image(_embeddable_image(path), x=pdf.l_margin, y=y, w=w, h=h)
             pdf.set_y(y + h + 1)
             pdf.set_font("Helvetica", "I", 7.5)
             pdf.set_text_color(100, 116, 139)
@@ -3943,7 +3960,7 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
             src = str(f_dict.get("source_files") or f_dict.get("evidence_source_file") or "")
             for part in src.split(","):
                 part = part.strip()
-                if part.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp")):
+                if part.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff")):
                     candidate_fields.append(part)
             for p in candidate_fields:
                 if p and isinstance(p, str) and p not in valid_imgs:
@@ -4064,7 +4081,7 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
             for img_path, img_caption in _shots:
                 try:
                     p_img = doc.add_paragraph()
-                    p_img.add_run().add_picture(img_path, width=Cm(15))
+                    p_img.add_run().add_picture(_embeddable_image(img_path), width=Cm(15))
                     p_cap = doc.add_paragraph()
                     p_cap.paragraph_format.space_before = Pt(2)
                     r_cap = p_cap.add_run(img_caption)

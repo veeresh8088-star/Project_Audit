@@ -1320,6 +1320,15 @@ def read_report(filename, data):
             layouts, notes = [f"{tool} report"], []
             if len(tool_findings) > MAX_FINDINGS:
                 notes.append(f"Only the first {MAX_FINDINGS} vulnerabilities are read.")
+    # A workbook's screenshots, each pasted in the row of the vulnerability it
+    # proves (vapt/snapshots.py, as the scan places them): they were dropped.
+    if low.endswith(".xlsx") and findings:
+        from src.backend.vapt import snapshots as _snap
+        shots = _snap.from_report(name, data, findings)
+        for f in findings:
+            if shots.get(id(f)):
+                f["images"] = [{"data": s["data"], "ext": s["ext"], "description": s.get("description") or ""}
+                               for s in shots[id(f)]][:MAX_SHOTS_PER_FINDING]
     # The page says itself that a PDF was read by OCR ("scanned") and which
     # scanner's report it is: the notes are only what was not read.
     return {"findings": findings, "notes": notes, "layouts": layouts, "scanned": scanned, "scanner": scanner,
@@ -1385,7 +1394,8 @@ def _scanner_texts(name, data, ocr_text=""):
     from src.backend.shared.file_reader import extract_text
     buf = io.BytesIO(data)
     buf.name = name
-    return [(name, extract_text(buf) or "")]
+    # The document's own words, as the scan reads it: its pictures' are not.
+    return [(name, extract_text(buf, picture_ocr=False) or "")]
 
 
 def _stated_score(score, text):

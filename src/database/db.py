@@ -190,6 +190,11 @@ class Finding(Base):
     # VAPT: the screenshots proving it -- from the report it was read from, and
     # added by the auditor -- as a JSON list (src/backend/vapt/snapshots.py).
     poc_snapshots          = Column(Text, nullable=True)
+    # VAPT: the words OCR read in the screenshot a finding was read from. Shown
+    # nowhere -- the card and the reports show the screenshot -- and given to
+    # the AI Assistant, which cannot see the picture. Nullable: added to an
+    # existing database by the schema reconciliation.
+    poc_screenshot_text    = Column(Text, nullable=True)
 
     # VAPT dedup identity (src/backend/vapt/parsers/finding_schema.py::Finding.dedup_key()).
     # In-memory dedup during a single scan run worked, but nothing checked a new

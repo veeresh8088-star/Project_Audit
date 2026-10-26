@@ -75,6 +75,8 @@ def _expand_scan_containers(files_data, _depth=0):
     An Excel workbook became "Column=Value | ..." lines for the ISO index, so
     a Nessus or Qualys CSV saved as .xlsx was recognised by nothing. Each zip
     member and each worksheet (as CSV) now goes through the worker on its own.
+    A worksheet keeps its workbook ("workbook", "workbook_bytes", "sheet"),
+    whose pictures prove the findings in their rows.
     Anything that cannot be expanded is passed through unchanged.
     """
     import io as _io
@@ -116,7 +118,8 @@ def _expand_scan_containers(files_data, _depth=0):
                         continue
                     csv_text = df.to_csv(index=False, header=False)
                     unit = f"{name}#{sheet}.csv" if len(sheets) > 1 else f"{name}.csv"
-                    units.append({"name": unit, "bytes": csv_text.encode("utf-8"), "text": None})
+                    units.append({"name": unit, "bytes": csv_text.encode("utf-8"), "text": None,
+                                  "workbook": name, "workbook_bytes": data, "sheet": str(sheet)})
                 if units:
                     out.extend(units)
                     continue
@@ -250,6 +253,115 @@ def _report_descriptions(fname, data, found):
             f.description = desc
             n += 1
     return n
+
+
+def _section_descriptions(fname, data, found):
+    """As _report_descriptions, for a PowerPoint or HTML report, which Import
+    manual findings does not read: each finding read from the report's table
+    takes the words under its own heading (vapt/snapshots.section_texts)."""
+    from src.backend.vapt import snapshots as _snap
+    rows = [f for f in found or [] if getattr(f, "source_tool", "") == "Pentest Report"]
+    texts = _snap.section_texts(fname, data, rows)
+    for f in rows:
+        if texts.get(id(f)):
+            f.description = texts[id(f)]
+    return sum(1 for f in rows if texts.get(id(f)))
+
+
+# Up to this many words of its own, a document whose words gave no finding is
+# read as the screenshots in it: a heading and a caption or two, not a report.
+_SCREENSHOT_DOC_WORDS = 150
+
+
+def _scanner_export(fname, text):
+    """A scanner's own export (Burp, ZAP, Nessus ...), whatever it found --
+    one that found nothing is a clean result, not a report or screenshots."""
+    from src.backend.vapt.parsers import ALL_PARSERS, PentestReportParser, PQCParser
+    for parser in ALL_PARSERS:
+        if isinstance(parser, (PentestReportParser, PQCParser)):
+            continue
+        try:
+            if parser.can_parse(fname, text or ""):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _looks_like_written_report(text, rows=()):
+    """A findings table's header (a vulnerability column and a severity
+    column) or a "Severity: High" line: a written report, whose screenshots
+    prove its own findings -- never a page of screenshots to read one by one."""
+    import re as _re
+    from src.backend.vapt.parsers.pentest_report_parser import _looks_like_header
+    lines = str(text or "").splitlines() + [str(r) for r in rows or []]
+    if any(_looks_like_header(line) for line in lines):
+        return True
+    return bool(_re.search(r"(?im)^\s*(?:severity|risk\s+rating|cvss(?:\s+v?[23](?:\.\d)?)?(?:\s+score)?)\s*[:|\-–]\s*\S",
+                           "\n".join(lines)))
+
+
+def _without_picture_words(text, ocr_text):
+    """`text` without what it quotes from a screenshot's OCR after a colon or
+    a dash: the screenshot is shown, and the words read from it are not
+    repeated. "Nmap detection on target 10.20.30.40 port 23/tcp: 23/tcp open
+    telnet Linux telnetd" -> "Nmap detection on target 10.20.30.40 port
+    23/tcp." A text that is itself the line read is kept: it is the finding."""
+    import re as _re
+    out = str(text or "")
+    for line in str(ocr_text or "").splitlines():
+        line = line.strip()
+        if len(line) >= 8:
+            out = _re.sub(r"\s*[:\-–—]\s*" + _re.escape(line) + r"\s*\.?", ".", out)
+    return out.strip()
+
+
+def _gif_as_png(data):
+    """A GIF screenshot as PNG, for the OCR reader (which reads a GIF's palette
+    numbers, not its colours); the bytes unchanged when it is not a GIF."""
+    try:
+        import io as _io
+        from PIL import Image
+        with Image.open(_io.BytesIO(data)) as im:
+            out = _io.BytesIO()
+            im.convert("RGB").save(out, "PNG")
+            return out.getvalue()
+    except Exception:
+        return data
+
+
+def _screenshot_for_review(label, raw_ocr, finding_cls):
+    """The finding for a screenshot no parser recognised: recorded for the
+    auditor to classify, with no vulnerability or severity assigned.
+
+    It used to be turned into a vulnerability by keyword: any image containing
+    the word "database" became a HIGH "SQL Injection Detected" -- a screenshot
+    of "Nightly database backup completed successfully" did -- and anything
+    else a MEDIUM "Visual Security Evidence". A severity nobody assessed is a
+    false finding against the client. Its words stay in `evidence` (the AI's
+    grounding); the card and the reports show the screenshot instead."""
+    import re as _re
+    txt_low = str(raw_ocr or "").lower()
+    terms = [name for name, pat in (
+        ("SQL injection", r"sql\s*injection|\bsqli\b|union\s+select|' or '?1'?\s*=\s*'?1"),
+        ("cross-site scripting", r"cross[- ]site scripting|\bxss\b|<script"),
+        ("remote code execution", r"remote code execution|\brce\b"),
+        ("open port / service listing", r"\b\d{1,5}/(?:tcp|udp)\b"),
+    ) if _re.search(pat, txt_low)]
+    return finding_cls(
+        title=f"Screenshot for auditor review ({label})" + (f": mentions {', '.join(terms)}" if terms else ""),
+        severity="INFO",
+        confidence="Tentative",
+        description=(f"The screenshot '{label}' was not recognised as the output of a "
+                     f"supported scanner, so no vulnerability or severity was assigned. "
+                     + (f"Its text mentions {', '.join(terms)}. " if terms else "")
+                     + "Review it and record a finding manually if it shows one."),
+        remediation="Auditor to review the screenshot and classify it.",
+        remediation_actionable="Auditor to review the screenshot and classify it.",
+        evidence=f"Target: Image Screenshot ({label})\nScanner: Visual OCR\nPlugin Output:\n{str(raw_ocr or '')[:1200]}",
+        source_tool="Visual OCR",
+        control_id="VAPT-3",
+    )
 
 
 def log_system_event(event_type, severity, details, session_id=None, actor="System"):
@@ -2971,12 +3083,18 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # [(file name, vulnerabilities in it)] of written pentest reports the
         # scan does not read (_written_report_not_scanned); told to the page.
         _written_reports = []
+        # PowerPoint / HTML reports nothing could be read from; told too.
+        _unread_reports = []
         for _fi, fd in enumerate(files_data, start=1):
             fname = fd.get("name", "")
             _vapt_step("vapt.parse", _total_files - _fi + 1,
                        f"Parsing {fname or 'evidence'} ({_fi}/{_total_files})...", after="vapt.parse")
             ftext = fd.get("text", "")
             fname_lower = fname.lower()
+            # A sparse PDF read whole by OCR (a scan): its pictures are its pages.
+            _pdf_read_by_ocr = False
+            # A PDF of pasted screenshots (VAPT): read picture by picture below.
+            _screenshot_pdf = False
             if not ftext and fd.get("bytes"):
                 fbytes = fd.get("bytes")
                 if fname_lower.endswith((".html", ".htm", ".xml", ".csv", ".json", ".txt")):
@@ -3002,15 +3120,25 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                         ftext = fill_burp_pdf_exchanges(ftext, fbytes)
                     # Fall back to extract_text (hybrid OCR) if sparse/scanned
                     if not ftext or len(ftext.strip()) < 50:
-                        try:
-                            import io
-                            buf = io.BytesIO(fbytes)
-                            buf.name = fname
-                            ftext = extract_text(buf)
-                        except Exception:
-                            pass
+                        # VAPT: a PDF of pasted screenshots, not of scanned
+                        # pages, is read picture by picture below, each shown
+                        # as its finding's proof. OCR'd here, its words were
+                        # the findings' text and no screenshot was shown.
+                        if _dispatch_framework == "vapt":
+                            from src.backend.vapt import snapshots as _snap_pdf
+                            _n_shots, _n_scans = _snap_pdf.pdf_picture_kinds(fbytes)
+                            _screenshot_pdf = bool(_n_shots) and not _n_scans
+                        if not _screenshot_pdf:
+                            _pdf_read_by_ocr = True
+                            try:
+                                import io
+                                buf = io.BytesIO(fbytes)
+                                buf.name = fname
+                                ftext = extract_text(buf)
+                            except Exception:
+                                pass
                 elif fname_lower.endswith((".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls", ".zip",
-                                            ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif")):
+                                            ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif", ".gif")):
                     # Images MUST go through extract_text()'s OCR path here, not the generic
                     # decode() branch below -- decoding raw PNG/JPG binary as UTF-8 with
                     # errors="ignore" silently "succeeds" (garbage but non-empty, e.g. 12KB+ of
@@ -3018,11 +3146,19 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                     # down think it already had real text and skip calling extract_text() at
                     # all (it only OCRs when this initial decode comes back empty) -- so every
                     # screenshot silently produced zero findings instead of being OCR'd.
+                    # A GIF is read as PNG (_gif_as_png); it was decoded as text
+                    # and gave nothing. VAPT reads a Word or PowerPoint document
+                    # without the words OCR finds in its pictures: they are its
+                    # screenshots, shown as pictures (extract_text's picture_ocr).
                     try:
                         import io
-                        buf = io.BytesIO(fbytes)
-                        buf.name = fname
-                        ftext = extract_text(buf)
+                        _is_gif = fname_lower.endswith(".gif")
+                        buf = io.BytesIO(_gif_as_png(fbytes) if _is_gif else fbytes)
+                        buf.name = fname + ".png" if _is_gif else fname
+                        if _dispatch_framework == "vapt" and fname_lower.endswith((".docx", ".pptx")):
+                            ftext = extract_text(buf, picture_ocr=False)
+                        else:
+                            ftext = extract_text(buf)
                     except Exception:
                         ftext = ""
                 else:
@@ -3043,7 +3179,7 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             # bypassed the pypdf block, or a .jpg that the OCR block above set to
             # empty). Run pqc_extract_text() as a final safety net so PQCParser
             # always receives usable plain text for binary file types.
-            if not ftext and fd.get("bytes") and fname_lower.endswith(
+            if not ftext and fd.get("bytes") and not _screenshot_pdf and fname_lower.endswith(
                 (".pdf", ".docx", ".doc", ".png", ".jpg", ".jpeg",
                  ".webp", ".bmp", ".tiff", ".tif")
             ):
@@ -3066,15 +3202,24 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             # if the report-table parser is reached. For a scanner's own PDF it
             # never is, and reading them re-parsed the whole PDF -- 30 s more
             # on a one-page Burp report.
-            # A Word document's tables are handed over the same way.
+            # A Word document's tables are handed over the same way, and (VAPT)
+            # an HTML report's -- read as written, its findings table gave
+            # nothing -- and a PowerPoint deck's, whose last row ran on into
+            # the slides after it.
             _parse_text = ftext or ""
             _table_rows = None
-            if fname_lower.endswith((".pdf", ".docx")) and fd.get("bytes"):
-                def _table_rows(_bytes=fd["bytes"], _fname=fname, _docx=fname_lower.endswith(".docx")):
+            _html = fname_lower.endswith((".html", ".htm")) and _dispatch_framework == "vapt"
+            _pptx = fname_lower.endswith(".pptx") and _dispatch_framework == "vapt"
+            if (fname_lower.endswith((".pdf", ".docx")) or _html or _pptx) and fd.get("bytes"):
+                def _table_rows(_bytes=fd["bytes"], _fname=fname, _docx=fname_lower.endswith(".docx"), _html=_html,
+                                _pptx=_pptx):
                     try:
                         from src.backend.shared.file_reader import (extract_docx_table_rows,
-                                                                  extract_pdf_table_rows)
-                        return (extract_docx_table_rows if _docx else extract_pdf_table_rows)(_bytes)
+                                                                  extract_html_table_rows,
+                                                                  extract_pdf_table_rows,
+                                                                  extract_pptx_table_rows)
+                        return (extract_html_table_rows if _html else extract_pptx_table_rows if _pptx else
+                                extract_docx_table_rows if _docx else extract_pdf_table_rows)(_bytes)
                     except Exception as _tbl_err:
                         print(f"[VAPT] Table extraction skipped for '{_fname}': "
                               f"{type(_tbl_err).__name__}", flush=True)
@@ -3117,6 +3262,13 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                     _n_desc = _report_descriptions(fname, fd["bytes"], combined_tool_findings)
                     if _n_desc:
                         print(f"[VAPT] '{fname}': {_n_desc} finding(s) take the report's own description.", flush=True)
+            # A PowerPoint or HTML report's findings, the same: the words under
+            # each finding's own heading, not the table row.
+            if (_dispatch_framework == "vapt" and fd.get("bytes") and fname_lower.endswith((".pptx", ".html", ".htm"))
+                    and any(getattr(f, "source_tool", "") == "Pentest Report" for f in combined_tool_findings)):
+                _n_desc = _section_descriptions(fname, fd["bytes"], combined_tool_findings)
+                if _n_desc:
+                    print(f"[VAPT] '{fname}': {_n_desc} finding(s) take the report's own description.", flush=True)
 
             # An HTML report whose pages are pictures (a PDF put through
             # pdf2htmlEX): no text for any parser, so the scan found nothing in
@@ -3130,65 +3282,90 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                         _a3, _i3 = parse_tool_file("ocr_" + fname + ".txt", _ocr_html,
                                                    framework=_dispatch_framework)
                         combined_tool_findings = _a3 + (_i3 if isinstance(_i3, list) else [])
+                        # VAPT: only a picture of a report's findings table is
+                        # read whole. A page of screenshots is read picture by
+                        # picture below, each shown as its finding's proof.
+                        if _dispatch_framework == "vapt" and not any(
+                                getattr(f, "source_tool", "") == "Pentest Report" for f in combined_tool_findings):
+                            combined_tool_findings = []
                         if combined_tool_findings:
                             print(f"[VAPT] '{fname}' is a picture of a report; "
                                   f"{len(combined_tool_findings)} finding(s) read by OCR.", flush=True)
                 except Exception as _html_ocr_err:
                     print(f"[VAPT] OCR of the images in '{fname}' skipped: {_html_ocr_err}", flush=True)
 
+            # A document that is only screenshots -- an nmap console pasted into
+            # Word, PowerPoint, a PDF or a web page -- gave nothing: no parser
+            # reads a heading and a caption, and the screenshot's words, OCR'd
+            # with the document, did not parse. The same picture uploaded as a
+            # .png gave its finding. Each picture is now read as that upload is
+            # (ocr_text.findings_from_image) and is the proof of what it gave.
+            # Not a written report (its words prove its own findings, and
+            # guessing from its screenshots gave "Visual PoC" findings), not a
+            # PDF read whole above (a scan). VAPT only. A PowerPoint or HTML
+            # report nothing could be read from is told to the page: Import
+            # manual findings reads it once it is saved as Word or PDF.
+            if (_dispatch_framework == "vapt" and not combined_tool_findings and fd.get("bytes")
+                    and fname_lower.endswith((".docx", ".pdf", ".pptx", ".html", ".htm"))
+                    and not _pdf_read_by_ocr and fname not in {w[0] for w in _written_reports}
+                    and not _scanner_export(fname, _parse_text)):
+                from src.backend.vapt import snapshots as _snap_doc
+                _doc = _snap_doc.pictures_of(fname, fd["bytes"])
+                if _looks_like_written_report(_doc["text"] + "\n" + _parse_text,
+                                              _table_rows() if _table_rows else ()):
+                    if fname_lower.endswith((".pptx", ".html", ".htm")):
+                        _unread_reports.append(fname)
+                elif _doc["pictures"] and _doc["words"] <= _SCREENSHOT_DOC_WORDS:
+                    from src.backend.vapt.parsers.ocr_text import findings_from_image
+                    for _k, _pic in enumerate(_doc["pictures"], 1):
+                        _label = f"{fname}, picture {_k}"
+                        try:
+                            _pf, _ptext = findings_from_image(_pic["data"], f"{fname}_picture_{_k}.{_pic['ext']}",
+                                                              framework=_dispatch_framework)
+                        except Exception as _pic_err:
+                            print(f"[VAPT] {_label} not read: {type(_pic_err).__name__}: {_pic_err}", flush=True)
+                            continue
+                        if not _pf and len((_ptext or "").strip()) > 10:
+                            _pf = [_screenshot_for_review(_label, _ptext, ParsedFinding)]
+                        for _x in _pf:
+                            _x._from_picture = True
+                            _x._picture = dict(_pic, source_file=fname)
+                            _x._picture_text = _ptext
+                        combined_tool_findings.extend(_pf)
+                    print(f"[VAPT] '{fname}' is screenshots: {len(combined_tool_findings)} finding(s) from "
+                          f"{len(_doc['pictures'])} picture(s), each with its picture as the proof.", flush=True)
+
             # ── Fallback for Image Screenshots in Fast Technical Mode ────────
-            # When an image screenshot (PNG, JPG, WEBP, BMP, TIFF) is uploaded in fast
+            # When an image screenshot (PNG, JPG, WEBP, BMP, TIFF, GIF) is uploaded in fast
             # technical mode, parse_tool_file() skips XML/HTML tool parsing (returning []).
             # Extract structured findings directly from the image's OCR text so
             # screenshots of SQLi, XSS, Nmap, or port scans produce immediate findings!
-            if not combined_tool_findings and fname_lower.endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif")):
+            if not combined_tool_findings and fname_lower.endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif", ".gif")):
                 # Read the picture as laid out and row by row, repair what OCR
                 # breaks, and keep the reading the parsers understood better
                 # (src/backend/vapt/parsers/ocr_text.py). The row reading used to be
                 # tried only when the first found nothing, so a screenshot that
                 # gave 1 of its 4 findings kept the 1.
                 from src.backend.vapt.parsers.ocr_text import findings_from_image
-                ocr_findings, raw_ocr = findings_from_image(fd.get("bytes"), fname,
-                                                            framework=_dispatch_framework,
-                                                            first_text=ftext)
+                _img = fd.get("bytes")
+                ocr_findings, raw_ocr = findings_from_image(_gif_as_png(_img) if fname_lower.endswith(".gif") else _img,
+                                                            fname, framework=_dispatch_framework, first_text=ftext)
                 raw_ocr = raw_ocr or ""
 
                 if raw_ocr and len(raw_ocr.strip()) > 10:
                     if ocr_findings:
                         combined_tool_findings.extend(ocr_findings)
                     else:
-                        # No parser recognised the screenshot. It used to be turned
-                        # into a vulnerability by keyword: any image containing the
-                        # word "database" became a HIGH "SQL Injection Detected" -- a
-                        # screenshot of "Nightly database backup completed
-                        # successfully" did -- and anything else a MEDIUM "Visual
-                        # Security Evidence". A severity nobody assessed is a false
-                        # finding against the client. The screenshot is recorded for
-                        # the auditor to classify, with what it says.
-                        import re
-                        txt_low = raw_ocr.lower()
-                        _terms = [label for label, pat in (
-                            ("SQL injection", r"sql\s*injection|\bsqli\b|union\s+select|' or '?1'?\s*=\s*'?1"),
-                            ("cross-site scripting", r"cross[- ]site scripting|\bxss\b|<script"),
-                            ("remote code execution", r"remote code execution|\brce\b"),
-                            ("open port / service listing", r"\b\d{1,5}/(?:tcp|udp)\b"),
-                        ) if re.search(pat, txt_low)]
-                        combined_tool_findings.append(ParsedFinding(
-                            title=f"Screenshot for auditor review ({fname})"
-                                  + (f": mentions {', '.join(_terms)}" if _terms else ""),
-                            severity="INFO",
-                            confidence="Tentative",
-                            description=(f"The screenshot '{fname}' was not recognised as the output of a "
-                                         f"supported scanner, so no vulnerability or severity was assigned. "
-                                         + (f"Its text mentions {', '.join(_terms)}. " if _terms else "")
-                                         + "Review it and record a finding manually if it shows one."),
-                            remediation="Auditor to review the screenshot and classify it.",
-                            remediation_actionable="Auditor to review the screenshot and classify it.",
-                            evidence=(f"Target: Image Screenshot ({fname})\nScanner: Visual OCR\n"
-                                      f"Plugin Output:\n{raw_ocr[:1200]}"),
-                            source_tool="Visual OCR",
-                            control_id="VAPT-3",
-                        ))
+                        # No parser recognised the screenshot: recorded for the
+                        # auditor to classify (_screenshot_for_review).
+                        combined_tool_findings.append(_screenshot_for_review(fname, raw_ocr, ParsedFinding))
+                # VAPT: the screenshot is the proof -- the scan image, shown
+                # with each finding read from it -- and the words OCR read in
+                # it are not shown beside it.
+                if _dispatch_framework == "vapt":
+                    for _x in combined_tool_findings:
+                        _x._from_picture = True
+                        _x._picture_text = raw_ocr
 
             # Of this file's findings that share a key, the most severe is kept,
             # not merely the first. Nessus's informational "Patch Report" lists
@@ -3263,7 +3440,18 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 if _cwe_ids:
                     poc_lines.append(f"CWE(s):      {', '.join(_cwe_ids)}")
                 poc_lines.append(f"Scanner:     {_tool}")
-                if _plugin_out and "Not available in scan report" not in _plugin_out:
+                if getattr(f, "_from_picture", False):
+                    # Read from a screenshot (VAPT): the screenshot is the
+                    # proof, shown with the finding, and the words OCR read in
+                    # it are not -- not here, not quoted in the description.
+                    # They stay in "evidence", which the AI's fixes are
+                    # grounded on.
+                    f_dict["description"] = _without_picture_words(f_dict.get("description"), _plugin_out) \
+                        or f_dict.get("description")
+                    # Saved for the AI Assistant, which cannot see the picture;
+                    # shown nowhere (Finding.poc_screenshot_text).
+                    f_dict["poc_screenshot_text"] = str(getattr(f, "_picture_text", "") or _plugin_out)[:4000]
+                elif _plugin_out and "Not available in scan report" not in _plugin_out:
                     # Whole: the proof is what the auditor checks the
                     # finding against (see finding_schema.full_poc).
                     poc_lines.append(f"Plugin Output:\n{full_poc(_plugin_out)}")
@@ -3275,18 +3463,29 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 f_dict["evidence_snippet"] = poc_block
                 all_findings.append(f_dict)
                 resolved_ctrls.add(c_id)
+                # A picture of a document it was read from: its proof.
+                if getattr(f, "_picture", None):
+                    _pending_snaps[id(f_dict)] = [f._picture]
 
             # The report's screenshots, each to the finding whose section it is
-            # in, with the report's caption. VAPT only; PQC is unchanged.
+            # in, with the report's caption. A worksheet's are its workbook's,
+            # in the finding's row. VAPT only; PQC is unchanged.
             if _dispatch_framework == "vapt" and fd.get("bytes"):
                 from src.backend.vapt import snapshots as _snap_mod
-                if fname_lower.endswith(_snap_mod.REPORT_EXTS):
-                    _this_file = [d for d in all_findings if d.get("source_files") == fname]
+                _this_file = [d for d in all_findings if d.get("source_files") == fname and id(d) not in _pending_snaps]
+                _found_snaps = {}
+                if fd.get("workbook") and fd.get("workbook_bytes"):
+                    _found_snaps = _snap_mod.from_report(fd["workbook"], fd["workbook_bytes"], _this_file,
+                                                         sheet=fd.get("sheet"))
+                    for _shots in _found_snaps.values():
+                        for _s in _shots:
+                            _s["source_file"] = fd["workbook"]
+                elif fname_lower.endswith(_snap_mod.REPORT_EXTS):
                     _found_snaps = _snap_mod.from_report(fname, fd["bytes"], _this_file)
-                    _pending_snaps.update(_found_snaps)
-                    if _found_snaps:
-                        print(f"[VAPT SNAPSHOTS] '{fname}': {sum(len(v) for v in _found_snaps.values())} "
-                              f"screenshot(s) for {len(_found_snaps)} finding(s).", flush=True)
+                _pending_snaps.update(_found_snaps)
+                if _found_snaps:
+                    print(f"[VAPT SNAPSHOTS] '{fname}': {sum(len(v) for v in _found_snaps.values())} "
+                          f"screenshot(s) for {len(_found_snaps)} finding(s).", flush=True)
 
         # ── Hybrid parser+LLM: opt-in remediation enrichment ─────────────────
         # Every field above -- severity, CVE list, control mapping, evidence --
@@ -3517,6 +3716,8 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                             severity_score=_safe_float(f.get("severity_score")),
                             evidence_found=str(f.get("severity_score", 0.0)),
                             evidence_snippet=f.get("evidence_snippet") or f.get("evidence") or "",
+                            # The words read in its screenshot, for the AI Assistant only.
+                            poc_screenshot_text=f.get("poc_screenshot_text") or None,
                             recommendation=f.get("remediation") or f.get("recommendation", ""),
                             reasoning=f.get("reasoning", ""),
                             status=f.get("status", "Non-Compliant"),
@@ -3603,7 +3804,8 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                 _new_row.poc_snapshots = _snap_mod.dump([
                                     _snap_mod.store(report.id, _new_row.id, _s["data"], _s["ext"],
                                                     _s.get("description") or "", source="report",
-                                                    source_file=f.get("source_files") or "", page=_s.get("page"),
+                                                    source_file=_s.get("source_file") or f.get("source_files") or "",
+                                                    page=_s.get("page"),
                                                     round_no=(_retest_round if _retest else 1))
                                     for _s in _pending_snaps[id(f)]])
                             except Exception as _snap_err:
@@ -3707,6 +3909,14 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                        f"not read {'it' if len(_written_reports) == 1 else 'them'}. To add those vulnerabilities with "
                        f"their screenshots, use \"Import manual findings\" on the Audit Records page.")
             log_system_event("SCAN_WRITTEN_REPORT", "INFO", _notice, session_id=bg_key)
+        if _unread_reports:
+            _one = len(_unread_reports) == 1
+            _unread = (f"{', '.join(_unread_reports)} {'looks like a written pentest report' if _one else 'look like written pentest reports'}, "
+                       f"but no vulnerability could be read from {'it' if _one else 'them'}. To add "
+                       f"{'its' if _one else 'their'} vulnerabilities, save {'it' if _one else 'them'} as Word (.docx) or "
+                       f"PDF and use \"Import manual findings\" on the Audit Records page.")
+            _notice = (_notice + " " + _unread).strip()
+            log_system_event("SCAN_WRITTEN_REPORT", "INFO", _unread, session_id=bg_key)
 
         with _bg_lock:
             _bg_results[bg_key] = {
