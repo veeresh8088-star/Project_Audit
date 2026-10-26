@@ -284,13 +284,18 @@ async function handleLoginSubmit(e) {
             // Hide QR code container during regular sign in — only prompt for 6-digit OTP code!
             document.getElementById("admin-qr-container").style.display = "none";
 
-            // Stash user detail temporarily
+            // Stash user detail temporarily, with the proof the password was
+            // checked: the code step is refused without it.
             currentUser = { username: data.username, role: data.role };
+            _loginTicket = data.login_ticket || "";
         }
     } catch (err) {
         showError(err.message);
     }
 }
+
+// From /auth/login: the password step's proof, sent with the code (/auth/verify-otp).
+let _loginTicket = "";
 
 async function handleOTPSubmit(e) {
     e.preventDefault();
@@ -303,7 +308,7 @@ async function handleOTPSubmit(e) {
         const response = await fetch(`${API_BASE}/auth/verify-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username: currentUser.username, otp_code: otpCode })
+            body: JSON.stringify({ username: currentUser.username, otp_code: otpCode, login_ticket: _loginTicket })
         });
 
         const data = await response.json();

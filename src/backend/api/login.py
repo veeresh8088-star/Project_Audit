@@ -9,6 +9,7 @@ import jwt
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 import base64
+import hashlib
 from io import BytesIO
 from src.backend.security.passwords import (
     authenticate_user, 
@@ -73,6 +74,29 @@ def _create_token(username: str, role: str) -> str:
     }
     return jwt.encode(payload, _JWT_SECRET, algorithm=_JWT_ALGO)
 
+# The password step's proof, carried to the code step. /verify-otp took a
+# username and a code alone, so whoever held an account's authenticator signed
+# in without its password. Signed with its own key, derived from the JWT
+# secret: a ticket is never accepted as a session token by _require_auth.
+_TICKET_SECRET = hashlib.sha256((_JWT_SECRET + "|login-ticket").encode("utf-8")).hexdigest()
+_TICKET_MINUTES = 5
+_NO_TICKET = "Sign in with your password first, then enter the code."
+
+
+def _create_login_ticket(username: str) -> str:
+    now = datetime.now(timezone.utc)
+    return jwt.encode({"sub": username, "purpose": "otp", "iat": now,
+                       "exp": now + timedelta(minutes=_TICKET_MINUTES)}, _TICKET_SECRET, algorithm=_JWT_ALGO)
+
+
+def _ticket_is_for(ticket: str, username: str) -> bool:
+    try:
+        payload = jwt.decode(str(ticket or ""), _TICKET_SECRET, algorithms=[_JWT_ALGO])
+    except jwt.InvalidTokenError:
+        return False
+    return payload.get("purpose") == "otp" and payload.get("sub") == username
+
+
 def _require_auth(request: Request) -> dict:
     """Validates the JWT token in the Authorization header. Returns {username, role} or raises 401."""
     auth_header = request.headers.get("Authorization", "")
@@ -100,6 +124,7 @@ class LoginRequest(BaseModel):
 class VerifyOTPRequest(BaseModel):
     username: str
     otp_code: str
+    login_ticket: Optional[str] = None     # from /login: the password was checked
 
 class ForgotPasswordRequest(BaseModel):
     username: str
@@ -214,6 +239,7 @@ def api_login(req: LoginRequest, request: Request):
             "username": user["username"],
             "role": user["role"],
             "requires_otp": True,
+            "login_ticket": _create_login_ticket(user["username"]),
         }
     except HTTPException:
         raise
@@ -235,6 +261,8 @@ def api_verify_otp(req: VerifyOTPRequest, request: Request):
 
         if not user:
             raise HTTPException(status_code=401, detail="Invalid credentials.")
+        if not _ticket_is_for(req.login_ticket, user.username):
+            raise HTTPException(status_code=401, detail=_NO_TICKET)
 
         if not user.totp_secret:
             raise HTTPException(status_code=400, detail="Account TOTP not configured. Please re-register.")

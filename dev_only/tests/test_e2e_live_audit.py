@@ -52,7 +52,8 @@ def run_test():
     print(f"[1c] Verifying OTP: {otp_code}...")
     v_resp = session.post(
         f"{BASE_URL}/api/auth/verify-otp",
-        json={"username": username, "otp_code": otp_code},
+        json={"username": username, "otp_code": otp_code,
+              "login_ticket": login_resp.json().get("login_ticket")},
         timeout=15
     )
     print(f"Verify OTP status: {v_resp.status_code}")

@@ -693,6 +693,16 @@ def validate_node(state: AuditState) -> Dict[str, Any]:
     # and takes the verdict from the answer's own Yes/No opener. The question and the
     # label travel with it because there is no control to look either of them up from.
     draft_copy["rag_mode"] = bool(state.get("rag_mode"))
+    # The policy documents in this control's scope, whole: the sheet's policy
+    # column, else the files named as policies. Their review/expiry dates sit in
+    # a document-control table retrieval rarely picks (checker.resolve_policy_validity).
+    # None for a question-only row, which has no policy to date.
+    if not (state.get("customize_mode") or state.get("rag_mode")):
+        from src.backend.iso.checker import is_policy_document_name
+        _registry = state.get("file_registry") or {}
+        _policy_files = list(state.get("policy_locked_filenames") or []) or [
+            f for f in (state.get("file_names_list") or []) if is_policy_document_name(f)]
+        draft_copy["policy_document_texts"] = {f: _registry[f] for f in _policy_files if _registry.get(f)}
     if state.get("rag_mode"):
         draft_copy["requirement_question"] = (
             state.get("checklist_question") or state.get("control_label") or "")
