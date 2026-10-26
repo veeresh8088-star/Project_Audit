@@ -1919,13 +1919,61 @@ def resolve_evidence_freshness(finding, document_text, db_chunks=None):
     return finding
 
 
-def resolve_policy_validity(finding, document_text, db_chunks=None):
+def is_policy_document_name(name):
+    """A file named as a policy: "Logging_and_Monitoring_Policy.docx",
+    "ISMS Manual.pdf", "Access-Control-Standard.docx"."""
+    norm = re.sub(r"[_\-.]", " ", str(name or "").lower())
+    return bool(re.search(r"\b(?:polic(?:y|ies)|procedures?|standards?|manual|guidelines?|handbook|isms)\b", norm))
+
+
+# A policy's own document-control fields: "Review due | 22 February 2026",
+# "Next review: Mar 2026", "Expiry date - 01/01/2027", "Valid until 2027-06-30".
+# Only labels that state a deadline: "Review date" and "Last reviewed" can mean
+# the date it WAS reviewed, which is no deadline.
+_POLICY_DATE_LABELS = (
+    ("policy_expiry_date", r"expiry(?:\s+date)?|expires(?:\s+on)?|valid\s+(?:until|till)"),
+    ("policy_review_date", r"review\s+due(?:\s+date)?|next\s+review(?:\s+date)?|due\s+for\s+review|"
+                           r"review\s+by|scheduled\s+review(?:\s+date)?"),
+)
+
+
+def policy_dates_from_document(text):
+    """{"policy_expiry_date" / "policy_review_date" / "policy_version" /
+    "policy_name": value} that a policy document states in its own words --
+    a label with a date after it on the same line. A label stating two
+    different dates is left out (which would be meant is not known)."""
+    out = {}
+    text = str(text or "")
+    for field, label in _POLICY_DATE_LABELS:
+        found = set()
+        for m in re.finditer(r"(?im)^[ \t]*(?:" + label + r")[ \t]*[:|\-–\t][ \t]*(.+?)[ \t]*$", text):
+            if _parse_loose_date(m.group(1)):
+                found.add(m.group(1).strip())
+        if len(found) == 1:
+            out[field] = found.pop()
+    m = re.search(r"(?im)^[ \t]*version[ \t]*[:|\t][ \t]*([\w.\-]{1,20})[ \t]*$", text)
+    if m:
+        out["policy_version"] = m.group(1)
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    if first and len(first) <= 120 and re.search(r"(?i)\b(?:polic(?:y|ies)|procedures?|standards?|manual)\b", first):
+        out["policy_name"] = first
+    return out
+
+
+def resolve_policy_validity(finding, document_text, db_chunks=None, policy_texts=None):
     """
     Same grounding principle as resolve_evidence_freshness(), but policy DOES
     have an explicit requirement to compare against when the document states
     one: its own effective/review/expiry dates. When those are grounded and
     parseable, validity is computed deterministically against today's real
     date instead of trusting the LLM's own arithmetic.
+
+    policy_texts: {file: full text} of the policy documents in the control's
+    scope. When the LLM gave no grounded review or expiry date and there is
+    exactly one such document, its own document-control dates are read: the
+    LLM only sees the passages retrieved for the control, which rarely include
+    that table -- 8.17 passed on a Logging and Monitoring Policy whose
+    "Review due | 22 February 2026" it never saw.
     """
     chunks_text = " ".join(c.content for c in db_chunks if getattr(c, "content", None)) if db_chunks else ""
     policy_text = str(finding.get("policy_finding") or "") + " " + str(finding.get("policy_clause") or "")
@@ -1942,6 +1990,21 @@ def resolve_policy_validity(finding, document_text, db_chunks=None):
     if _has_staleness_language(policy_text):
         finding["policy_validity"] = "EXPIRED"
         return finding
+
+    texts = [t for t in (policy_texts or {}).values() if str(t or "").strip()]
+    if (len(texts) == 1 and str(finding.get("policy_status") or "").strip().upper() == "FOUND"
+            and not str(finding.get("policy_expiry_date") or "").strip()
+            and not str(finding.get("policy_review_date") or "").strip()):
+        stated = policy_dates_from_document(texts[0])
+        if stated.get("policy_expiry_date") or stated.get("policy_review_date"):
+            for field in ("policy_expiry_date", "policy_review_date"):
+                if stated.get(field):
+                    finding[field] = stated[field]
+            # The policy is that document: its name and version, not whatever
+            # the LLM called it (8.17 named its NTP record as the policy).
+            for field in ("policy_name", "policy_version"):
+                if stated.get(field):
+                    finding[field] = stated[field]
 
     from datetime import datetime
     today = datetime.now()
@@ -2825,6 +2888,8 @@ def post_process(finding, document_text, expected_evidence_map=None, db_chunks=N
     """
     if expected_evidence_map is None:
         expected_evidence_map = {}
+    # Read here, never stored with the finding (it is whole documents' text).
+    policy_texts = finding.pop("policy_document_texts", None) or {}
 
     # Respect BLOCK override (if overridden by human or system rules)
     if finding.get("post_process_override") == "BLOCK":
@@ -2884,7 +2949,7 @@ def post_process(finding, document_text, expected_evidence_map=None, db_chunks=N
         # grounded, deterministic determination before the formula below reads
         # them -- see resolve_evidence_freshness/resolve_policy_validity for why.
         finding = resolve_evidence_freshness(finding, document_text, db_chunks)
-        finding = resolve_policy_validity(finding, document_text, db_chunks)
+        finding = resolve_policy_validity(finding, document_text, db_chunks, policy_texts)
 
         policy_status = str(finding.get("policy_status") or "NOT_FOUND").strip().upper()
         policy_assessment = str(finding.get("policy_assessment") or "NON_COMPLIANT").strip().upper()

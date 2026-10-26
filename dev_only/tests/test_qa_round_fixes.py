@@ -80,7 +80,8 @@ def test_a_correct_password_does_not_hand_out_the_second_factor(auth):
     assert SECRET not in json.dumps(body)
     # The code from the account's own authenticator still signs in.
     v = auth["client"].post("/api/auth/verify-otp", json={"username": "owner@testmail.com",
-                                                           "otp_code": pyotp.TOTP(SECRET).now()})
+                                                           "otp_code": pyotp.TOTP(SECRET).now(),
+                                                           "login_ticket": body["login_ticket"]})
     assert v.status_code == 200 and v.json()["token"]
 
 

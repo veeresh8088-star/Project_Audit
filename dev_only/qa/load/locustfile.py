@@ -53,10 +53,11 @@ class AuditorUser(HttpUser):
             resp.failure(f"login failed: {resp.status_code} {resp.text}")
             return
 
+        ticket = resp.json().get("login_ticket")
         otp_code = pyotp.TOTP(TOTP_SECRET).now()
         resp = self.client.post(
             "/api/auth/verify-otp",
-            json={"username": USERNAME, "otp_code": otp_code},
+            json={"username": USERNAME, "otp_code": otp_code, "login_ticket": ticket},
             name="/api/auth/verify-otp",
             verify=False,
         )
