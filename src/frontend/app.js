@@ -4129,8 +4129,8 @@ async function pollAuditProgress() {
                 if (recordsTabBtn) switchTab("tab-audit-records", recordsTabBtn);
             }
 
-            // What the scan could not read, and where to add it instead (a
-            // written pentest report goes through Import manual findings).
+            // What the scan could not read, and why (a written pentest report
+            // with no vulnerability it could read).
             if (data.notice) showToastBanner(`⚠️ ${data.notice}`, "warning");
             alert("✅ Local audit RAG scan completed successfully! Review records below and click 'Save to Shakthi DB' to commit."
                   + (data.notice ? `\n\n⚠️ ${data.notice}` : ""));
@@ -8604,8 +8604,8 @@ async function downloadManualVulnTemplate(ev) {
     }
 }
 
-// Import manual findings: the auditor's own pentest report (Word, PDF, Excel
-// or CSV) is read and shown as written (api_manual_import_preview); only the
+// Import manual findings: the auditor's own pentest report (Word, PDF,
+// PowerPoint, HTML, Excel or CSV) is read and shown as written (api_manual_import_preview); only the
 // vulnerabilities ticked here are merged into the session's latest version,
 // with no rescan (api_manual_import_merge).
 let _manualImport = null;

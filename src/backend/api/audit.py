@@ -2394,7 +2394,7 @@ def api_get_status(session_id: str, request: Request):
             "progress": progress,
             "checkpoint": checkpoint_data,
             "findings_count": len(result.get("findings", [])),
-            # e.g. a written pentest report the scan did not read, and where to add it.
+            # e.g. a written pentest report nothing could be read from, and why.
             "notice": result.get("notice") or "",
         }
         
@@ -3234,9 +3234,10 @@ def _drop_manual_import(folder, token):
 
 @router.post("/findings/manual-import/preview")
 async def api_manual_import_preview(request: Request, session_id: str = Form(...), file: UploadFile = File(...)):
-    """Reads the auditor's own pentest report -- Word, PDF, Excel or CSV -- and
-    returns the vulnerabilities in it, as written, for the auditor to check.
-    Nothing is added to the session here (see /findings/manual-import/merge)."""
+    """Reads the auditor's own pentest report -- Word, PDF, PowerPoint, HTML,
+    Excel or CSV -- and returns the vulnerabilities in it, as written, for the
+    auditor to check. Nothing is added to the session here (see
+    /findings/manual-import/merge)."""
     import time as _time
     from fastapi.concurrency import run_in_threadpool
     from src.backend.vapt import manual_report as _mr
@@ -3245,8 +3246,10 @@ async def api_manual_import_preview(request: Request, session_id: str = Form(...
     low = name.lower()
     if low.endswith(".doc"):
         raise HTTPException(status_code=400, detail="A .doc file (Word 97-2003) cannot be read: open it in Word and save it as .docx.")
+    if low.endswith(".ppt"):
+        raise HTTPException(status_code=400, detail="A .ppt file (PowerPoint 97-2003) cannot be read: open it in PowerPoint and save it as .pptx.")
     if not low.endswith(_mr.ACCEPTED_EXTS):
-        raise HTTPException(status_code=400, detail="Import a Word (.docx), PDF, Excel (.xlsx / .xls) or CSV file.")
+        raise HTTPException(status_code=400, detail=f"Import {_mr.ACCEPTED_TEXT}.")
     data = await file.read(_mr.MAX_BYTES + 1)
     if len(data) > _mr.MAX_BYTES:
         raise HTTPException(status_code=400, detail=f"The file is over {_mr.MAX_BYTES // (1024 * 1024)} MB.")
@@ -5439,9 +5442,10 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
                                               "my own report", "found by hand", "manual vulnerab"]):
                 assistant_reply = (
                     "In the **Audit Records & Findings** tab of a VAPT session, click **Import manual findings** and "
-                    "choose your report (Word, PDF, Excel or CSV). The vulnerabilities read from it are shown as written; "
-                    "tick the ones to keep and click **Merge into this session**. They are added beside the scanner's "
-                    "findings, marked Manual entry, with their screenshots. **Template (.xlsx)** downloads a template, "
+                    "choose your report (Word, PDF, PowerPoint, HTML, Excel or CSV). The vulnerabilities read from it "
+                    "are shown as written; tick the ones to keep and click **Merge into this session**. They are added "
+                    "beside the scanner's findings, marked Manual entry, with their screenshots. A report uploaded with "
+                    "the scan files is read the same way by **Run Scan**. **Template (.xlsx)** downloads a template, "
                     "and **+ Add vulnerability** adds one at a time."
                 )
             elif any(q in msg_lower for q in ["how to upload", "upload evidence", "how to scan", "where to upload", "how to start"]):

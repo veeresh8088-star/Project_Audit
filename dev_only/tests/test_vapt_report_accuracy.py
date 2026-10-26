@@ -162,6 +162,23 @@ def _burp():
     return {f.title: f for f in act + info}
 
 
+def test_a_printed_copy_without_its_links_keeps_the_issue_names():
+    """Printed from Burp's HTML, a report has no "Previous / Next" links under
+    its headings, which name each finding by its section. "There are 2
+    instances of this issue:" then named it after the next line, a page:
+    10 of 35 findings of a printed copy were titled "/catalog/search/2 [term
+    parameter]" instead of "Cross-site scripting (reflected)"."""
+    printed = "\n".join(line for line in BURP_PDF.splitlines()
+                        if line.strip() not in ("Next", "Previous", "Previous Next"))
+    a, i = BurpParser()._parse_plaintext(printed)
+    titles = [f.title for f in a + i]
+    assert titles and not any(t.startswith(("/", "http")) for t in titles), titles
+    assert any(t.startswith("SQL injection (https://shop.test/catalog/filter") for t in titles), titles
+    # Each instance keeps Burp's own number, not "burp-pdf" for all: two
+    # instances of one issue at one page shared a key and one was dropped.
+    assert {"1.1", "1.2"} <= {f.plugin_id for f in a + i}, [f.plugin_id for f in a + i]
+
+
 def test_each_finding_is_titled_by_the_section_it_sits_in():
     """XXE was published under the previous issue's instance URL."""
     titles = sorted(_burp())

@@ -159,25 +159,31 @@ def _count_active_sessions():
             return 1
 
 
-def _written_report_not_scanned(fname, data, text, found):
-    """How many vulnerabilities a Word / PDF holds when it is a tester's own
-    written report that the scan cannot read -- 0 otherwise, and then the scan
-    keeps what it read.
+def _written_report(fname, data, text, found):
+    """A tester's own written report (Word, PDF, PowerPoint, HTML) as Import
+    manual findings reads it -- manual_report.read_report's result, holding at
+    least one vulnerability -- or None, and then the scan keeps what it read.
 
     It is one when no scanner recognises it, the report-table parser read none
     of it (what `found` holds came from the parsers' last-resort guess), and
-    the reader of Import manual findings reads it as a written report. A
-    scanner's export, or a report the report-table parser reads, is scanned as
-    before; so is a document that reader finds nothing in."""
+    that reader reads it as a written report. A scanner's export, or a report
+    the report-table parser reads, is scanned as before; so is a document that
+    reader finds nothing in.
+
+    The report-table parser's rows carry no plugin id. The Burp-style reader's
+    last-resort guess at a document's "Severity:" lines calls its findings
+    "Pentest Report" too, but numbers them ("burp-pdf"): a PowerPoint write-up
+    kept that guess, its titles "1. Reflected Cross-Site Scripting"."""
     from src.backend.vapt.parsers import ALL_PARSERS, PentestReportParser, PQCParser
-    if any(getattr(f, "source_tool", "") == "Pentest Report" for f in found or []):
-        return 0
+    if any(getattr(f, "source_tool", "") == "Pentest Report" and not getattr(f, "plugin_id", None)
+           for f in found or []):
+        return None
     for parser in ALL_PARSERS:
         if isinstance(parser, (PentestReportParser, PQCParser)):
             continue
         try:
             if parser.can_parse(fname, text or ""):
-                return 0
+                return None
         except Exception:
             continue
     try:
@@ -185,10 +191,41 @@ def _written_report_not_scanned(fname, data, text, found):
         read = _mr.read_report(fname, data)
     except Exception as _read_err:
         print(f"[VAPT] '{fname}' not checked as a written report: {type(_read_err).__name__}", flush=True)
-        return 0
-    if read.get("scanner"):
-        return 0
-    return len(read.get("findings") or [])
+        return None
+    if read.get("scanner") or not read.get("findings"):
+        return None
+    return read
+
+
+def _as_written(fname, read, finding_cls):
+    """A written report's vulnerabilities as the scan's findings, as Import
+    manual findings adds them: each with the name, severity, place,
+    description, proof, recommendation and screenshots the report gives --
+    nothing guessed, generated or reworded -- and classified (control, risk
+    category, CIA impact) as an imported one is. "Pentest Report": the reports
+    show it as manual testing.
+
+    The scan used to drop such a report and say to use Import manual findings:
+    read by guesswork, a report with 6 vulnerabilities had come back as two
+    "Visual PoC" HIGH findings made from the text inside its screenshots."""
+    from src.backend.vapt.parsers.control_mapper import (
+        evaluate_cia_and_pii_impact, map_finding_to_control, map_finding_to_risk_category)
+    out = []
+    for f in read.get("findings") or []:
+        pf = finding_cls(title=f["title"], severity=f["severity"], severity_score=f.get("score"),
+                         cvss_vector=f.get("vector") or None, cve_list=list(f.get("refs") or []),
+                         target=f.get("target") or "", description=f.get("description") or "",
+                         remediation=f.get("recommendation") or "", evidence=f.get("poc") or "",
+                         source_tool="Pentest Report", confidence="Certain",
+                         report_status="Closed" if f.get("status") == "Closed" else "")
+        pf.control_id = map_finding_to_control(pf)
+        pf.category = map_finding_to_risk_category(pf)
+        pf.cia_impact, pf.is_pii_exposed = evaluate_cia_and_pii_impact(pf)
+        pf._as_written = True
+        pf._pictures = [{"data": i["data"], "ext": i["ext"], "description": i.get("description") or "",
+                         "page": None, "source_file": fname} for i in f.get("images") or []]
+        out.append(pf)
+    return out
 
 
 def _with_policy_documents(matched, session_files, control, file_texts):
@@ -3080,10 +3117,9 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # Archives and workbooks become one entry per member / worksheet.
         files_data = _expand_scan_containers(files_data)
         _total_files = len(files_data) or 1
-        # [(file name, vulnerabilities in it)] of written pentest reports the
-        # scan does not read (_written_report_not_scanned); told to the page.
-        _written_reports = []
-        # PowerPoint / HTML reports nothing could be read from; told too.
+        # Written pentest reports read as written (_written_report, _as_written).
+        _read_as_written = set()
+        # Written reports nothing could be read from: told to the page.
         _unread_reports = []
         for _fi, fd in enumerate(files_data, start=1):
             fname = fd.get("name", "")
@@ -3244,27 +3280,30 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             from src.backend.vapt.parsers.finding_schema import raw_order
             combined_tool_findings = raw_order(actionable + info_findings)
 
-            # A tester's own written report (Word / PDF), uploaded to the scan:
-            # no scanner wrote it and the report-table parser reads none of it,
-            # so all the scan had was guesswork from its words -- a report with
-            # 6 vulnerabilities came back as two "Visual PoC" HIGH findings made
-            # from the text inside its screenshots. Its vulnerabilities are not
-            # scanned; the page says to add them with Import manual findings,
-            # whose reader reads them as written.
-            if _dispatch_framework == "vapt" and fd.get("bytes") and fname_lower.endswith((".docx", ".pdf")):
-                _n_written = _written_report_not_scanned(fname, fd["bytes"], _parse_text, combined_tool_findings)
-                if _n_written:
-                    print(f"[VAPT] '{fname}' is a written pentest report ({_n_written} vulnerabilities), not "
-                          f"scanner output: {len(combined_tool_findings)} guessed finding(s) dropped.", flush=True)
-                    combined_tool_findings = []
-                    _written_reports.append((fname, _n_written))
-                elif any(getattr(f, "source_tool", "") == "Pentest Report" for f in combined_tool_findings):
+            # A tester's own written report (Word, PDF, PowerPoint, HTML),
+            # uploaded to the scan: no scanner wrote it and the report-table
+            # parser reads none of it, so all the scan had was guesswork from its
+            # words. It is read as Import manual findings reads it -- each
+            # vulnerability as written, with its screenshots (_as_written) --
+            # and the guesses are dropped.
+            if (_dispatch_framework == "vapt" and fd.get("bytes")
+                    and fname_lower.endswith((".docx", ".pdf", ".pptx", ".html", ".htm"))):
+                _read = _written_report(fname, fd["bytes"], _parse_text, combined_tool_findings)
+                if _read:
+                    print(f"[VAPT] '{fname}' is a written pentest report: {len(_read['findings'])} "
+                          f"vulnerabilities read as written ({len(combined_tool_findings)} guessed finding(s) "
+                          f"dropped).", flush=True)
+                    combined_tool_findings = _as_written(fname, _read, ParsedFinding)
+                    _read_as_written.add(fname)
+                elif (fname_lower.endswith((".docx", ".pdf"))
+                      and any(getattr(f, "source_tool", "") == "Pentest Report" for f in combined_tool_findings)):
                     _n_desc = _report_descriptions(fname, fd["bytes"], combined_tool_findings)
                     if _n_desc:
                         print(f"[VAPT] '{fname}': {_n_desc} finding(s) take the report's own description.", flush=True)
             # A PowerPoint or HTML report's findings, the same: the words under
             # each finding's own heading, not the table row.
             if (_dispatch_framework == "vapt" and fd.get("bytes") and fname_lower.endswith((".pptx", ".html", ".htm"))
+                    and fname not in _read_as_written
                     and any(getattr(f, "source_tool", "") == "Pentest Report" for f in combined_tool_findings)):
                 _n_desc = _section_descriptions(fname, fd["bytes"], combined_tool_findings)
                 if _n_desc:
@@ -3302,19 +3341,17 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             # (ocr_text.findings_from_image) and is the proof of what it gave.
             # Not a written report (its words prove its own findings, and
             # guessing from its screenshots gave "Visual PoC" findings), not a
-            # PDF read whole above (a scan). VAPT only. A PowerPoint or HTML
-            # report nothing could be read from is told to the page: Import
-            # manual findings reads it once it is saved as Word or PDF.
+            # PDF read whole above (a scan). VAPT only. A written report nothing
+            # could be read from is told to the page.
             if (_dispatch_framework == "vapt" and not combined_tool_findings and fd.get("bytes")
                     and fname_lower.endswith((".docx", ".pdf", ".pptx", ".html", ".htm"))
-                    and not _pdf_read_by_ocr and fname not in {w[0] for w in _written_reports}
+                    and not _pdf_read_by_ocr and fname not in _read_as_written
                     and not _scanner_export(fname, _parse_text)):
                 from src.backend.vapt import snapshots as _snap_doc
                 _doc = _snap_doc.pictures_of(fname, fd["bytes"])
                 if _looks_like_written_report(_doc["text"] + "\n" + _parse_text,
                                               _table_rows() if _table_rows else ()):
-                    if fname_lower.endswith((".pptx", ".html", ".htm")):
-                        _unread_reports.append(fname)
+                    _unread_reports.append(fname)
                 elif _doc["pictures"] and _doc["words"] <= _SCREENSHOT_DOC_WORDS:
                     from src.backend.vapt.parsers.ocr_text import findings_from_image
                     for _k, _pic in enumerate(_doc["pictures"], 1):
@@ -3451,6 +3488,15 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                     # Saved for the AI Assistant, which cannot see the picture;
                     # shown nowhere (Finding.poc_screenshot_text).
                     f_dict["poc_screenshot_text"] = str(getattr(f, "_picture_text", "") or _plugin_out)[:4000]
+                elif getattr(f, "_as_written", False):
+                    # Read from a written report: its words as they are, as
+                    # Import manual findings keeps them -- its proof only when
+                    # it gives one, an empty description left empty, and no
+                    # AI rewriting of its recommendation (as_written).
+                    if _plugin_out:
+                        poc_lines.append(f"Plugin Output:\n{full_poc(_plugin_out)}")
+                    f_dict["finding"] = f_dict.get("description") or ""
+                    f_dict["as_written"] = True
                 elif _plugin_out and "Not available in scan report" not in _plugin_out:
                     # Whole: the proof is what the auditor checks the
                     # finding against (see finding_schema.full_poc).
@@ -3463,16 +3509,20 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 f_dict["evidence_snippet"] = poc_block
                 all_findings.append(f_dict)
                 resolved_ctrls.add(c_id)
-                # A picture of a document it was read from: its proof.
+                # A picture of a document it was read from: its proof. A
+                # written report's: the screenshots its own section holds.
                 if getattr(f, "_picture", None):
                     _pending_snaps[id(f_dict)] = [f._picture]
+                elif getattr(f, "_pictures", None):
+                    _pending_snaps[id(f_dict)] = list(f._pictures)
 
             # The report's screenshots, each to the finding whose section it is
             # in, with the report's caption. A worksheet's are its workbook's,
             # in the finding's row. VAPT only; PQC is unchanged.
             if _dispatch_framework == "vapt" and fd.get("bytes"):
                 from src.backend.vapt import snapshots as _snap_mod
-                _this_file = [d for d in all_findings if d.get("source_files") == fname and id(d) not in _pending_snaps]
+                _this_file = [d for d in all_findings if d.get("source_files") == fname and id(d) not in _pending_snaps
+                              and not d.get("as_written")]
                 _found_snaps = {}
                 if fd.get("workbook") and fd.get("workbook_bytes"):
                     _found_snaps = _snap_mod.from_report(fd["workbook"], fd["workbook_bytes"], _this_file,
@@ -3537,8 +3587,9 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 # the model wrote would be saved as the report's own advice.
                 # (The dicts are shared, so the open ones are enriched in place.)
                 # VAPT: the recommendation and developer steps as points. PQC
-                # keeps the prose it had.
-                enrich_remediations([f for f in all_findings if f.get("status") != "Closed"],
+                # keeps the prose it had. Not a finding read from a written
+                # report: its recommendation is the tester's, kept as written.
+                enrich_remediations([f for f in all_findings if f.get("status") != "Closed" and not f.get("as_written")],
                                     model=_model, session_id=bg_key,
                                     progress_cb=_enrich_progress,
                                     pointwise=(_dispatch_framework == "vapt"))
@@ -3899,24 +3950,15 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         else:
             _vapt_progress(100, f"Scan complete -- {len(all_findings)} finding(s).")
 
-        # Written reports the scan did not read: what to do with them instead.
+        # Written reports nothing could be read from: what each vulnerability needs.
         _notice = ""
-        if _written_reports:
-            _names = ", ".join(n for n, _c in _written_reports)
-            _total = sum(c for _n, c in _written_reports)
-            _notice = (f"{_names} {'is a written pentest report' if len(_written_reports) == 1 else 'are written pentest reports'}"
-                       f" ({_total} vulnerabilit{'y' if _total == 1 else 'ies'}), not scanner output, so the scan did "
-                       f"not read {'it' if len(_written_reports) == 1 else 'them'}. To add those vulnerabilities with "
-                       f"their screenshots, use \"Import manual findings\" on the Audit Records page.")
-            log_system_event("SCAN_WRITTEN_REPORT", "INFO", _notice, session_id=bg_key)
         if _unread_reports:
             _one = len(_unread_reports) == 1
-            _unread = (f"{', '.join(_unread_reports)} {'looks like a written pentest report' if _one else 'look like written pentest reports'}, "
-                       f"but no vulnerability could be read from {'it' if _one else 'them'}. To add "
-                       f"{'its' if _one else 'their'} vulnerabilities, save {'it' if _one else 'them'} as Word (.docx) or "
-                       f"PDF and use \"Import manual findings\" on the Audit Records page.")
-            _notice = (_notice + " " + _unread).strip()
-            log_system_event("SCAN_WRITTEN_REPORT", "INFO", _unread, session_id=bg_key)
+            _notice = (f"{', '.join(_unread_reports)} {'looks like a written pentest report' if _one else 'look like written pentest reports'}, "
+                       f"but no vulnerability could be read from {'it' if _one else 'them'}: each one needs its name "
+                       f"and a severity (or a CVSS score), as the Template (.xlsx) on the Audit Records page shows. "
+                       f"\"Import manual findings\" there lists what it can read and what it cannot.")
+            log_system_event("SCAN_WRITTEN_REPORT", "INFO", _notice, session_id=bg_key)
 
         with _bg_lock:
             _bg_results[bg_key] = {
