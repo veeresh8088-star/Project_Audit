@@ -7,7 +7,7 @@
     <title>AICyberAuditBox - Local Compliance Intelligence</title>
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
-    <link rel="stylesheet" href="/static/style.css?v=20261008_v360007">
+    <link rel="stylesheet" href="/static/style.css?v=20261027_v360008">
     <!-- Webfonts are served from this box: the product runs air-gapped, so
          nothing may be fetched from a CDN at page load. -->
     <link rel="stylesheet" href="/static/fonts/fonts.css">
@@ -776,6 +776,14 @@
                         <div class="kpi-box total-box" onclick="toggleVaptStatusFilter('All')">
                             <span class="kpi-label">Total</span>
                             <span class="kpi-number" id="count-vapt-total">0</span>
+                        </div>
+                        <!-- After Total, an extra view (the mentor's order above is kept). Findings whose severity the tool set because the report gave
+                             none (nmap, OCR, a CVSS score only): a view only -- each is
+                             also counted under its severity, and no report says "Others". -->
+                        <div class="kpi-box others-box" onclick="toggleVaptStatusFilter('Others')"
+                            title="Findings whose severity the tool set, because the raw report gave none. Each is also counted under its severity; reports list them under their severity.">
+                            <span class="kpi-label">Others</span>
+                            <span class="kpi-number" id="count-vapt-others">0</span>
                         </div>
                     </div>
                     <div class="modern-kpi-summary-row" id="kpi-row-standard">
@@ -2309,7 +2317,25 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261026_v430042"></script>
+    <!-- VAPT: the severities a run brings in, asked when Run is clicked
+         (openVaptSeverityModal; src/backend/vapt/severities.py). -->
+    <div class="modal-overlay" id="vapt-severity-modal" onclick="if (event.target === this) closeVaptSeverityModal(null)"
+        style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(8px); z-index: 10010; align-items: center; justify-content: center; padding: 16px;">
+        <div class="modal-card"
+            style="background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 16px; width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; padding: 24px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5); color: #f8fafc;">
+            <h3 id="vapt-severity-title" style="margin:0 0 4px 0;">Run VAPT scan</h3>
+            <p style="margin:0 0 12px 0; font-size:0.82rem; color:var(--text-muted);">Which severities should this run bring in? Untick the ones to leave for a later run.</p>
+            <div id="vapt-severity-ticks" style="display:flex; flex-direction:column; gap:7px; margin-bottom:12px;"></div>
+            <p id="vapt-severity-what" style="margin:0 0 6px 0; font-size:0.8rem; color:var(--text-muted);"></p>
+            <div id="vapt-severity-error" style="color:#ef4444; font-size:0.8rem; min-height:1.1em; margin-top:4px;"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
+                <button type="button" class="btn-secondary" onclick="closeVaptSeverityModal(null)">Cancel</button>
+                <button type="button" class="btn-primary" id="vapt-severity-confirm" onclick="confirmVaptSeverityModal()">Run</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js?v=20261028_v430044"></script>
 </body>
 
 </html>

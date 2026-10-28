@@ -13,6 +13,7 @@ except ImportError:
     _HTML_PARSER = "html.parser"
     _XML_PARSER = "html.parser"
 from .finding_schema import Finding, full_poc
+from src.backend.vapt.severities import NO_SEVERITY as _NO_SEVERITY
 
 # What a finding says when the report names no host (as the Nessus reader).
 _NO_TARGET = "Not recorded"
@@ -782,7 +783,9 @@ class BurpParser(BaseParser):
                 remediation=full_remed,
                 evidence=full_poc(evidence) or _detail_poc(desc_detail),
                 plugin_id=plugin_id,
-                source_tool="Burp Suite"
+                source_tool="Burp Suite",
+                # An issue exported with no <severity>: Informational, by the tool.
+                severity_source="" if _get_child_text(issue, 'severity') else _NO_SEVERITY,
             )
 
             if severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):

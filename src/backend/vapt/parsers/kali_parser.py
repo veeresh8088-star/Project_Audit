@@ -573,7 +573,10 @@ class KaliParser(BaseParser):
         for f in info:
             if not f.remediation_actionable:
                 f.remediation_actionable = f.remediation
-        return actionable, info
+        # None of these tools rates what it finds: each severity is this
+        # parser's (vapt/severities.py, "Others").
+        from src.backend.vapt.severities import set_by_tool
+        return set_by_tool(actionable), set_by_tool(info)
 
     # ── nikto ───────────────────────────────────────────────────────────────
     def _parse_nikto(self, content: str) -> List[Finding]:

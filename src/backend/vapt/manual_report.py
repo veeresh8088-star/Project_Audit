@@ -530,8 +530,12 @@ class Draft:
         title = _NUMBERING_RE.sub("", one_line(self.title)).strip(" :-–—")
         m = _TITLE_WITH_SEVERITY_RE.match(title)
         severity, severity_text = self.severity, self.severity_text
+        # No severity stated, only a score: its band, set by the tool ("Others").
+        severity_source = ""
         if severity is None and self.score is not None:
             severity, severity_text = severity_of_score(self.score), f"CVSS {self.score:.1f}"
+            from src.backend.vapt.severities import from_cvss
+            severity_source = from_cvss(self.score)
         if m and severity and read_severity(m.group("sev"))[0] == severity:
             title = m.group("title").strip(" :-–—")          # "SQL Injection (High)": the level is its own field
         if not title or _BARE_SEVERITY_RE.match(title) or _TOTAL_RE.match(title):
@@ -557,6 +561,7 @@ class Draft:
             "title": title[:300],
             "severity": severity,
             "severity_text": severity_text,
+            "severity_source": severity_source,
             "score": self.score,
             "vector": self.vector,
             "target": target,
@@ -810,8 +815,8 @@ def _pdf_blocks(data):
     """The PDF's text lines, ruled tables and pictures, page by page, top to
     bottom; a line's heading size is read from its font."""
     import pdfplumber
-    from src.backend.shared.file_reader import pdf_page_crops
-    pages, sizes = [], []
+    from src.backend.shared.file_reader import pdf_aligned_page_tables, pdf_page_pictures
+    pages, sizes, aligned_cols = [], [], None
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for pno, page in enumerate(pdf.pages, 1):
             if pno > MAX_PDF_PAGES:
@@ -829,6 +834,15 @@ def _pdf_blocks(data):
                 if rows:
                     boxes.append(t.bbox)
                     entries.append((float(t.bbox[1]), 0, {"type": "t", "rows": rows, "images": [], "page": pno}))
+            # A findings table set out in columns with no lines, read by its
+            # header's columns (file_reader.pdf_aligned_page_tables).
+            try:
+                aligned, aligned_cols = pdf_aligned_page_tables(page, aligned_cols)
+            except Exception:
+                aligned, aligned_cols = [], None
+            for top, bottom, rows in aligned:
+                boxes.append((0, top - 1, float(page.width), bottom + 1))
+                entries.append((float(top), 0, {"type": "t", "rows": rows, "images": [], "page": pno}))
             try:
                 lines = page.extract_text_lines(return_chars=True)
             except Exception:
@@ -860,15 +874,13 @@ def _pdf_blocks(data):
                     continue
                 pics.append((max(0, x0), max(0, top), min(page.width, x1), min(page.height, bottom)))
             if pics:
-                # Drawn under PDFium's lock, and a very large page one picture
-                # at a time (file_reader.pdf_page_crops).
-                for (x0, top, x1, bottom), crop in zip(pics, pdf_page_crops(page, pics, 150)):
-                    buf = io.BytesIO()
-                    crop.save(buf, "PNG")
+                # The embedded picture at its own resolution, under PDFium's
+                # lock (file_reader.pdf_page_pictures).
+                for (x0, top, x1, bottom), png in zip(pics, pdf_page_pictures(page, pics, 150)):
                     # Placed by its top, so a picture inside a finding's table
                     # comes after the table, with that finding.
                     entries.append((float(top), 2, {"type": "p", "text": "", "level": None,
-                                                    "images": [(buf.getvalue(), "", "")], "page": pno}))
+                                                    "images": [(png, "", "")], "page": pno}))
             entries.sort(key=lambda e: (e[0], e[1]))
             pages.append([e[2] for e in entries])
     body = sorted(sizes)[len(sizes) // 2] if sizes else 0.0
@@ -1606,6 +1618,7 @@ def _from_scanner(f, text):
         "title": one_line(f.title)[:300],
         "severity": f.severity,
         "severity_text": _SEVERITY_NAMES.get(f.severity, f.severity.title()),
+        "severity_source": getattr(f, "severity_source", "") or "",
         "score": _stated_score(f.severity_score, text),
         "vector": vector if vector and vector in text else "",
         "target": str(f.target or "").strip(),

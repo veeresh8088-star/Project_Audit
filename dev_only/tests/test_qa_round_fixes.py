@@ -230,7 +230,33 @@ def test_a_scanners_note_beside_an_address_is_not_a_host_in_the_summary():
     hosts = summarise_findings([{"target": "10.20.30.40:443/tcp (www)", "severity": "HIGH"},
                                 {"target": "https://shop.test/catalog [category parameter]", "severity": "LOW"},
                                 {"target": "https://[2001:db8::1]/login", "severity": "LOW"}])["hosts"]
-    assert hosts == ["10.20.30.40:443/tcp", "https://[2001:db8::1]/login", "https://shop.test/catalog"]
+    # Each as the machine it names (vapt/summary._machine): port and path are not hosts.
+    assert hosts == ["10.20.30.40", "2001:db8::1", "shop.test"]
+
+
+def test_the_summary_counts_machines_not_their_ports():
+    """3 machines were "seven hosts": each host:port counted on its own."""
+    from src.backend.vapt.summary import summarise_findings
+    hosts = summarise_findings([{"target": t, "severity": "HIGH"} for t in (
+        "10.20.30.40:22/tcp", "10.20.30.40:443/tcp", "10.20.30.40:8009/tcp", "10.20.30.41:445/tcp",
+        "10.20.30.41:3389/tcp", "app03", "https://shop.test/login", "https://shop.test/admin")])["hosts"]
+    assert hosts == ["10.20.30.40", "10.20.30.41", "app03", "shop.test"]
+
+
+def test_the_summary_is_not_cut_off_while_the_model_writes(monkeypatch):
+    """A customer's CPU took over 10 minutes and the report kept the standard text."""
+    import src.backend.ai.client as llm
+    from src.backend.vapt.summary import generate_report_narrative
+    sent = {}
+
+    def fake(prompt, model, **kw):
+        sent.update(kw)
+        return '{"overview": "' + "o" * 60 + '", "recommendations": "' + "r" * 60 + '"}'
+    monkeypatch.setattr(llm, "query_llm", fake)
+    assert generate_report_narrative([{"title": "T", "severity": "HIGH", "target": "h"}], model="m")
+    assert sent["no_time_limit"] is True and sent["timeout"] is None
+    generate_report_narrative([{"title": "T", "severity": "HIGH", "target": "h"}], model="m", timeout=5)
+    assert sent["no_time_limit"] is False and sent["timeout"] == 5          # a caller's own ceiling stands
 
 
 def test_the_re_test_step_uses_the_host_name_the_evidence_gives():

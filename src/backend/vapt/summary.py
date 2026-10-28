@@ -42,6 +42,25 @@ def _clip(text, limit):
     return text if len(text) <= limit else text[:limit].rstrip() + "…"
 
 
+def _machine(target: str) -> str:
+    """The host a target names, without its port, protocol or path: one machine
+    is one host. "10.20.30.40:22/tcp" and "10.20.30.40:443/tcp" were two hosts,
+    and a summary of 3 machines said the assessment covered "seven hosts"."""
+    t = str(target or "").strip()
+    if "://" in t:
+        from urllib.parse import urlparse
+        try:
+            return (urlparse(t).hostname or t).lower()
+        except ValueError:
+            return t.lower()
+    m = re.match(r"^\[([^\]]+)\]", t)                    # [IPv6]:port
+    if m:
+        return m.group(1).lower()
+    if t.count(":") == 1:                                # host:port/proto
+        t = t.split(":", 1)[0]
+    return t.split("/", 1)[0].lower() if t.count(":") <= 1 else t.lower()
+
+
 def summarise_findings(findings: List[Dict]) -> Dict:
     """Deterministic facts about the scan. Computed here, never asked of the LLM."""
     sev_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
@@ -62,8 +81,8 @@ def summarise_findings(findings: List[Dict]) -> Dict:
         # after a space -- an IPv6 address in a URL keeps its brackets.
         target = re.sub(r"\s+(?:\([^)]*\)|\[[^\]]*\])", " ", str(f.get("target") or f.get("host") or ""))
         for h in target.replace(",", " ").split():
-            h = h.strip()
-            if h and h.lower() not in ("n/a", "none", "unknown"):
+            h = _machine(h)
+            if h and h not in ("n/a", "none", "unknown", "not recorded"):
                 hosts.add(h)
         # A finding's references (CVE and CWE) go on its own line, and the
         # scan-wide list is CVEs only. All of them used to be one list labelled
@@ -172,6 +191,11 @@ def generate_report_narrative(findings: List[Dict], model: str = "gemma4:e4b",
         raw = query_llm(
             prompt, model, num_ctx=8192, temperature=0.2,
             timeout=timeout, session_id=session_id,
+            # No ceiling unless the caller sets one: the scan waits while the
+            # model is writing, and gives up only if it falls silent
+            # (client.LLM_STALL_TIMEOUT_SEC). A 10-minute ceiling ran out on a
+            # customer's CPU and the report kept the standard text.
+            no_time_limit=timeout is None,
             # Same stop-token reasoning as remediation_llm.py: query_llm's default
             # list includes "```", which matches this model's own opening fence and
             # truncates the whole response to nothing.

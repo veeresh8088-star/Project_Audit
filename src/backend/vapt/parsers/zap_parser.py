@@ -65,7 +65,7 @@ def _alert_finding(alert: dict, site: str) -> Finding:
         evidence_lines.append(f"... and {len(instances) - 10} more instance(s)")
     return Finding(
         title=name,
-        severity=_RISK.get(riskcode, "INFO"),
+        severity=_RISK.get(riskcode, ""),
         cve_list=cwes,
         target=target,
         description=(desc + (f"\n\n{other}" if other else "")

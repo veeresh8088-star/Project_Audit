@@ -301,6 +301,14 @@ class StartAuditRequest(BaseModel):
     # run behaves as it always has: unsaved findings are replaced by a scan of
     # every file.
     vapt_retest: Optional[bool] = False
+    # VAPT scanner sessions only (src/backend/vapt/severities.py): the
+    # severities this run brings in -- the ticks shown when Run is clicked.
+    # Absent, every severity, as a run always was.
+    vapt_severities: Optional[List[str]] = None
+    # VAPT scanner sessions only: add this run to the latest version instead
+    # of starting over -- the findings it holds stay as they are, and only
+    # severities (and, in version 1, files) it does not hold yet come in.
+    vapt_add: Optional[bool] = False
 
 # Longer than the 5000 the other content fields of a finding keep. A VAPT proof
 # of concept is kept whole (up to finding_schema.POC_MAX_CHARS plus the worker's
@@ -1989,6 +1997,42 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                         "There is no earlier scan in this session to compare with. Run the first "
                         "scan, then upload the retest and run it as a retest."))
 
+            # ── VAPT: the severities this run brings in, and adding to a version ──
+            # (src/backend/vapt/severities.py). Only a VAPT scanner session reads
+            # them: any other run -- ISO, PQC, a resume -- is exactly as it was.
+            from src.backend.vapt import severities as _sv
+            _fw_sv = (report_framework or req.current_framework or "").upper()
+            _vapt_scanner = ("VAPT" in _fw_sv and "PQC" not in _fw_sv
+                             and req.audit_mode in ("VAPT validation", "Technical findings only"))
+            _vapt_sevs = None
+            _vapt_add_round = None
+            _vapt_add_entry = None
+            if _vapt_scanner and not req.is_resume:
+                try:
+                    _vapt_sevs = _sv.chosen(req.vapt_severities)
+                except ValueError as _sv_err:
+                    raise HTTPException(status_code=400, detail=str(_sv_err))
+                if req.vapt_add and not _vapt_retest:
+                    _rounds_add = (_vapt_rounds(db, report)
+                                   if db.query(Finding.id).filter(Finding.report_id == report_id).first() is not None
+                                   else [])
+                    if not _rounds_add:
+                        raise HTTPException(status_code=400, detail=(
+                            "There is no scan in this session to add to yet. Run the scan first."))
+                    _vapt_add_entry = max(_rounds_add, key=lambda r: int(r["round"]))
+                    _vapt_add_round = int(_vapt_add_entry["round"])
+                    # A version takes added runs only until it is saved to
+                    # Shakthi DB. Saved, the next scan is the retest that
+                    # compares the next version with it (the owner's rule).
+                    if not db.query(Finding.id).filter(
+                            Finding.report_id == report_id,
+                            (Finding.is_saved_to_shakthi.is_(None)) | (Finding.is_saved_to_shakthi == False)  # noqa: E712
+                    ).first():
+                        raise HTTPException(status_code=409, detail=(
+                            f"v{_vapt_add_round} is saved to Shakthi DB, so nothing more is added to it. "
+                            f"Upload the newer scan report and run the retest (v{_vapt_add_round + 1}) to compare, "
+                            f"or start over."))
+
             # ── Licensed frameworks ──────────────────────────────────────────
             # Enforced HERE, at the API boundary, not only where the UI builds
             # its dropdown: a filtered dropdown is a convenience, this is the
@@ -2033,8 +2077,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                 if _conflict:
                     raise HTTPException(status_code=409, detail=_conflict)
 
-            # A retest keeps every finding: they are what it compares with.
-            if not req.is_resume and not _vapt_retest:
+            # A retest keeps every finding: they are what it compares with. A run
+            # added to a version keeps them too: it only adds to them.
+            if not req.is_resume and not _vapt_retest and not _vapt_add_round:
                 try:
                     deleted_drafts = db.query(Finding).filter(
                         Finding.report_id == report_id,
@@ -2058,6 +2103,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                     print(f"[START AUDIT] Stale findings cleanup failed (non-fatal): {_clean_err}", flush=True)
             elif _vapt_retest:
                 print(f"[START AUDIT] VAPT retest for session {req.session_id} -- keeping every finding to compare with.", flush=True)
+            elif _vapt_add_round:
+                print(f"[START AUDIT] VAPT run added to v{_vapt_add_round} of session {req.session_id} -- "
+                      f"keeping every finding it holds.", flush=True)
             else:
                 print(f"[START AUDIT] Resuming interrupted scan for session {req.session_id} — preserving existing findings.", flush=True)
             # ──────────────────────────────────────────────────────────────────
@@ -2094,7 +2142,25 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                     raise HTTPException(status_code=409, detail=(
                         f"Save v{_latest_v} to Shakthi DB first: {_unsaved} finding(s) are not saved yet. "
                         f"Review them and click \"Save to Shakthi DB\", then run the retest."))
+            elif _vapt_add_round:
+                # Version 1 holds every file of the session, a file added since
+                # included; a retest's version holds only the files it compared
+                # (a file newer than it is the next retest's).
+                if _vapt_add_round >= 2:
+                    _v_ids = {int(x) for x in (_vapt_add_entry.get("file_ids") or []) if str(x).isdigit()}
+                    _v_names = set(_vapt_add_entry.get("files") or [])
+                    ev_files = [ev for ev in ev_files
+                                if ev.id in _v_ids or (not _v_ids and (ev.filename or "") in _v_names)]
+                _add_keys = [_sv.file_key(ev.id, ev.filename) for ev in ev_files]
+                _add_cov = _sv.with_ids(_sv.covered_of(_vapt_add_entry), [(ev.id, ev.filename) for ev in ev_files])
+                if not ev_files or not _sv.anything_to_add(_add_cov, _add_keys, _vapt_sevs):
+                    _held = ", ".join(_sv.LABELS[x] for x in _sv.held_by_all(_add_cov, _add_keys))
+                    raise HTTPException(status_code=400, detail=(
+                        f"v{_vapt_add_round} already holds every severity you ticked"
+                        + (f" ({_held})" if _held else "") + " for its files. Tick a severity it does not "
+                        f"hold yet, upload a new scan file, or start over."))
             ev_file_list = [(ev.file_path, ev.filename) for ev in ev_files]
+            _ev_id_by_path = {ev.file_path: ev.id for ev in ev_files}
             _evidence_meta = [{"id": ev.id, "name": ev.filename} for ev in ev_files]
 
         files_data = []
@@ -2109,6 +2175,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                     "bytes": file_bytes,
                     "text": None
                 })
+                if _vapt_scanner:
+                    # A VAPT version records what it scanned by evidence id.
+                    files_data[-1]["evidence_id"] = _ev_id_by_path.get(file_path)
 
         # ── Refuse to start an audit with zero evidence files ──────────────────
         # Nothing upstream of this ever blocked it: the UI's "Running Scan..."
@@ -2200,6 +2269,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                     "ai_model": req.model_choice,
                     "retest": _vapt_retest,
                     "evidence_files": _evidence_meta,
+                    # VAPT only (vapt/severities.py); None for every other run.
+                    "severities": _vapt_sevs,
+                    "add_round": _vapt_add_round,
                 },
                 daemon=True
             )
@@ -2807,6 +2879,12 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 # Retest: where the finding stood after the latest version, the
                 # version it was first found in, and what each version said.
                 from src.backend.vapt.retest import parse_history as _parse_history
+                # Why the tool set its severity, or "" for the report's own
+                # (vapt/severities.py): Audit Records' "Others". Never in a report.
+                from src.backend.vapt.severities import severity_source_of as _severity_source_of
+                result[-1]["severity_source"] = _severity_source_of(
+                    getattr(f, "severity_source", None), getattr(f, "source_tool", None) or "",
+                    getattr(f, "poc_screenshot_text", None) or "")
                 result[-1]["retest_status"] = getattr(f, "retest_status", None) or ""
                 result[-1]["first_round"] = getattr(f, "first_round", None) or 1
                 result[-1]["retest_history"] = _parse_history(getattr(f, "retest_history", None))
@@ -2873,12 +2951,28 @@ def api_vapt_retest_info(request: Request, session_id: str):
                 (EvidenceFile.is_deleted == False) | (EvidenceFile.is_deleted.is_(None))
             ).all()
             new_files = _vapt_unscanned_files(db, report, ev_files) if has_findings else []
+            # The severities a run can add to the latest version: those every
+            # one of its files holds already are shown as held (vapt/severities.py).
+            from src.backend.vapt import severities as _sv
+            _latest = max(rounds, key=lambda r: int(r["round"])) if rounds else None
+            if _latest and int(_latest["round"]) >= 2:
+                _ids = {int(x) for x in (_latest.get("file_ids") or []) if str(x).isdigit()}
+                _scope = [ev for ev in ev_files if ev.id in _ids or (not _ids and (ev.filename or "") in set(_latest.get("files") or []))]
+            else:
+                _new_ids = {ev.id for ev in new_files}
+                _scope = [ev for ev in ev_files if ev.id not in _new_ids]
+            _held = (_sv.held_by_all(_sv.with_ids(_sv.covered_of(_latest), [(ev.id, ev.filename) for ev in _scope]),
+                                     [_sv.file_key(ev.id, ev.filename) for ev in _scope])
+                     if (_latest and _scope) else [])
             return {
                 "vapt": True,
                 "has_findings": has_findings,
-                "rounds": [{k: r.get(k) for k in ("round", "date", "files", "found", "counts")} for r in rounds],
+                "rounds": [dict({k: r.get(k) for k in ("round", "date", "files", "found", "counts")},
+                                severities=r.get("severities") or _sv.round_severities(r)) for r in rounds],
                 "next_round": (max(int(r["round"]) for r in rounds) + 1) if rounds else 1,
                 "new_files": [ev.filename for ev in new_files],
+                # The latest version's severities every one of its files holds.
+                "held": _held,
                 # A retest waits until these are saved to Shakthi DB (api_start_audit).
                 "unsaved": db.query(Finding.id).filter(
                     Finding.report_id == report.id,
@@ -3079,6 +3173,9 @@ def _manual_vapt_row(report, pf, user, source_files, fill_description=True):
         dedup_key=f"manual:{key_title}|target:{target.lower()}",
         target=target or None, source_tool="Manual entry", confidence="Certain",
         cvss_vector=pf.cvss_vector or None, cve_refs=", ".join(refs) or None,
+        # The auditor's or their report's severity -- or, for a report's row
+        # with only a CVSS score, the tool's ("Others", vapt/severities.py).
+        severity_source=getattr(pf, "severity_source", "") or "",
         first_round=latest if latest > 1 else None,
         human_verified=True, verified_by=(user or "")[:100] or None,
         verified_date=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -3383,7 +3480,8 @@ def api_manual_import_merge(req: ManualImportMergeRequest, request: Request):
                     cvss_vector=f.get("vector") or None, cve_list=list(f.get("refs") or []),
                     target=f.get("target") or "", description=f.get("description") or "",
                     remediation=f.get("recommendation") or "", evidence=f.get("poc") or "",
-                    source_tool="Manual entry", report_status="Closed" if f.get("status") == "Closed" else "")
+                    source_tool="Manual entry", report_status="Closed" if f.get("status") == "Closed" else "",
+                    severity_source=f.get("severity_source") or "")
                 # Classified as a scanned finding is (control, risk category,
                 # CIA impact), for the template's own fields; no text is added.
                 pf.control_id = map_finding_to_control(pf)
@@ -3651,6 +3749,10 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
             elif req.severity is not None:
                 # BUG-05 FIX: use `is not None` so auditor can clear a field by sending ""
                 # (previously `if req.field:` treated "" as falsy and silently kept old value)
+                from src.backend.vapt.severities import normalise as _sev_band
+                if _sev_band(req.severity) != _sev_band(finding.severity):
+                    # The auditor's severity now, not the tool's: out of "Others".
+                    finding.severity_source = ""
                 finding.severity = req.severity
             if req.description is not None: finding.description = req.description
             if req.evidence_snippet is not None: finding.evidence_snippet = req.evidence_snippet

@@ -78,6 +78,8 @@ def _expand_scan_containers(files_data, _depth=0):
     A worksheet keeps its workbook ("workbook", "workbook_bytes", "sheet"),
     whose pictures prove the findings in their rows.
     Anything that cannot be expanded is passed through unchanged.
+    Each member keeps the uploaded file it came from ("evidence_id",
+    "scan_file"): a version records what it scanned by uploaded file.
     """
     import io as _io
     import zipfile
@@ -102,7 +104,8 @@ def _expand_scan_containers(files_data, _depth=0):
                             print(f"[VAPT] Skipped '{entry}' in '{name}': exceeds the archive safety limits.",
                                   flush=True)
                             continue
-                        members.append({"name": f"{name}/{entry}", "bytes": zf.read(entry), "text": None})
+                        members.append({"name": f"{name}/{entry}", "bytes": zf.read(entry), "text": None,
+                                        "evidence_id": fd.get("evidence_id"), "scan_file": fd.get("scan_file") or name})
                 out.extend(_expand_scan_containers(members, _depth + 1))
                 continue
             except Exception as _zip_err:
@@ -119,7 +122,8 @@ def _expand_scan_containers(files_data, _depth=0):
                     csv_text = df.to_csv(index=False, header=False)
                     unit = f"{name}#{sheet}.csv" if len(sheets) > 1 else f"{name}.csv"
                     units.append({"name": unit, "bytes": csv_text.encode("utf-8"), "text": None,
-                                  "workbook": name, "workbook_bytes": data, "sheet": str(sheet)})
+                                  "workbook": name, "workbook_bytes": data, "sheet": str(sheet),
+                                  "evidence_id": fd.get("evidence_id"), "scan_file": fd.get("scan_file") or name})
                 if units:
                     out.extend(units)
                     continue
@@ -217,6 +221,7 @@ def _as_written(fname, read, finding_cls):
                          target=f.get("target") or "", description=f.get("description") or "",
                          remediation=f.get("recommendation") or "", evidence=f.get("poc") or "",
                          source_tool="Pentest Report", confidence="Certain",
+                         severity_source=f.get("severity_source") or "",
                          report_status="Closed" if f.get("status") == "Closed" else "")
         pf.control_id = map_finding_to_control(pf)
         pf.category = map_finding_to_risk_category(pf)
@@ -397,6 +402,8 @@ def _screenshot_for_review(label, raw_ocr, finding_cls):
         remediation_actionable="Auditor to review the screenshot and classify it.",
         evidence=f"Target: Image Screenshot ({label})\nScanner: Visual OCR\nPlugin Output:\n{str(raw_ocr or '')[:1200]}",
         source_tool="Visual OCR",
+        # No severity was assessed: Informational, by the tool ("Others").
+        severity_source=_SEVERITY_FOR_REVIEW,
         control_id="VAPT-3",
     )
 
@@ -432,6 +439,7 @@ def log_system_event(event_type, severity, details, session_id=None, actor="Syst
             time.sleep(0.15)
 from src.backend.iso.controls import USE_CASES
 from src.backend.iso.keyword_weights import CONTROL_KEYWORDS
+from src.backend.vapt.severities import FOR_REVIEW as _SEVERITY_FOR_REVIEW
 from src.backend.security.upload_check import scan_document
 from src.backend.shared.file_reader import extract_text
 from src.backend.iso.search import save_document_chunks
@@ -2853,7 +2861,7 @@ def _run_ollama_bg(bg_key, files_data, selected_sls_copy, ai_model, session_id=N
             _bg_store["progress"].pop(bg_key, None)
             _bg_stop_flags.pop(bg_key, None)  # Clear stop flag on thread exit
 
-def _vapt_retest_plan(bg_key, current):
+def _vapt_retest_plan(bg_key, current, round_no=None):
     """Compare this retest's findings with the session's saved ones.
 
     Returns (plan, round_no, earlier_rounds, current_state): the comparison
@@ -2861,6 +2869,11 @@ def _vapt_retest_plan(bg_key, current):
     it (version 1 reconstructed for a session scanned before versions were
     recorded), and every finding as it will stand afterwards -- for the
     executive summary, which describes the session, not only what is new.
+
+    `round_no`: a run added to that (latest) version rather than a new one
+    -- severities its retest did not bring in. Its files' findings are
+    compared with every finding the session holds, the version's own
+    included, so only what matches none of them is new.
     """
     from src.backend.vapt import retest as _rt
     with force_master():
@@ -2899,7 +2912,10 @@ def _vapt_retest_plan(bg_key, current):
     _dates = {int(r["round"]): r.get("date") or "" for r in _rounds}
     for _p in _prev:
         _p["first_date"] = _dates.get(int(_p.get("first_round") or 1), "")
-    _round_no = (max(int(r["round"]) for r in _rounds) + 1) if _rounds else 1
+    if round_no:
+        _round_no = int(round_no)
+    else:
+        _round_no = (max(int(r["round"]) for r in _rounds) + 1) if _rounds else 1
     _plan = _rt.compare(_prev, current, _round_no)
 
     _state = []
@@ -2912,6 +2928,49 @@ def _vapt_retest_plan(bg_key, current):
                        "status": _ch["status"] or _p["status"]})
     _state.extend(_plan["new"])
     return _plan, _round_no, _rounds, _state
+
+
+def _vapt_round_coverage(bg_key, round_no):
+    """(the version's record, {file: severities it holds}) for a run added to
+    that version (src/backend/vapt/severities.py)."""
+    from src.backend.vapt import retest as _rt, severities as _sv
+    with force_master():
+        _db = SessionLocal()
+        try:
+            _report = _db.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
+            _rounds = _rt.load_rounds(getattr(_report, "vapt_rounds_json", None)) if _report else []
+            if not _rounds and _report:
+                # Scanned before versions were recorded: version 1 from its
+                # findings, as the page and the API read it (audit._vapt_rounds).
+                _rows = _db.query(Finding.source_files, Finding.target, Finding.evidence_snippet).filter(
+                    Finding.report_id == _report.id).all()
+                if _rows:
+                    _rounds = [_rt.legacy_first_round(
+                        [{"source_files": r[0], "target": _rt.target_of(r[1], r[2])} for r in _rows],
+                        getattr(_report, "created_at", None))]
+        finally:
+            _db.close()
+    entry = next((r for r in _rounds if int(r.get("round") or 0) == int(round_no)), None)
+    return entry, _sv.covered_of(entry) if entry else {}
+
+
+def _vapt_session_state(bg_key):
+    """Every finding the session lists in its report, for the executive
+    summary of a run added to version 1 -- which describes the version, not
+    only what the run added."""
+    from src.backend.vapt import retest as _rt
+    with force_master():
+        _db = SessionLocal()
+        try:
+            _report = _db.query(AuditReport).filter(AuditReport.session_id == bg_key).first()
+            _rows = _db.query(Finding).filter(Finding.report_id == _report.id).all() if _report else []
+            return [{"title": _r.control_name or "", "severity": _r.severity,
+                     "target": _rt.target_of(getattr(_r, "target", None), _r.evidence_snippet),
+                     "cve_list": list(_rt.cve_set(getattr(_r, "cve_refs", None) or "")),
+                     "source_tool": getattr(_r, "source_tool", None) or "", "status": _r.status}
+                    for _r in _rows if not _rt.is_workflow_only(_r.status)]
+        finally:
+            _db.close()
 
 
 def _save_report_narrative(bg_key, narrative, round_no):
@@ -3005,7 +3064,7 @@ def _vapt_metrics_finish(bg_key, started, failed=False):
 
 def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=None,
                                 framework="", ai_recommendations=False, ai_model=None,
-                                retest=False, evidence_files=None):
+                                retest=False, evidence_files=None, severities=None, add_round=None):
     # `framework` decides which parser family parse_tool_file() is allowed to use.
     # It used to be absent entirely, so every call below passed the literal "vapt"
     # -- including calls made for a PQC session, since PQC is a technical-mode scan
@@ -3031,6 +3090,19 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
     _retest_state = []
     _scanned_names = [str(fd.get("name") or "") for fd in (files_data or []) if isinstance(fd, dict)]
     _scanned_ids = [e.get("id") for e in (evidence_files or []) if isinstance(e, dict)]
+    # VAPT: the severities this run brings in (the ticks shown when Run is
+    # clicked; None: all, as every run did before) and the version it adds to
+    # -- None for a first scan, a start-over or a retest, which make a version
+    # of their own (src/backend/vapt/severities.py). Added to a retest's
+    # version (2 and on), what it brings in is decided by the same comparison
+    # the retest made.
+    _sevs = tuple(severities) if (severities and _versions) else None
+    _add_round = int(add_round) if (add_round and _versions and not _retest) else None
+    _add_compare = bool(_add_round and _add_round >= 2)
+    from src.backend.vapt import severities as _sv
+    # Each scanned file as a version records it: its evidence id, else its name.
+    _scan_keys = sorted({_sv.file_key(fd.get("evidence_id"), fd.get("name"))
+                         for fd in (files_data or []) if isinstance(fd, dict)})
 
     def _vapt_progress(percent, text, **extra):
         """Publish a progress tick for this scan.
@@ -3097,10 +3169,11 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         #
         # Not for a retest: it has to see everything the new files report,
         # including what the session already holds -- "found again" is its answer.
+        # Nor for a run added to a retest's version, compared the same way.
         try:
             with force_master():
                 _db_seed = SessionLocal()
-                _existing_report = (None if _retest else
+                _existing_report = (None if (_retest or _add_compare) else
                                     _db_seed.query(AuditReport).filter(AuditReport.session_id == bg_key).first())
                 if _existing_report:
                     _existing_keys = _db_seed.query(Finding.dedup_key).filter(
@@ -3121,6 +3194,8 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         _read_as_written = set()
         # Written reports nothing could be read from: told to the page.
         _unread_reports = []
+        # Files nothing at all could be read from: told to the page too.
+        _unrecognised = []
         for _fi, fd in enumerate(files_data, start=1):
             fname = fd.get("name", "")
             _vapt_step("vapt.parse", _total_files - _fi + 1,
@@ -3289,6 +3364,21 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             if (_dispatch_framework == "vapt" and fd.get("bytes")
                     and fname_lower.endswith((".docx", ".pdf", ".pptx", ".html", ".htm"))):
                 _read = _written_report(fname, fd["bytes"], _parse_text, combined_tool_findings)
+                # A report naming and rating each finding by labels
+                # ("Vulnerability: ..." / "Risk: High") is read by them when
+                # that reads more of it: read as written, a scanner's report
+                # of three such blocks gave "Parameter: id" as a finding and
+                # lost two. A report with fewer or no labelled blocks (findings
+                # under headings) is read as written, with its screenshots.
+                if _read and fname_lower.endswith((".docx", ".pdf", ".pptx")):
+                    from src.backend.vapt.parsers import map_findings_list as _map_found
+                    from src.backend.vapt.parsers.generic_report_parser import read_labelled
+                    _labelled = read_labelled(fname, _parse_text)
+                    if len(_labelled) > len(_read["findings"]):
+                        _map_found(_labelled)
+                        print(f"[VAPT] '{fname}': {len(_labelled)} labelled finding(s) kept; read as written "
+                              f"it gave {len(_read['findings'])}.", flush=True)
+                        combined_tool_findings, _read = _labelled, None
                 if _read:
                     print(f"[VAPT] '{fname}' is a written pentest report: {len(_read['findings'])} "
                           f"vulnerabilities read as written ({len(combined_tool_findings)} guessed finding(s) "
@@ -3404,6 +3494,15 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                         _x._from_picture = True
                         _x._picture_text = raw_ocr
 
+            # VAPT: a file nothing could read -- no scanner's export the scan
+            # knows (one that found nothing is a clean result), no written
+            # report, no picture -- is named on the page. It was passed over
+            # in silence: the scan said only how many findings it had.
+            if _dispatch_framework == "vapt" and not combined_tool_findings and fname not in _unread_reports:
+                from src.backend.vapt.parsers import is_image_file as _is_image
+                if not _is_image(fname) and not _scanner_export(fname, _parse_text):
+                    _unrecognised.append(fname)
+
             # Of this file's findings that share a key, the most severe is kept,
             # not merely the first. Nessus's informational "Patch Report" lists
             # the CVEs of the patches it found missing, so it shares a key with
@@ -3442,6 +3541,13 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 c_id = getattr(f, "control_id", None) or map_finding_to_control(f)
                 f_dict = f.to_dict() if hasattr(f, "to_dict") else dict(f)
                 f_dict["dedup_key"] = _dedup_key_val
+                if _versions:
+                    # The uploaded file it was read from, as its version records it.
+                    f_dict["_file_key"] = _sv.file_key(fd.get("evidence_id"), fd.get("scan_file") or fname)
+                    # Read from a screenshot: its severity is what OCR read -- the
+                    # tool's, unless its parser gave a reason of its own.
+                    if getattr(f, "_from_picture", False) and not f_dict.get("severity_source"):
+                        f_dict["severity_source"] = _sv.OCR
                 f_dict["control_id"] = c_id
                 f_dict["control"] = f_dict.get("control") or c_id
                 # A pentest report's closed row is "Closed", whatever its severity:
@@ -3561,6 +3667,50 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                          f"{_c['still_open']} still open, {_c['fixed']} fixed, {_c['new']} new.")
             all_findings = _retest_plan["new"]
 
+        # VAPT: only the severities this run brings in (the ticks), and -- added
+        # to a version -- only those the version does not hold yet for the file
+        # (vapt/severities.py). A retest compared every finding it read above,
+        # so an unticked Medium can never read as fixed; only what it found new
+        # is limited here. A run added to a retest's version is compared the
+        # same way, as of that version, and keeps only what is new.
+        _covered_before, _covered_after, _add_entry, _add_state = {}, None, None, None
+        if _versions:
+            if _add_round:
+                _add_entry, _covered_before = _vapt_round_coverage(bg_key, _add_round)
+                _covered_before = _sv.with_ids(_covered_before, [(e.get("id"), e.get("name"))
+                                                                 for e in (evidence_files or []) if isinstance(e, dict)])
+            if _add_compare:
+                _add_plan, _r_unused, _p_unused, _add_state = _vapt_retest_plan(
+                    bg_key, all_findings, round_no=_add_round)
+                all_findings = _add_plan["new"]
+            elif _add_round:
+                _add_state = _vapt_session_state(bg_key)
+            _in = [f for f in all_findings
+                   if _sv.keep(f.get("severity"), f.get("_file_key"), _sevs, _covered_before)]
+            _in_ids = {id(f) for f in _in}
+            _out = [f for f in all_findings if id(f) not in _in_ids]
+            if _out:
+                print(f"[VAPT SEVERITIES] {len(_out)} finding(s) not brought in: "
+                      + ("outside the severities chosen ("
+                         + ", ".join(_sv.LABELS[s] for s in (_sevs or _sv.SEVERITIES)) + ")")
+                      + (" or already held by this version" if _add_round else "") + ".", flush=True)
+                _dropped = {id(f) for f in _out}
+                if _retest:
+                    _retest_state = [s for s in _retest_state if id(s) not in _dropped]
+                    _rc = _retest_plan["counts"]
+                    for f in _out:
+                        if f.get("retest_status") == "new" and _rc.get("new"):
+                            _rc["new"] -= 1
+                        if f.get("rejected_before") and _rc.get("changed"):
+                            _rc["changed"] -= 1
+                if _add_compare:
+                    _add_state = [s for s in _add_state if id(s) not in _dropped]
+            all_findings = _in
+            if _add_round and not _add_compare:
+                # Version 1 as it will stand: what it held, and what this run adds.
+                _add_state = (_add_state or []) + all_findings
+            _covered_after = _sv.merge_covered(_covered_before, _scan_keys, _sevs)
+
         if ai_recommendations and all_findings:
             try:
                 from src.backend.vapt.fixes import enrich_remediations
@@ -3622,11 +3772,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # its standard summary text.
         # A retest's summary describes the session as it now stands -- what is
         # still open as well as what is new -- not only this version's new rows.
-        _narrative_source = _retest_state if _retest else all_findings
+        # A run added to a version describes the version as it then stands.
+        _narrative_source = _retest_state if _retest else (_add_state if _add_round else all_findings)
         # The version this run records (a retest's number, else 1) and whether
         # it gets a summary: a run without one records that it has none, so the
         # report does not print an earlier run's (_save_report_narrative).
-        _narr_round = int(_retest_round) if (_retest and _retest_round) else 1
+        _narr_round = int(_retest_round) if (_retest and _retest_round) else (_add_round or 1)
         if not (_narrative_source and ai_recommendations):
             _save_report_narrative(bg_key, None, _narr_round)
         if _narrative_source and ai_recommendations:
@@ -3831,9 +3982,15 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                         # Rejected in an earlier version, reported differently now.
                         if f.get("requires_human_review"):
                             finding_kwargs["requires_human_review"] = True
+                        # VAPT: why the tool set its severity, or "" for the
+                        # report's own (vapt/severities.py, "Others"). PQC
+                        # rows keep the column empty, as before.
+                        if _versions:
+                            finding_kwargs["severity_source"] = str(f.get("severity_source") or "")
                         # A retest's new finding: the version it was first found
                         # in and what that version said (see vapt_retest.compare).
-                        if _retest:
+                        # The same for one a run adds to a retest's version.
+                        if _retest or _add_compare:
                             finding_kwargs["retest_status"] = f.get("retest_status")
                             finding_kwargs["first_round"] = f.get("first_round")
                             finding_kwargs["retest_history"] = json.dumps(f.get("history") or [])
@@ -3857,7 +4014,7 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                                     _s.get("description") or "", source="report",
                                                     source_file=_s.get("source_file") or f.get("source_files") or "",
                                                     page=_s.get("page"),
-                                                    round_no=(_retest_round if _retest else 1))
+                                                    round_no=(_retest_round if _retest else (_add_round or 1)))
                                     for _s in _pending_snaps[id(f)]])
                             except Exception as _snap_err:
                                 print(f"[VAPT SNAPSHOTS] Not saved for '{finding_kwargs.get('control_name')}': "
@@ -3887,7 +4044,39 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                     _row.retest_history = json.dumps(_ch["history"])
                             report.vapt_rounds_json = json.dumps(_retest_prev_rounds + [_rt.round_entry(
                                 _retest_round, _scanned_names, _scanned_ids, _retest_plan["hosts"],
-                                _retest_plan["found"], counts=_retest_plan["counts"])])
+                                _retest_plan["found"], counts=_retest_plan["counts"], covered=_covered_after)])
+                        elif _add_round:
+                            # Added to the version under review: it keeps its
+                            # number and date, now holding these severities too.
+                            # Nothing it held is touched.
+                            _rounds_now = _rt.load_rounds(getattr(report, "vapt_rounds_json", None))
+                            _entry = next((r for r in _rounds_now if int(r.get("round") or 0) == _add_round),
+                                          None) or dict(_add_entry or {"round": _add_round})
+                            if _add_compare:
+                                _counts = dict(_entry.get("counts") or {})
+                                for f in all_findings:
+                                    if f.get("retest_status") == "new":
+                                        _counts["new"] = int(_counts.get("new") or 0) + 1
+                                    if f.get("rejected_before"):
+                                        _counts["changed"] = int(_counts.get("changed") or 0) + 1
+                                _found, _hosts = int(_entry.get("found") or 0), set(_entry.get("hosts") or [])
+                                for f in all_findings:
+                                    _hosts |= _rt.hosts_of(f.get("target"))
+                            else:
+                                # Version 1: every finding the session holds after this run.
+                                db_write.flush()
+                                _v1_rows = db_write.query(Finding.target).filter(
+                                    Finding.report_id == report.id).all()
+                                _hosts = set()
+                                for (_t,) in _v1_rows:
+                                    _hosts |= _rt.hosts_of(_t)
+                                _counts, _found = _entry.get("counts"), len(_v1_rows)
+                            _new_entry = _rt.round_entry(
+                                _add_round, list(_entry.get("files") or []) + _scanned_names,
+                                list(_entry.get("file_ids") or []) + _scanned_ids, _hosts, _found,
+                                counts=_counts, date=_entry.get("date"), covered=_covered_after)
+                            report.vapt_rounds_json = json.dumps(
+                                [r for r in _rounds_now if int(r.get("round") or 0) < _add_round] + [_new_entry])
                         else:
                             # A scan of the whole session is its first version,
                             # whatever versions it had before: the findings they
@@ -3911,7 +4100,7 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                             for (_t,) in _v1_rows:
                                 _hosts |= _rt.hosts_of(_t)
                             report.vapt_rounds_json = json.dumps([_rt.round_entry(
-                                1, _scanned_names, _scanned_ids, _hosts, len(_v1_rows))])
+                                1, _scanned_names, _scanned_ids, _hosts, len(_v1_rows), covered=_covered_after)])
 
                     # Update Compliance Score
                     db_write.query(ComplianceScore).filter(ComplianceScore.report_id == report.id).delete()
@@ -3948,7 +4137,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                 + (f", {_c['excluded']} kept out as rejected earlier" if _c.get("excluded") else "")
                                 + ".")
         else:
-            _vapt_progress(100, f"Scan complete -- {len(all_findings)} finding(s).")
+            # The severities it brought in, when not all of them (vapt/severities.py).
+            _sev_note = (" (" + ", ".join(_sv.LABELS[s] for s in _sevs) + ")") if _sevs else ""
+            if _add_round:
+                _vapt_progress(100, f"Added to v{_add_round} -- {len(all_findings)} finding(s){_sev_note}.")
+            else:
+                _vapt_progress(100, f"Scan complete -- {len(all_findings)} finding(s){_sev_note}.")
 
         # Written reports nothing could be read from: what each vulnerability needs.
         _notice = ""
@@ -3959,6 +4153,14 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                        f"and a severity (or a CVSS score), as the Template (.xlsx) on the Audit Records page shows. "
                        f"\"Import manual findings\" there lists what it can read and what it cannot.")
             log_system_event("SCAN_WRITTEN_REPORT", "INFO", _notice, session_id=bg_key)
+        if _unrecognised:
+            _one = len(_unrecognised) == 1
+            _unread_note = (f"No findings could be read from {', '.join(_unrecognised)}: the scan does not "
+                            f"recognise {'its' if _one else 'their'} format. Upload the tool's own XML, JSON, CSV "
+                            f"or HTML export, or enter the findings in the Template (.xlsx) on the Audit Records "
+                            f"page and import it.")
+            _notice = (_notice + " " + _unread_note).strip()
+            log_system_event("SCAN_UNREAD_FILE", "INFO", _unread_note, session_id=bg_key)
 
         with _bg_lock:
             _bg_results[bg_key] = {

@@ -139,7 +139,184 @@ def extract_pdf_table_rows(pdf_bytes):
         parts = [p for p in parts if p]
         if len(parts) >= 2:
             rows.append(" | ".join(parts))
+    return rows + extract_pdf_aligned_rows(pdf_bytes)
+
+
+def extract_pdf_aligned_rows(pdf_bytes):
+    """Every findings table a PDF sets out in columns WITHOUT ruling lines, in
+    the same " | " rows as extract_pdf_table_rows (an empty cell kept, so each
+    row has the header's cells).
+
+    pdfplumber's table reader finds a table by its lines; with none, a report's
+    findings table came back as running text ("SQL injection in login High
+    https://shop.test/login.php The user ...") that no parser could split into
+    name, severity and URL, and the report gave no finding. Here a table is
+    found by its header -- a line whose columns name the issue and its
+    severity (pentest_report_parser._looks_like_header) -- and every line
+    below it is cut at the header's column positions. A line with nothing in
+    the first column continues the row above (a wrapped cell); prose running
+    across the columns, or a wide gap, ends the table. Words inside a ruled
+    table are left to extract_pdf_table_rows."""
+    try:
+        import pdfplumber
+        from src.backend.vapt.parsers.pentest_report_parser import _looks_like_header
+    except Exception:
+        return []
+    rows, cols = [], None
+    try:
+        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+            for page in pdf.pages:
+                try:
+                    page_rows, cols = _pdf_aligned_page_rows(page, cols, _looks_like_header)
+                except Exception:
+                    page_rows, cols = [], None
+                rows += page_rows
+    except Exception:
+        return rows
     return rows
+
+
+def _pdf_aligned_page_rows(page, cols, looks_like_header):
+    """(rows, the open table's columns at the page's end or None). `cols`: a
+    table still open at the end of the page before -- its rows go on here."""
+    tables, cols = pdf_aligned_page_tables(page, cols, looks_like_header)
+    return [" | ".join(r) for _t, _b, rows in tables for r in rows], cols
+
+
+def pdf_aligned_page_tables(page, cols=None, looks_like_header=None):
+    """([(top, bottom, rows)], open columns) of the tables on this page set out
+    without lines (extract_pdf_aligned_rows); each table's rows are lists of
+    cells, its header first. Import manual findings reads them as tables."""
+    if looks_like_header is None:
+        from src.backend.vapt.parsers.pentest_report_parser import _looks_like_header as looks_like_header
+    try:
+        ruled = [t.bbox for t in page.find_tables()]
+    except Exception:
+        ruled = []
+    words = [w for w in page.extract_words(x_tolerance=1.5, y_tolerance=3)
+             if not any(b[0] - 1 <= (w["x0"] + w["x1"]) / 2 <= b[2] + 1
+                        and b[1] - 1 <= (w["top"] + w["bottom"]) / 2 <= b[3] + 1 for b in ruled)]
+    lines = []
+    for w in sorted(words, key=lambda w: (w["top"], w["x0"])):
+        if lines and abs(w["top"] - lines[-1]["top"]) <= 3:
+            lines[-1]["words"].append(w)
+            lines[-1]["bottom"] = max(lines[-1]["bottom"], w["bottom"])
+        else:
+            lines.append({"top": w["top"], "bottom": w["bottom"], "words": [w]})
+
+    def segments(ws):
+        segs = []
+        for w in sorted(ws, key=lambda w: w["x0"]):
+            gap = max(6.0, 0.8 * (w["bottom"] - w["top"]))
+            if segs and w["x0"] - segs[-1]["x1"] <= gap:
+                segs[-1]["text"] += " " + w["text"]
+                segs[-1]["x1"] = w["x1"]
+            else:
+                segs.append({"x0": w["x0"], "x1": w["x1"], "text": w["text"]})
+        return segs
+
+    tables, current, table, last_bottom = [], None, [], None
+
+    def close():
+        # The open table: its header (if on this page), then its rows.
+        if current is not None:
+            rows = [r for r in current[2] + _pdf_table_rows(table, cols) if sum(1 for c in r if c) >= 2]
+            if rows:
+                tables.append((current[0], max([current[1]] + [b for _t, b, _f in table]), rows))
+
+    if cols is not None:
+        current = [lines[0]["top"] if lines else 0.0, lines[0]["bottom"] if lines else 0.0, []]
+    for ln in lines:
+        segs = segments(ln["words"])
+        header = " | ".join(s["text"] for s in segs)
+        if len(segs) >= 3 and looks_like_header(header):
+            close()
+            cols, table, last_bottom = [s["x0"] for s in segs], [], ln["bottom"]
+            current = [ln["top"], ln["bottom"], [[s["text"] for s in segs]]]
+            continue
+        if cols is None:
+            continue
+        height = max(4.0, ln["bottom"] - ln["top"])
+        ended = last_bottom is not None and ln["top"] - last_bottom > 2.5 * height
+        # Prose: one run of words across two or more column starts.
+        ended = ended or any(sum(1 for c in cols[1:] if s["x0"] < c - 2 < s["x1"]) >= 2 for s in segs)
+        ended = ended or min(w["x0"] for w in ln["words"]) < cols[0] - 6
+        if ended:
+            close()
+            cols, current, table, last_bottom = None, None, [], None
+            continue
+        frags = [""] * len(cols)
+        for w in sorted(ln["words"], key=lambda w: w["x0"]):
+            k = max(i for i, c in enumerate(cols) if c - 4 <= w["x0"]) if w["x0"] >= cols[0] - 4 else 0
+            frags[k] = (frags[k] + " " + w["text"]).strip()
+        table.append((ln["top"], ln["bottom"], frags))
+        last_bottom = ln["bottom"]
+    close()
+    return tables, cols
+
+
+def _pdf_table_rows(lines, cols):
+    """The rows of a table's lines [(top, bottom, [text per column])].
+
+    A cell's wrapped lines sit close together; rows are further apart (the
+    cell padding). Each column's lines are joined into blocks by that, and the
+    blocks that overlap from top to bottom are one row -- whether a cell's
+    text sits at the top of its row or, as a PDF library writes it by default,
+    at the bottom. A row with no space between rows holds two names in its
+    first column: its lines then go to the name at or above them."""
+    if not lines or not cols:
+        return []
+    n = len(cols)
+    blocks = []                                   # [top, bottom, column, [(top, text)]]
+    for k in range(n):
+        cur = None
+        for top, bottom, frags in lines:
+            if not frags[k]:
+                continue
+            if cur is not None and top - cur[1] <= 0.6 * max(4.0, bottom - top):
+                cur[1] = bottom
+                cur[3].append((top, frags[k]))
+            else:
+                if cur is not None:
+                    blocks.append(cur)
+                cur = [top, bottom, k, [(top, frags[k])]]
+        if cur is not None:
+            blocks.append(cur)
+    bands = []
+    for b in sorted(blocks, key=lambda b: b[0]):
+        if bands and b[0] <= bands[-1][1] + 1:
+            bands[-1][1] = max(bands[-1][1], b[1])
+            bands[-1][2].append(b)
+        else:
+            bands.append([b[0], b[1], [b]])
+    rows = []
+    for _top, _bottom, members in bands:
+        parts = sorted((t, b[2], text) for b in members for t, text in b[3])
+        names = sorted({t for t, k, _x in parts if k == 0})
+        if len(names) <= 1:
+            groups = [parts]
+        else:
+            groups = [[] for _ in names]
+            for t, k, text in parts:
+                at = max([i for i, nt in enumerate(names) if nt <= t + 1] or [0])
+                groups[at].append((t, k, text))
+        for g in groups:
+            cells = [""] * n
+            for _t, k, text in g:
+                cells[k] = _join_wrapped(cells[k], text)
+            rows.append(cells)
+    return rows
+
+
+def _join_wrapped(before, line):
+    """A cell's text and its next wrapped line. A URL broken at the column's
+    edge ("https://shop.test/login.p" / "hp") is joined as it was written."""
+    if not before:
+        return line
+    last = before.rsplit(" ", 1)[-1]
+    if "://" in last and " " not in line.strip() and not last.endswith((".", ",", ";", ")")):
+        return before + line
+    return before + " " + line
 
 
 def extract_docx_table_rows(docx_bytes):
@@ -744,6 +921,69 @@ def _page_render_dpi(page, wanted=150):
     if area <= 0 or area * (wanted / 72.0) ** 2 <= _OCR_MAX_PIXELS:
         return wanted
     return max(24, int(72.0 * (_OCR_MAX_PIXELS / area) ** 0.5))
+
+
+def pdf_page_pictures(page, boxes, resolution=150):
+    """The picture in each box (x0, top, x1, bottom, in the pdfplumber page's
+    points) as PNG bytes: the image the PDF embeds there, at its own
+    resolution, as the page shows it (turned, its transparency applied).
+
+    Cut from the page drawn at 150 dpi (pdf_page_crops), a screenshot placed
+    small on the page lost most of its pixels: a 1600-pixel-wide Burp response
+    set four inches wide kept 600, and its text came out blurred on the finding
+    card and in the report. A box with no embedded image (a drawing), or one
+    larger than _OCR_MAX_PIXELS, is still cut from the page. Under PDFium's
+    lock, like every other use of it."""
+    import pypdfium2
+    import pypdfium2.raw as pdfium_c
+    out = [None] * len(boxes)
+    src = page.pdf.path or page.pdf.stream
+    if not page.pdf.path:
+        src.seek(0)
+    try:
+        with _PDFIUM_LOCK:
+            doc = pypdfium2.PdfDocument(src, password=page.pdf.password)
+            try:
+                pdfium_page = doc[page.page_number - 1]
+                try:
+                    # pdfplumber measures from the page box's top-left corner;
+                    # PDFium in the PDF's own coordinates.
+                    origins = [b for b in (pdfium_page.get_mediabox(), pdfium_page.get_cropbox()) if b]
+                    images = []
+                    for obj in pdfium_page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE]):
+                        l, b, r, t = obj.get_bounds()
+                        images.append((obj, [(l - o[0], o[3] - t, r - o[0], o[3] - b) for o in origins]))
+                    for i, box in enumerate(boxes):
+                        match = next((obj for obj, places in images
+                                      if any(all(abs(p - q) <= 2.0 for p, q in zip(place, box)) for place in places)),
+                                     None)
+                        if match is None:
+                            continue
+                        w, h = match.get_px_size()
+                        if not w or not h or w * h > _OCR_MAX_PIXELS:
+                            continue
+                        bitmap = match.get_bitmap(render=True, scale_to_original=True)
+                        try:
+                            buf = io.BytesIO()
+                            bitmap.to_pil().save(buf, "PNG")
+                            out[i] = buf.getvalue()
+                        finally:
+                            bitmap.close()
+                finally:
+                    pdfium_page.close()
+            finally:
+                doc.close()
+    except Exception as e:
+        print(f"[PDF PICTURES] Embedded pictures not taken, cut from the page instead: "
+              f"{type(e).__name__}: {e}", flush=True)
+        out = [None] * len(boxes)
+    missing = [i for i, d in enumerate(out) if d is None]
+    if missing:
+        for i, crop in zip(missing, pdf_page_crops(page, [boxes[i] for i in missing], resolution)):
+            buf = io.BytesIO()
+            crop.save(buf, "PNG")
+            out[i] = buf.getvalue()
+    return out
 
 
 def pdf_page_crops(page, boxes, resolution=150):

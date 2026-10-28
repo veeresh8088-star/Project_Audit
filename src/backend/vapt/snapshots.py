@@ -119,7 +119,7 @@ def _docx_items(data):
 def _pdf_items(data):
     """Each page's text lines and pictures, top to bottom."""
     import pdfplumber
-    from src.backend.shared.file_reader import pdf_page_crops
+    from src.backend.shared.file_reader import pdf_page_pictures
     items = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for pno, page in enumerate(pdf.pages, 1):
@@ -140,12 +140,10 @@ def _pdf_items(data):
                     continue
                 boxes.append((max(0, x0), max(0, top), min(page.width, x1), min(page.height, bottom)))
             if boxes:
-                # Drawn under PDFium's lock, and a very large page one picture
-                # at a time (file_reader.pdf_page_crops).
-                for (x0, top, x1, bottom), crop in zip(boxes, pdf_page_crops(page, boxes, 150)):
-                    buf = io.BytesIO()
-                    crop.save(buf, "PNG")
-                    entries.append((float(top), 1, "image", buf.getvalue()))
+                # The embedded picture at its own resolution, under PDFium's
+                # lock (file_reader.pdf_page_pictures).
+                for (x0, top, x1, bottom), png in zip(boxes, pdf_page_pictures(page, boxes, 150)):
+                    entries.append((float(top), 1, "image", png))
             entries.sort(key=lambda e: (e[0], e[1]))
             for _top, _o, kind, obj in entries:
                 items.append(("text", obj, pno) if kind == "text" else ("image", obj, pno, ""))
@@ -405,6 +403,12 @@ def section_texts(filename, data, findings):
     for it in items:
         if it[0] != "text":
             taking = False                     # a picture ends the description
+            continue
+        # A row of a table typed with tabs or wide spaces ("Directory listing
+        # <tab> Low <tab> https://...") is a table row, not a heading: taken as
+        # one, the rows below it became that finding's description.
+        if len(re.findall(r"\t+| {3,}", str(it[1]).strip())) >= 2:
+            taking = False
             continue
         line = _norm(it[1])
         hit = next((f for t, f in titles if t in line and len(line) <= len(t) + 60), None)
