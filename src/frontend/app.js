@@ -284,13 +284,18 @@ async function handleLoginSubmit(e) {
             // Hide QR code container during regular sign in — only prompt for 6-digit OTP code!
             document.getElementById("admin-qr-container").style.display = "none";
 
-            // Stash user detail temporarily
+            // Stash user detail temporarily, with the proof the password was
+            // checked: the code step is refused without it.
             currentUser = { username: data.username, role: data.role };
+            _loginTicket = data.login_ticket || "";
         }
     } catch (err) {
         showError(err.message);
     }
 }
+
+// From /auth/login: the password step's proof, sent with the code (/auth/verify-otp).
+let _loginTicket = "";
 
 async function handleOTPSubmit(e) {
     e.preventDefault();
@@ -303,7 +308,7 @@ async function handleOTPSubmit(e) {
         const response = await fetch(`${API_BASE}/auth/verify-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username: currentUser.username, otp_code: otpCode })
+            body: JSON.stringify({ username: currentUser.username, otp_code: otpCode, login_ticket: _loginTicket })
         });
 
         const data = await response.json();
@@ -1942,7 +1947,7 @@ async function refreshSavedLogoPreviews() {
 const _REPORT_AUDITOR_FIELDS = ["brand-firm", "brand-address", "brand-phone", "brand-mobile",
     "brand-email", "brand-auditor", "brand-reviewer", "brand-approver"];
 const _REPORT_SESSION_FIELDS = ["brand-client", "brand-auditee-reps", "brand-docid",
-    "brand-report-date", "brand-audit-dates", "brand-order-ref"];
+    "brand-report-date", "brand-audit-dates", "brand-order-ref", "brand-tools-used"];
 
 function _reportDetailsKeys(sessionId) {
     const user = currentUser && currentUser.username ? currentUser.username : "";
@@ -2437,17 +2442,14 @@ async function populateAuditeeSelector() {
                 select.appendChild(opt);
             });
         } else {
-            select.innerHTML = `
-                <option value="auditee@organization.com">auditee@organization.com (Auditee User Account)</option>
-                <option value="auditee2@organization.com">auditee2@organization.com (Auditee User Account)</option>
-            `;
+            // No auditee has registered. This listed two default accounts the
+            // app used to create with a password written in its code -- a
+            // report sent there could be read by anyone who knew it.
+            select.innerHTML = `<option value="" disabled selected>No auditee account yet -- the client registers one with Create Account</option>`;
         }
     } catch (err) {
         console.error("Failed to populate auditee accounts:", err);
-        select.innerHTML = `
-            <option value="auditee@organization.com">auditee@organization.com (Auditee User Account)</option>
-            <option value="auditee2@organization.com">auditee2@organization.com (Auditee User Account)</option>
-        `;
+        select.innerHTML = `<option value="" disabled selected>Auditee accounts could not be loaded</option>`;
     }
 }
 
@@ -2486,7 +2488,8 @@ async function processEvidenceFiles(files) {
 
         if (["pdf"].includes(ext)) { fileType = "PDF"; iconClass = "file-type-pdf"; }
         else if (["xls", "xlsx", "csv"].includes(ext)) { fileType = "XLS"; iconClass = "file-type-xls"; }
-        else if (["xml", "json", "txt", "html", "htm"].includes(ext)) { fileType = "XML"; iconClass = "file-type-xml"; }
+        else if (["txt", "log", "conf", "cfg", "ini"].includes(ext)) { fileType = "TXT"; iconClass = "file-type-xml"; }
+        else if (["xml", "json", "html", "htm"].includes(ext)) { fileType = "XML"; iconClass = "file-type-xml"; }
         else if (["png", "jpg", "jpeg"].includes(ext)) { fileType = "IMG"; iconClass = "file-type-doc"; }
 
         const fileObj = {
@@ -3734,7 +3737,8 @@ async function loadEvidenceFileList() {
                     if (ext === "pdf") { fileClass = "file-type-pdf"; fileIconText = "PDF"; }
                     else if (["doc", "docx"].includes(ext)) { fileClass = "file-type-doc"; fileIconText = "DOC"; }
                     else if (["xls", "xlsx", "csv"].includes(ext)) { fileClass = "file-type-xls"; fileIconText = "XLS"; }
-                    else if (["xml", "json", "txt", "html", "htm"].includes(ext)) { fileClass = "file-type-xml"; fileIconText = "XML"; }
+                    else if (["txt", "log", "conf", "cfg", "ini"].includes(ext)) { fileClass = "file-type-xml"; fileIconText = "TXT"; }
+                    else if (["xml", "json", "html", "htm"].includes(ext)) { fileClass = "file-type-xml"; fileIconText = "XML"; }
                     else if (["png", "jpg", "jpeg"].includes(ext)) { fileClass = "file-type-doc"; fileIconText = "IMG"; }
                     else if (["ppt", "pptx"].includes(ext)) { fileClass = "file-type-doc"; fileIconText = "PPT"; }
                     else if (ext === "zip") { fileClass = "file-type-doc"; fileIconText = "ZIP"; }
@@ -3891,6 +3895,26 @@ async function triggerAuditAnalysis() {
 
 
 
+    // VAPT: which severities this run brings in -- asked now, all ticked
+    // (openVaptSeverityModal). The choice box is read fresh, so the run is the
+    // one it shows (Add to v1, Retest, Start over).
+    let _vaptSeverities = null;
+    let _vaptRunKind = "first";
+    try {
+        await refreshVaptRetestChoice();
+        if (vaptRunInfo && vaptRunInfo.vapt && vaptRunInfo.session === activeSessionId) {
+            _vaptRunKind = vaptRunKind();
+            _vaptSeverities = await openVaptSeverityModal(_vaptRunKind, vaptRunInfo);
+            if (!_vaptSeverities) {
+                btn.disabled = false;
+                btn.innerText = "▶ Run Audit Scan"; if (typeof hidePipelineProgress === "function") hidePipelineProgress();
+                if (stopBtn) stopBtn.style.display = "none";
+                syncRunButtonForRetest();
+                return;
+            }
+        }
+    } catch (e) { _vaptSeverities = null; _vaptRunKind = "first"; }
+
     const frameworkSelect = document.getElementById("framework-select");
     const isVaptFramework = frameworkSelect ? frameworkSelect.value.toUpperCase().includes("VAPT") : false;
     // Capture the live sidebar framework value to send with the audit/start request.
@@ -3924,7 +3948,11 @@ async function triggerAuditAnalysis() {
             ai_recommendations: !!(document.getElementById("ai-recommendations-toggle") || {}).checked,
             // VAPT retest: only when the Scan Workspace offered it and
             // the auditor kept "Retest" chosen.
-            vapt_retest: vaptRetestSelected()
+            vapt_retest: vaptRetestSelected(),
+            // VAPT: the severities ticked in the pop-up (absent: all, as
+            // before), and whether the run adds to the version under review.
+            vapt_severities: _vaptSeverities || undefined,
+            vapt_add: _vaptRunKind === "add"
         };
         const _start = (body) => authFetch(`${API_BASE}/audit/start`, {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
@@ -4125,7 +4153,11 @@ async function pollAuditProgress() {
                 if (recordsTabBtn) switchTab("tab-audit-records", recordsTabBtn);
             }
 
-            alert("✅ Local audit RAG scan completed successfully! Review records below and click 'Save to Shakthi DB' to commit.");
+            // What the scan could not read, and why (a written pentest report
+            // with no vulnerability it could read).
+            if (data.notice) showToastBanner(`⚠️ ${data.notice}`, "warning");
+            alert("✅ Local audit RAG scan completed successfully! Review records below and click 'Save to Shakthi DB' to commit."
+                  + (data.notice ? `\n\n⚠️ ${data.notice}` : ""));
         } else if (data.status === "idle" && data.checkpoint && data.checkpoint.status === "failed") {
             clearInterval(progressInterval);
             if (typeof _setRunLockedInputs === "function") _setRunLockedInputs(false);
@@ -4442,6 +4474,8 @@ async function commitSessionToShaktiDB(force = false) {
             showToast(data.message || "Session committed to Shakthi DB!", "info");
             closeUnreviewedWarningModal();
             await loadFindings();
+            // VAPT: the version is saved -- a new file is now a retest, not an addition.
+            refreshVaptRetestChoice();
 
             // Switch to Report tab and render real-time review report (only saved findings)
             await renderAuditReportPreview();
@@ -4583,7 +4617,7 @@ function ensureAdminModalDOM() {
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
                     <span style="font-size: 0.78rem; color: #94a3b8; font-weight: 600; white-space: nowrap;">👤 Filter Auditor:</span>
                     <input id="admin-log-auditor-filter"
-                        type="text"
+                        type="text" oninput="filterAdminLogRows()"
                         placeholder="e.g. rk1@gmail.com  (leave blank = all)"
                         style="flex: 1; padding: 7px 12px; font-size: 0.8rem; border-radius: 8px; border: 1px solid rgba(148,163,184,0.3); background: rgba(15,23,42,0.7); color: #f1f5f9; outline: none;">
                 </div>
@@ -4838,12 +4872,25 @@ async function loadAdminOverridesData() {
                     <td style="padding: 10px; font-size: 0.78rem; color: var(--text-main, #0f172a);">${escapeHtml(log.details)}</td>
                 </tr>
             `).join("");
+            filterAdminLogRows();
         } else {
             tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:16px; color:#94a3b8;">No administrative overrides recorded yet.</td></tr>`;
         }
     } catch (err) {
         tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:16px; color:#ef4444;">Failed to load overrides log: ${err.message}</td></tr>`;
     }
+}
+
+// "Filter Auditor" narrows the trail on screen to that auditor (its second
+// column), as well as the download. It filtered only the download, so the
+// list kept showing every account's rows while the box named one.
+function filterAdminLogRows() {
+    const q = String((document.getElementById("admin-log-auditor-filter") || {}).value || "").trim().toLowerCase();
+    document.querySelectorAll("#admin-log-table-body tr").forEach(tr => {
+        const cells = tr.querySelectorAll("td");
+        if (cells.length < 2) { tr.style.display = ""; return; }      // a "none recorded" or loading line
+        tr.style.display = !q || (cells[1].innerText || "").toLowerCase().includes(q) ? "" : "none";
+    });
 }
 
 window.toggleSelectAllBenchmarkSessions = function (checked) {
@@ -5422,7 +5469,7 @@ function toggleVaptStatusFilter(value) {
     activeSeverityFilter = "";
     activeComplianceFilter = "";
     currentFilter = next === "All" ? "all" : next;
-    const box = { Informational: ".info-box", Closed: ".closed-box" }[next];
+    const box = { Informational: ".info-box", Closed: ".closed-box", Others: ".others-box" }[next];
     const el = box ? document.querySelector(`#kpi-row-vapt ${box}`) : null;
     if (el) el.style.outline = "2px solid #3b82f6";
     renderFindingsList();
@@ -5432,6 +5479,13 @@ function isFindingInformational(f) {
     const sev = (f.severity || "").toUpperCase();
     const st = (f.status || "").toUpperCase();
     return sev.includes("INFO") || st.includes("INFO");
+}
+
+// VAPT "Others": a finding whose severity the tool set because the report gave
+// none (src/backend/vapt/severities.py). A view only: it is also counted under
+// its severity, and the reports list it there.
+function isSeverityByTool(f) {
+    return isVaptOnlySession() && !!String((f && f.severity_source) || "").trim();
 }
 
 // ── VAPT retest (src/backend/vapt/retest.py) ─────────────────────────────────
@@ -5565,8 +5619,26 @@ function renderVaptRetestBar() {
     renderVaptExportVersion();
     if (!bar) return;
     if (!vaptRetestActive()) {
-        bar.style.display = "none";
-        bar.innerHTML = "";
+        // One version, saved to Shakthi DB: it is shown as v1 from then on --
+        // with the severities it holds -- and a retest compares with it.
+        // Until it is saved, runs are added to it and no version is shown.
+        const only = (isVaptOnlySession() && vaptRounds.length === 1) ? vaptRounds[0] : null;
+        const saved = !!only && (vaptAllFindings || []).length > 0
+            && (vaptAllFindings || []).every(f => f.is_saved_to_shakthi);
+        if (!saved) {
+            bar.style.display = "none";
+            bar.innerHTML = "";
+            return;
+        }
+        const sevs = (Array.isArray(only.severities) ? only.severities : [])
+            .map(s => (VAPT_SEVERITY_TICKS.find(t => t[0] === s) || [s, s])[1]);
+        bar.innerHTML = `<div class="vapt-retest-head"><label class="vapt-retest-label">SCAN VERSION</label>`
+            + `<span class="vapt-version-single" id="vapt-version-single"><b>v1</b> · first scan · saved to Shakthi DB · `
+            + `${escapeHtml(vaptRetestDate(only.date))} · ${Number(only.found) || 0} found`
+            + (sevs.length ? ` · ${escapeHtml(sevs.join(", "))}` : "") + `</span></div>`
+            + `<div class="vapt-retest-note">To retest, upload the new scan file in Scan Workspace and run it as v2: `
+            + `each finding is then marked Open or Closed.</div>`;
+        bar.style.display = "block";
         return;
     }
     const latest = vaptLatestRound();
@@ -5703,8 +5775,115 @@ function vaptRetestHistoryHtml(f) {
         + (note ? `<p>${escapeHtml(note)}</p>` : "") + `</div>`;
 }
 
+// ── VAPT: runs by severity (src/backend/vapt/severities.py) ──────────────────
+// Clicking Run on a VAPT session asks which severities the run brings in, all
+// ticked. A run can be added to the version under review ("Add to v1"): what
+// the version holds stays, and only severities (and, in v1, files) it does not
+// hold yet come in. vaptRunInfo is the Scan Workspace's last retest-info
+// answer, for the session it was asked about.
+const VAPT_SEVERITY_TICKS = [["CRITICAL", "Critical"], ["HIGH", "High"], ["MEDIUM", "Medium"],
+                             ["LOW", "Low"], ["INFO", "Informational"]];
+let vaptRunInfo = null;
+
+// What Run does now: "first" (no findings yet), "add", "retest" or "full"
+// (start over), as the Scan Workspace's choice box says.
+function vaptRunKind() {
+    const box = document.getElementById("vapt-retest-choice");
+    if (!box || box.style.display === "none") return "first";
+    const r = box.querySelector("input[name='vapt-run-kind']:checked");
+    return r ? r.value : "full";
+}
+
+function vaptAddSelected() { return vaptRunKind() === "add"; }
+
+let _vaptSeverityResolve = null;
+
+// The pop-up: resolves to the ticked severities (CRITICAL ... INFO), or null
+// when cancelled. "held": the latest version's severities every one of its
+// files holds already -- shown, since an added run brings in only the rest.
+function openVaptSeverityModal(kind, info) {
+    const modal = document.getElementById("vapt-severity-modal");
+    if (!modal) return Promise.resolve(VAPT_SEVERITY_TICKS.map(t => t[0]));
+    const rounds = (info && Array.isArray(info.rounds)) ? info.rounds : [];
+    const last = rounds[rounds.length - 1] || {};
+    const lastN = Number(last.round) || 1;
+    const next = Number(info && info.next_round) || lastN + 1;
+    const held = (kind === "add" && info && Array.isArray(info.held)) ? info.held : [];
+    const newFiles = (info && Array.isArray(info.new_files)) ? info.new_files : [];
+    const ticks = document.getElementById("vapt-severity-ticks");
+    if (ticks) {
+        ticks.innerHTML = VAPT_SEVERITY_TICKS.map(([v, label]) =>
+            `<label style="display:flex; gap:8px; align-items:center; cursor:pointer; text-transform:none; letter-spacing:normal; font-weight:600;">`
+            + `<input type="checkbox" name="vapt-severity" value="${v}" checked> <span>${escapeHtml(label)}</span>`
+            + (held.includes(v) ? `<span class="vapt-severity-held" style="font-size:0.74rem; font-weight:400; color:var(--text-muted);">✓ already in v${lastN}</span>` : "")
+            + `</label>`).join("");
+        ticks.querySelectorAll("input[name='vapt-severity']").forEach(cb => cb.addEventListener("change", _syncVaptSeverityModal));
+    }
+    const what = {
+        first: "Scans the uploaded files as v1. Findings of the severities you untick are left out; add them later with Run again.",
+        add: `Adds to v${lastN}: only the ticked severities it does not hold yet`
+            + (lastN === 1 && newFiles.length ? `, and the new file${newFiles.length === 1 ? "" : "s"} (${newFiles.join(", ")})` : "")
+            + `. The findings v${lastN} holds stay as they are.`,
+        retest: `Retest as v${next}: every finding of the new file is compared with v${lastN}, whatever you tick, `
+            + `so nothing is closed because its severity was left out. The ticks decide which new findings come in.`,
+        full: "Starts over: scans every file again as v1. Findings not saved to Shakthi DB are replaced and the versions reset.",
+    }[kind] || "";
+    const whatEl = document.getElementById("vapt-severity-what");
+    if (whatEl) whatEl.innerText = what;
+    modal.dataset.kind = kind;
+    modal.dataset.held = held.join(",");
+    modal.dataset.newFiles = (lastN === 1 && kind === "add") ? String(newFiles.length) : "0";
+    const title = document.getElementById("vapt-severity-title");
+    if (title) title.innerText = kind === "add" ? `Add to v${lastN}` : kind === "retest" ? `Retest as v${next}` : "Run VAPT scan";
+    _syncVaptSeverityModal();
+    modal.style.display = "flex";
+    return new Promise(resolve => { _vaptSeverityResolve = resolve; });
+}
+
+function _vaptTickedSeverities() {
+    return Array.from(document.querySelectorAll("#vapt-severity-ticks input[name='vapt-severity']:checked")).map(cb => cb.value);
+}
+
+// Run needs a tick -- and, added to a version, a tick it does not hold yet
+// (or a new file for v1).
+function _syncVaptSeverityModal() {
+    const modal = document.getElementById("vapt-severity-modal");
+    const err = document.getElementById("vapt-severity-error");
+    const go = document.getElementById("vapt-severity-confirm");
+    if (!modal) return;
+    const picked = _vaptTickedSeverities();
+    const held = (modal.dataset.held || "").split(",").filter(Boolean);
+    let msg = "";
+    if (!picked.length) msg = "Tick at least one severity.";
+    else if (modal.dataset.kind === "add" && Number(modal.dataset.newFiles || 0) === 0 && picked.every(s => held.includes(s)))
+        msg = "Every severity ticked is already in this version. Tick another one.";
+    if (err) err.innerText = msg;
+    if (go) {
+        go.disabled = !!msg;
+        go.style.opacity = msg ? "0.45" : "";
+        go.style.cursor = msg ? "not-allowed" : "";
+    }
+}
+
+function closeVaptSeverityModal(result) {
+    const modal = document.getElementById("vapt-severity-modal");
+    if (modal) modal.style.display = "none";
+    const resolve = _vaptSeverityResolve;
+    _vaptSeverityResolve = null;
+    if (resolve) resolve(result || null);
+}
+
+function confirmVaptSeverityModal() {
+    _syncVaptSeverityModal();
+    const go = document.getElementById("vapt-severity-confirm");
+    if (go && go.disabled) return;
+    closeVaptSeverityModal(_vaptTickedSeverities());
+}
+
 // Scan Workspace: offer the retest when a VAPT session that already has
-// findings has files no version has scanned yet.
+// findings has files no version has scanned yet -- and adding to the version
+// under review, while it lacks a severity or (v1) a file and is not saved to
+// Shakthi DB yet.
 async function refreshVaptRetestChoice() {
     const box = document.getElementById("vapt-retest-choice");
     if (!box) return;
@@ -5715,20 +5894,37 @@ async function refreshVaptRetestChoice() {
         box.dataset.next = "";
         syncRunButtonForRetest();
     };
-    if (!sid) return hide();
+    if (!sid) { vaptRunInfo = null; return hide(); }
     try {
         const res = await authFetch(`${API_BASE}/audit/vapt/retest-info?session_id=${encodeURIComponent(sid)}`);
-        if (!res.ok) return hide();
+        if (!res.ok) { vaptRunInfo = null; return hide(); }
         const info = await res.json();
         if (activeSessionId !== sid) return;
+        vaptRunInfo = Object.assign({}, info, { session: sid });
         const newFiles = Array.isArray(info.new_files) ? info.new_files : [];
         if (!info.vapt || !info.has_findings) return hide();
         const rounds = Array.isArray(info.rounds) ? info.rounds : [];
         const last = rounds[rounds.length - 1] || {};
         const lastN = Number(last.round) || 1;
         const next = Number(info.next_round) || lastN + 1;
-        if (!newFiles.length) {
-            // Scanned, and nothing new to compare yet. This used to show
+        const unsaved = Number(info.unsaved) || 0;
+        const held = Array.isArray(info.held) ? info.held : [];
+        // Something an added run would bring in: a severity some file of the
+        // version lacks, or (v1 only) a file it has not scanned -- and only
+        // until the version is saved to Shakthi DB. Saved, the next scan is a
+        // retest compared with it (the server refuses an added run then).
+        const canAddSeverity = unsaved > 0 && held.length < VAPT_SEVERITY_TICKS.length;
+        const canAddFiles = unsaved > 0 && lastN === 1 && newFiles.length > 0;
+        const sevNote = (Array.isArray(last.severities) && last.severities.length && last.severities.length < VAPT_SEVERITY_TICKS.length)
+            ? ` (${last.severities.map(s => (VAPT_SEVERITY_TICKS.find(t => t[0] === s) || [s, s])[1]).join(", ")})` : "";
+        const addLabel = `<label for="vapt-run-add"><input type="radio" name="vapt-run-kind" id="vapt-run-add" value="add"%CHK%>`
+            + `<span><b>Add to v${lastN}</b> &ndash; bring in the severities${canAddFiles ? " and the new file" : ""} v${lastN} does not hold yet; `
+            + `its findings stay as they are.</span></label>`;
+        const fullLabel = `<label for="vapt-run-full"><input type="radio" name="vapt-run-kind" id="vapt-run-full" value="full"%CHK%>`
+            + `<span><b>Start over</b> &ndash; scan all files again; versions reset.</span></label>`;
+        if (!newFiles.length && !canAddSeverity) {
+            // Scanned with every severity, and nothing new to compare yet (a
+            // version lacking a severity offers "Add to vN" below). This used to show
             // nothing at all: an auditor who uploaded the same report again saw
             // no retest option, pressed Run, and replaced v1 with a fresh full
             // scan. Say how a retest starts, and what Run does meanwhile. No
@@ -5737,7 +5933,7 @@ async function refreshVaptRetestChoice() {
             const found = rounds.length ? `${Number(last.found) || 0} finding(s)` : "findings";
             const when = last.date ? `, ${escapeHtml(vaptRetestDate(last.date))}` : "";
             box.innerHTML = `<div class="vapt-retest-choice-box vapt-retest-hint">`
-                + `<b>v${lastN} scanned: ${found}${when}.</b>`
+                + `<b>v${lastN} ${unsaved ? "scanned" : "saved to Shakthi DB"}: ${found}${when}.</b>`
                 + `<span>To retest, upload the <b>new</b> scan report of the same targets (a different file from v${lastN}'s). `
                 + `Each finding is then marked Open or Closed.</span>`
                 + `<span class="vapt-retest-hint-warn">Run Audit Scan without a new file scans v${lastN}'s files again from the start and replaces unsaved findings.</span>`
@@ -5748,19 +5944,31 @@ async function refreshVaptRetestChoice() {
             syncRunButtonForRetest();
             return;
         }
-        const choice = box.dataset.choice || "retest";
-        box.dataset.next = String(next);
-        const unsaved = Number(info.unsaved) || 0;
+        // The choices, and the one Run makes unless the auditor picks another:
+        // before v1 is saved a new file is added to it; after, it is a retest.
+        const kinds = [];
+        if (newFiles.length) kinds.push("retest");
+        if (canAddSeverity || canAddFiles) kinds.push("add");
+        kinds.push("full");
+        const preferred = (newFiles.length && !(canAddFiles && unsaved)) ? "retest" : "add";
+        if (box.dataset.session !== sid) { box.dataset.choice = ""; box.dataset.session = sid; }
+        const choice = kinds.includes(box.dataset.choice) ? box.dataset.choice
+            : (kinds.includes(preferred) ? preferred : kinds[0]);
+        const chk = k => (choice === k ? " checked" : "");
+        box.dataset.next = newFiles.length ? String(next) : "";
         box.innerHTML = `<div class="vapt-retest-choice-box">`
-            + `<b>v${lastN}: ${Number(last.found) || 0} finding(s), ${escapeHtml(vaptRetestDate(last.date))}</b>`
-            + `<span>New file: ${newFiles.map(n => escapeHtml(n)).join(", ")}</span>`
-            + (unsaved ? `<span class="vapt-retest-hint-warn" id="vapt-retest-unsaved">⚠ v${lastN} is not saved to Shakthi DB yet `
+            + `<b>v${lastN}: ${Number(last.found) || 0} finding(s)${escapeHtml(sevNote)}, ${escapeHtml(vaptRetestDate(last.date))}</b>`
+            + (newFiles.length ? `<span>New file: ${newFiles.map(n => escapeHtml(n)).join(", ")}</span>` : "")
+            + (unsaved && newFiles.length ? `<span class="vapt-retest-hint-warn" id="vapt-retest-unsaved">⚠ v${lastN} is not saved to Shakthi DB yet `
                 + `(${unsaved} finding${unsaved === 1 ? "" : "s"}). The retest will not run until it is: review v${lastN} in `
                 + `Audit Records &amp; Findings and click “Save to Shakthi DB”.</span>` : "")
-            + `<label for="vapt-run-retest"><input type="radio" name="vapt-run-kind" id="vapt-run-retest" value="retest"${choice === "retest" ? " checked" : ""}>`
-            + `<span><b>Retest as v${next}</b> &ndash; scan the new file only; each finding becomes Open or Closed.</span></label>`
-            + `<label for="vapt-run-full"><input type="radio" name="vapt-run-kind" id="vapt-run-full" value="full"${choice === "full" ? " checked" : ""}>`
-            + `<span><b>Start over</b> &ndash; scan all files again; versions reset.</span></label>`
+            + (kinds.includes("retest")
+                ? `<label for="vapt-run-retest"><input type="radio" name="vapt-run-kind" id="vapt-run-retest" value="retest"${chk("retest")}>`
+                  + `<span><b>Retest as v${next}</b> &ndash; scan the new file only; each finding becomes Open or Closed.</span></label>` : "")
+            + (kinds.includes("add") ? addLabel.replace("%CHK%", chk("add")) : "")
+            + fullLabel.replace("%CHK%", chk("full"))
+            + (newFiles.length ? "" : `<button type="button" class="btn-secondary" id="vapt-retest-upload-btn" `
+                + `onclick="document.getElementById('evidence-file-input-panel').click()">Upload retest file</button>`)
             + `</div>`;
         box.style.display = "block";
         box.querySelectorAll("input[name='vapt-run-kind']").forEach(r => r.addEventListener("change", () => {
@@ -5784,7 +5992,10 @@ function syncRunButtonForRetest() {
     const btn = document.getElementById("run-analysis-btn");
     if (!btn || btn.disabled) return;
     const box = document.getElementById("vapt-retest-choice");
-    const label = vaptRetestSelected() ? `Run Retest Scan (v${Number(box.dataset.next) || 2})` : "Run Audit Scan";
+    const _addTo = (vaptRunInfo && Array.isArray(vaptRunInfo.rounds) && vaptRunInfo.rounds.length)
+        ? Number(vaptRunInfo.rounds[vaptRunInfo.rounds.length - 1].round) || 1 : 1;
+    const label = vaptRetestSelected() ? `Run Retest Scan (v${Number(box.dataset.next) || 2})`
+        : vaptAddSelected() ? `Add to v${_addTo}` : "Run Audit Scan";
     btn.innerHTML = `<span>▶</span> <span>${escapeHtml(label)}</span>`;
 }
 
@@ -5847,8 +6058,15 @@ function syncStatusFilterForSession() {
             sel.insertBefore(closedOpt, info.nextSibling);
         }
         closedOpt.hidden = !vapt;
+        // VAPT "Others": severities the tool set (isSeverityByTool).
+        let othersOpt = sel.querySelector('option[value="Others"]');
+        if (!othersOpt) {
+            othersOpt = new Option("Others (severity set by the tool)", "Others");
+            sel.insertBefore(othersOpt, closedOpt.nextSibling);
+        }
+        othersOpt.hidden = !vapt;
         if (vapt && sel.value === "Compliant") sel.value = "All";
-        if (!vapt && (sel.value === "Informational" || sel.value === "Closed")) sel.value = "All";
+        if (!vapt && (sel.value === "Informational" || sel.value === "Closed" || sel.value === "Others")) sel.value = "All";
     }
     // VAPT sessions have their own row of counters, in the order a VAPT report
     // reads: Critical, High, Medium, Low, Informational, Closed, Total.
@@ -5991,12 +6209,15 @@ function calculateSeverityStats(currentExpandedCards) {
     let totalCount = 0;
 
     const cardsToCount = currentExpandedCards || [];
+    // VAPT "Others", counted besides the finding's own box.
+    let othersCount = 0;
 
     if (cardsToCount.length > 0) {
         cardsToCount.forEach(item => {
             const f = item.originalFinding;
             const singleSnip = item.singleSnippet;
             totalCount++;
+            if (isSeverityByTool(f)) othersCount++;
             // A closed VAPT finding counts under Closed only (never true elsewhere).
             if (isFindingClosed(f)) { closedCount++; return; }
             // A VAPT informational result is not a gap (only VAPT sessions list them).
@@ -6019,6 +6240,7 @@ function calculateSeverityStats(currentExpandedCards) {
             const statusLower = (f.status || "").toLowerCase();
             if (statusLower === "rejected" || statusLower === "excluded") return;
             totalCount++;
+            if (isSeverityByTool(f)) othersCount++;
             if (isFindingClosed(f)) { closedCount++; return; }
             if (isFindingInformational(f)) { infoCount++; return; }
 
@@ -6060,7 +6282,7 @@ function calculateSeverityStats(currentExpandedCards) {
     const vaptCounts = { "count-vapt-critical": p1Count, "count-vapt-high": p2Count,
                          "count-vapt-medium": p3Count, "count-vapt-low": p4Count,
                          "count-vapt-info": infoCount, "count-vapt-closed": closedCount,
-                         "count-vapt-total": totalCount };
+                         "count-vapt-total": totalCount, "count-vapt-others": othersCount };
     Object.keys(vaptCounts).forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerText = vaptCounts[id];
@@ -7651,6 +7873,8 @@ function renderFindingsList() {
             list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f));
         } else if (valLower === "closed") {
             list = list.filter(f => isFindingClosed(f));
+        } else if (valLower === "others") {
+            list = list.filter(isSeverityByTool);
         } else if (valLower.includes("compliant") && !valLower.includes("non")) {
             list = list.filter(f => isFindingCompliant(f));
         } else if (valLower.includes("non") || valLower.includes("gap")) {
@@ -8055,11 +8279,13 @@ function renderFindingsList() {
                     <div class="badge-group" style="display:flex; gap:6px; align-items:center;">
                         ${mainBadgeHtml}
                         ${sevBadgeHtml}
+                        ${(!isPqc && isSeverityByTool(f)) ? `<span class="badge vapt-severity-by-tool" title="${escapeHtml(f.severity_source)}" style="background:rgba(124,58,237,0.14); color:#7c3aed; border:1px solid rgba(124,58,237,0.35); font-weight:700; padding:3px 8px; border-radius:4px; font-size:0.72rem;">Severity set by the tool</span>` : ""}
                     </div>
                 </div>
 
                 <div class="finding-body">
                     ${vaptRetestHistoryHtml(f)}
+                    ${(!isPqc && isSeverityByTool(f)) ? `<p class="vapt-severity-source" style="margin:0 0 10px 0; font-size:0.78rem; color:#7c3aed;"><b>Severity set by the tool</b> (listed under Others): ${escapeHtml(f.severity_source)} The report lists it under its severity.</p>` : ""}
                     <div class="finding-detail-row" style="border-left: 3px solid #f87171; padding-left: 10px; margin-bottom: 10px;">
                         <label style="color:#f87171; font-weight:700; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:2px;">🎯 Target Host & Scope</label>
                         <p style="font-family: monospace; font-size: 0.92rem; color: var(--text-primary); font-weight: 700; margin: 2px 0;">
@@ -8583,8 +8809,8 @@ async function downloadManualVulnTemplate(ev) {
     }
 }
 
-// Import manual findings: the auditor's own pentest report (Word, PDF, Excel
-// or CSV) is read and shown as written (api_manual_import_preview); only the
+// Import manual findings: the auditor's own pentest report (Word, PDF,
+// PowerPoint, HTML, Excel or CSV) is read and shown as written (api_manual_import_preview); only the
 // vulnerabilities ticked here are merged into the session's latest version,
 // with no rescan (api_manual_import_merge).
 let _manualImport = null;
@@ -10349,6 +10575,7 @@ async function loadAuditeeEvidenceDocs() {
             if (ext === "pdf") { fileClass = "file-type-pdf"; fileIconText = "PDF"; }
             else if (["doc", "docx"].includes(ext)) { fileClass = "file-type-doc"; fileIconText = "DOC"; }
             else if (["xls", "xlsx", "csv"].includes(ext)) { fileClass = "file-type-xls"; fileIconText = "XLS"; }
+            else if (["txt", "log", "conf", "cfg", "ini"].includes(ext)) { fileIconText = "TXT"; }
 
             const assignedAuditor = f.assigned_auditor || (currentUser ? currentUser.username : "Auditor");
 
@@ -10886,7 +11113,8 @@ function getBrandingQueryParams() {
     const orderRef = encodeURIComponent(document.getElementById("brand-order-ref")?.value || "");
     const auditDates = encodeURIComponent(document.getElementById("brand-audit-dates")?.value || "");
     const auditeeReps = encodeURIComponent(document.getElementById("brand-auditee-reps")?.value || "");
-    return `&brand_firm=${firm}&brand_auditor=${auditor}&brand_reviewer=${reviewer}&brand_approver=${approver}&brand_docid=${docid}&brand_client=${client}&auditor_firm=${firm}&auditor_lead=${auditor}&auditor_reviewer=${reviewer}&auditor_approver=${approver}&document_id=${docid}&client_contact=${client}&brand_email=${email}&brand_address=${address}&brand_phone=${phone}&brand_mobile=${mobile}&brand_report_date=${reportDate}&brand_order_ref=${orderRef}&brand_audit_dates=${auditDates}&brand_auditee_reps=${auditeeReps}`;
+    const toolsUsed = encodeURIComponent(document.getElementById("brand-tools-used")?.value || "");
+    return `&brand_firm=${firm}&brand_auditor=${auditor}&brand_reviewer=${reviewer}&brand_approver=${approver}&brand_docid=${docid}&brand_client=${client}&auditor_firm=${firm}&auditor_lead=${auditor}&auditor_reviewer=${reviewer}&auditor_approver=${approver}&document_id=${docid}&client_contact=${client}&brand_email=${email}&brand_address=${address}&brand_phone=${phone}&brand_mobile=${mobile}&brand_report_date=${reportDate}&brand_order_ref=${orderRef}&brand_audit_dates=${auditDates}&brand_auditee_reps=${auditeeReps}&brand_tools_used=${toolsUsed}`;
 }
 
 async function downloadFileWithLoader(buttonId, textId, defaultText, exportUrl, defaultFilename, labelType) {

@@ -51,9 +51,10 @@ def _register_and_auth():
                       json={"username": user, "password": PASSWORD, "role": "auditor"}, timeout=30)
     r.raise_for_status()
     secret = r.json()["totp_secret"]
-    requests.post(f"{API}/auth/login", json={"username": user, "password": PASSWORD}, timeout=30)
+    ticket = requests.post(f"{API}/auth/login", json={"username": user, "password": PASSWORD},
+                           timeout=30).json().get("login_ticket")
     r = requests.post(f"{API}/auth/verify-otp",
-                      json={"username": user, "otp_code": pyotp.TOTP(secret).now()}, timeout=30)
+                      json={"username": user, "otp_code": pyotp.TOTP(secret).now(), "login_ticket": ticket}, timeout=30)
     r.raise_for_status()
     return user, {"Authorization": f"Bearer {r.json()['token']}"}
 

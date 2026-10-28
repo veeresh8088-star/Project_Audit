@@ -301,6 +301,14 @@ class StartAuditRequest(BaseModel):
     # run behaves as it always has: unsaved findings are replaced by a scan of
     # every file.
     vapt_retest: Optional[bool] = False
+    # VAPT scanner sessions only (src/backend/vapt/severities.py): the
+    # severities this run brings in -- the ticks shown when Run is clicked.
+    # Absent, every severity, as a run always was.
+    vapt_severities: Optional[List[str]] = None
+    # VAPT scanner sessions only: add this run to the latest version instead
+    # of starting over -- the findings it holds stay as they are, and only
+    # severities (and, in version 1, files) it does not hold yet come in.
+    vapt_add: Optional[bool] = False
 
 # Longer than the 5000 the other content fields of a finding keep. A VAPT proof
 # of concept is kept whole (up to finding_schema.POC_MAX_CHARS plus the worker's
@@ -1188,10 +1196,15 @@ async def api_upload_evidence(
                             if entry.endswith("/") or "__MACOSX" in entry or os.path.basename(entry).startswith("."):
                                 continue
                             ext = os.path.splitext(entry.lower())[1]
+                            # Every type a file can be uploaded as on its own. A zip
+                            # of a .png screenshot, a .webp one and a .nessus scan
+                            # kept only the .png: the others were dropped unseen.
                             if ext in (
                                 ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".csv",
                                 ".pptx", ".ppt", ".txt", ".html", ".htm", ".json",
-                                ".png", ".jpg", ".jpeg"
+                                ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif",
+                                ".xml", ".nessus", ".gnmap", ".nmap", ".log", ".md", ".markdown",
+                                ".jsonl", ".sarif"
                             ):
                                 # Check the entry's declared size/ratio BEFORE decompressing
                                 # it -- previously zf.read() decompressed every matching
@@ -1984,6 +1997,42 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                         "There is no earlier scan in this session to compare with. Run the first "
                         "scan, then upload the retest and run it as a retest."))
 
+            # ── VAPT: the severities this run brings in, and adding to a version ──
+            # (src/backend/vapt/severities.py). Only a VAPT scanner session reads
+            # them: any other run -- ISO, PQC, a resume -- is exactly as it was.
+            from src.backend.vapt import severities as _sv
+            _fw_sv = (report_framework or req.current_framework or "").upper()
+            _vapt_scanner = ("VAPT" in _fw_sv and "PQC" not in _fw_sv
+                             and req.audit_mode in ("VAPT validation", "Technical findings only"))
+            _vapt_sevs = None
+            _vapt_add_round = None
+            _vapt_add_entry = None
+            if _vapt_scanner and not req.is_resume:
+                try:
+                    _vapt_sevs = _sv.chosen(req.vapt_severities)
+                except ValueError as _sv_err:
+                    raise HTTPException(status_code=400, detail=str(_sv_err))
+                if req.vapt_add and not _vapt_retest:
+                    _rounds_add = (_vapt_rounds(db, report)
+                                   if db.query(Finding.id).filter(Finding.report_id == report_id).first() is not None
+                                   else [])
+                    if not _rounds_add:
+                        raise HTTPException(status_code=400, detail=(
+                            "There is no scan in this session to add to yet. Run the scan first."))
+                    _vapt_add_entry = max(_rounds_add, key=lambda r: int(r["round"]))
+                    _vapt_add_round = int(_vapt_add_entry["round"])
+                    # A version takes added runs only until it is saved to
+                    # Shakthi DB. Saved, the next scan is the retest that
+                    # compares the next version with it (the owner's rule).
+                    if not db.query(Finding.id).filter(
+                            Finding.report_id == report_id,
+                            (Finding.is_saved_to_shakthi.is_(None)) | (Finding.is_saved_to_shakthi == False)  # noqa: E712
+                    ).first():
+                        raise HTTPException(status_code=409, detail=(
+                            f"v{_vapt_add_round} is saved to Shakthi DB, so nothing more is added to it. "
+                            f"Upload the newer scan report and run the retest (v{_vapt_add_round + 1}) to compare, "
+                            f"or start over."))
+
             # ── Licensed frameworks ──────────────────────────────────────────
             # Enforced HERE, at the API boundary, not only where the UI builds
             # its dropdown: a filtered dropdown is a convenience, this is the
@@ -2028,8 +2077,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                 if _conflict:
                     raise HTTPException(status_code=409, detail=_conflict)
 
-            # A retest keeps every finding: they are what it compares with.
-            if not req.is_resume and not _vapt_retest:
+            # A retest keeps every finding: they are what it compares with. A run
+            # added to a version keeps them too: it only adds to them.
+            if not req.is_resume and not _vapt_retest and not _vapt_add_round:
                 try:
                     deleted_drafts = db.query(Finding).filter(
                         Finding.report_id == report_id,
@@ -2053,6 +2103,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                     print(f"[START AUDIT] Stale findings cleanup failed (non-fatal): {_clean_err}", flush=True)
             elif _vapt_retest:
                 print(f"[START AUDIT] VAPT retest for session {req.session_id} -- keeping every finding to compare with.", flush=True)
+            elif _vapt_add_round:
+                print(f"[START AUDIT] VAPT run added to v{_vapt_add_round} of session {req.session_id} -- "
+                      f"keeping every finding it holds.", flush=True)
             else:
                 print(f"[START AUDIT] Resuming interrupted scan for session {req.session_id} — preserving existing findings.", flush=True)
             # ──────────────────────────────────────────────────────────────────
@@ -2089,7 +2142,25 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                     raise HTTPException(status_code=409, detail=(
                         f"Save v{_latest_v} to Shakthi DB first: {_unsaved} finding(s) are not saved yet. "
                         f"Review them and click \"Save to Shakthi DB\", then run the retest."))
+            elif _vapt_add_round:
+                # Version 1 holds every file of the session, a file added since
+                # included; a retest's version holds only the files it compared
+                # (a file newer than it is the next retest's).
+                if _vapt_add_round >= 2:
+                    _v_ids = {int(x) for x in (_vapt_add_entry.get("file_ids") or []) if str(x).isdigit()}
+                    _v_names = set(_vapt_add_entry.get("files") or [])
+                    ev_files = [ev for ev in ev_files
+                                if ev.id in _v_ids or (not _v_ids and (ev.filename or "") in _v_names)]
+                _add_keys = [_sv.file_key(ev.id, ev.filename) for ev in ev_files]
+                _add_cov = _sv.with_ids(_sv.covered_of(_vapt_add_entry), [(ev.id, ev.filename) for ev in ev_files])
+                if not ev_files or not _sv.anything_to_add(_add_cov, _add_keys, _vapt_sevs):
+                    _held = ", ".join(_sv.LABELS[x] for x in _sv.held_by_all(_add_cov, _add_keys))
+                    raise HTTPException(status_code=400, detail=(
+                        f"v{_vapt_add_round} already holds every severity you ticked"
+                        + (f" ({_held})" if _held else "") + " for its files. Tick a severity it does not "
+                        f"hold yet, upload a new scan file, or start over."))
             ev_file_list = [(ev.file_path, ev.filename) for ev in ev_files]
+            _ev_id_by_path = {ev.file_path: ev.id for ev in ev_files}
             _evidence_meta = [{"id": ev.id, "name": ev.filename} for ev in ev_files]
 
         files_data = []
@@ -2104,6 +2175,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                     "bytes": file_bytes,
                     "text": None
                 })
+                if _vapt_scanner:
+                    # A VAPT version records what it scanned by evidence id.
+                    files_data[-1]["evidence_id"] = _ev_id_by_path.get(file_path)
 
         # ── Refuse to start an audit with zero evidence files ──────────────────
         # Nothing upstream of this ever blocked it: the UI's "Running Scan..."
@@ -2195,6 +2269,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                     "ai_model": req.model_choice,
                     "retest": _vapt_retest,
                     "evidence_files": _evidence_meta,
+                    # VAPT only (vapt/severities.py); None for every other run.
+                    "severities": _vapt_sevs,
+                    "add_round": _vapt_add_round,
                 },
                 daemon=True
             )
@@ -2388,7 +2465,9 @@ def api_get_status(session_id: str, request: Request):
             "status": "completed",
             "progress": progress,
             "checkpoint": checkpoint_data,
-            "findings_count": len(result.get("findings", []))
+            "findings_count": len(result.get("findings", [])),
+            # e.g. a written pentest report nothing could be read from, and why.
+            "notice": result.get("notice") or "",
         }
         
     db = SessionLocal()
@@ -2420,6 +2499,10 @@ def api_get_progress(session_id: str, request: Request):
     Previously returned 404 because only /status/{session_id} existed.
     """
     return api_get_status(session_id, request)
+
+# Every image type a VAPT scan reads a finding from (vapt/snapshots.IMAGE_EXTS).
+_SCAN_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff")
+
 
 def _vapt_image_evidence(db, report):
     """{file name: path} of the session's uploaded image files."""
@@ -2796,6 +2879,12 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 # Retest: where the finding stood after the latest version, the
                 # version it was first found in, and what each version said.
                 from src.backend.vapt.retest import parse_history as _parse_history
+                # Why the tool set its severity, or "" for the report's own
+                # (vapt/severities.py): Audit Records' "Others". Never in a report.
+                from src.backend.vapt.severities import severity_source_of as _severity_source_of
+                result[-1]["severity_source"] = _severity_source_of(
+                    getattr(f, "severity_source", None), getattr(f, "source_tool", None) or "",
+                    getattr(f, "poc_screenshot_text", None) or "")
                 result[-1]["retest_status"] = getattr(f, "retest_status", None) or ""
                 result[-1]["first_round"] = getattr(f, "first_round", None) or 1
                 result[-1]["retest_history"] = _parse_history(getattr(f, "retest_history", None))
@@ -2862,12 +2951,28 @@ def api_vapt_retest_info(request: Request, session_id: str):
                 (EvidenceFile.is_deleted == False) | (EvidenceFile.is_deleted.is_(None))
             ).all()
             new_files = _vapt_unscanned_files(db, report, ev_files) if has_findings else []
+            # The severities a run can add to the latest version: those every
+            # one of its files holds already are shown as held (vapt/severities.py).
+            from src.backend.vapt import severities as _sv
+            _latest = max(rounds, key=lambda r: int(r["round"])) if rounds else None
+            if _latest and int(_latest["round"]) >= 2:
+                _ids = {int(x) for x in (_latest.get("file_ids") or []) if str(x).isdigit()}
+                _scope = [ev for ev in ev_files if ev.id in _ids or (not _ids and (ev.filename or "") in set(_latest.get("files") or []))]
+            else:
+                _new_ids = {ev.id for ev in new_files}
+                _scope = [ev for ev in ev_files if ev.id not in _new_ids]
+            _held = (_sv.held_by_all(_sv.with_ids(_sv.covered_of(_latest), [(ev.id, ev.filename) for ev in _scope]),
+                                     [_sv.file_key(ev.id, ev.filename) for ev in _scope])
+                     if (_latest and _scope) else [])
             return {
                 "vapt": True,
                 "has_findings": has_findings,
-                "rounds": [{k: r.get(k) for k in ("round", "date", "files", "found", "counts")} for r in rounds],
+                "rounds": [dict({k: r.get(k) for k in ("round", "date", "files", "found", "counts")},
+                                severities=r.get("severities") or _sv.round_severities(r)) for r in rounds],
                 "next_round": (max(int(r["round"]) for r in rounds) + 1) if rounds else 1,
                 "new_files": [ev.filename for ev in new_files],
+                # The latest version's severities every one of its files holds.
+                "held": _held,
                 # A retest waits until these are saved to Shakthi DB (api_start_audit).
                 "unsaved": db.query(Finding.id).filter(
                     Finding.report_id == report.id,
@@ -2916,6 +3021,16 @@ def api_finding_snapshot(finding_id: int, snap_id: str, request: Request):
                           if e["id"] == snap_id), None)
         if not entry or not entry.get("path") or not os.path.exists(entry["path"]):
             raise HTTPException(status_code=404, detail="Screenshot not found.")
+        if not entry["path"].lower().endswith((".png", ".jpg", ".jpeg", ".gif")):
+            # A scan image uploaded as TIFF (which no browser shows), WEBP or
+            # BMP: sent as PNG, as the stored screenshots are.
+            from fastapi.responses import Response
+            from src.backend.vapt import snapshots as _snap
+            with open(entry["path"], "rb") as fh:
+                converted = _snap.as_png_or_jpeg(fh.read())
+            if converted:
+                return Response(converted[0], media_type="image/png" if converted[1] == "png" else "image/jpeg",
+                                headers={"Cache-Control": "private, max-age=3600"})
         return FileResponse(entry["path"], media_type=mimetypes.guess_type(entry["path"])[0] or "image/png",
                             headers={"Cache-Control": "private, max-age=3600"})
     finally:
@@ -3058,6 +3173,9 @@ def _manual_vapt_row(report, pf, user, source_files, fill_description=True):
         dedup_key=f"manual:{key_title}|target:{target.lower()}",
         target=target or None, source_tool="Manual entry", confidence="Certain",
         cvss_vector=pf.cvss_vector or None, cve_refs=", ".join(refs) or None,
+        # The auditor's or their report's severity -- or, for a report's row
+        # with only a CVSS score, the tool's ("Others", vapt/severities.py).
+        severity_source=getattr(pf, "severity_source", "") or "",
         first_round=latest if latest > 1 else None,
         human_verified=True, verified_by=(user or "")[:100] or None,
         verified_date=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -3213,9 +3331,10 @@ def _drop_manual_import(folder, token):
 
 @router.post("/findings/manual-import/preview")
 async def api_manual_import_preview(request: Request, session_id: str = Form(...), file: UploadFile = File(...)):
-    """Reads the auditor's own pentest report -- Word, PDF, Excel or CSV -- and
-    returns the vulnerabilities in it, as written, for the auditor to check.
-    Nothing is added to the session here (see /findings/manual-import/merge)."""
+    """Reads the auditor's own pentest report -- Word, PDF, PowerPoint, HTML,
+    Excel or CSV -- and returns the vulnerabilities in it, as written, for the
+    auditor to check. Nothing is added to the session here (see
+    /findings/manual-import/merge)."""
     import time as _time
     from fastapi.concurrency import run_in_threadpool
     from src.backend.vapt import manual_report as _mr
@@ -3224,8 +3343,10 @@ async def api_manual_import_preview(request: Request, session_id: str = Form(...
     low = name.lower()
     if low.endswith(".doc"):
         raise HTTPException(status_code=400, detail="A .doc file (Word 97-2003) cannot be read: open it in Word and save it as .docx.")
+    if low.endswith(".ppt"):
+        raise HTTPException(status_code=400, detail="A .ppt file (PowerPoint 97-2003) cannot be read: open it in PowerPoint and save it as .pptx.")
     if not low.endswith(_mr.ACCEPTED_EXTS):
-        raise HTTPException(status_code=400, detail="Import a Word (.docx), PDF, Excel (.xlsx / .xls) or CSV file.")
+        raise HTTPException(status_code=400, detail=f"Import {_mr.ACCEPTED_TEXT}.")
     data = await file.read(_mr.MAX_BYTES + 1)
     if len(data) > _mr.MAX_BYTES:
         raise HTTPException(status_code=400, detail=f"The file is over {_mr.MAX_BYTES // (1024 * 1024)} MB.")
@@ -3359,7 +3480,8 @@ def api_manual_import_merge(req: ManualImportMergeRequest, request: Request):
                     cvss_vector=f.get("vector") or None, cve_list=list(f.get("refs") or []),
                     target=f.get("target") or "", description=f.get("description") or "",
                     remediation=f.get("recommendation") or "", evidence=f.get("poc") or "",
-                    source_tool="Manual entry", report_status="Closed" if f.get("status") == "Closed" else "")
+                    source_tool="Manual entry", report_status="Closed" if f.get("status") == "Closed" else "",
+                    severity_source=f.get("severity_source") or "")
                 # Classified as a scanned finding is (control, risk category,
                 # CIA impact), for the template's own fields; no text is added.
                 pf.control_id = map_finding_to_control(pf)
@@ -3627,6 +3749,10 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
             elif req.severity is not None:
                 # BUG-05 FIX: use `is not None` so auditor can clear a field by sending ""
                 # (previously `if req.field:` treated "" as falsy and silently kept old value)
+                from src.backend.vapt.severities import normalise as _sev_band
+                if _sev_band(req.severity) != _sev_band(finding.severity):
+                    # The auditor's severity now, not the tool's: out of "Others".
+                    finding.severity_source = ""
                 finding.severity = req.severity
             if req.description is not None: finding.description = req.description
             if req.evidence_snippet is not None: finding.evidence_snippet = req.evidence_snippet
@@ -4755,6 +4881,9 @@ _REPORT_BRANDING_FIELDS = (
     # the report). Previously the auditee ORGANIZATION name was reused for
     # this row, so the report named a company where it should name people.
     "brand_auditee_reps",
+    # VAPT "Tools Used" as the auditor names them ("Burp Suite Professional,
+    # sslscan, nmap"): a manual finding names no tool of its own.
+    "brand_tools_used",
 )
 
 def _validate_report_branding(values: dict) -> dict:
@@ -4804,6 +4933,7 @@ def api_export_docx(
     brand_email: Optional[str] = None,
     brand_audit_dates: Optional[str] = None,
     brand_auditee_reps: Optional[str] = None,
+    brand_tools_used: Optional[str] = None,
     # VAPT: the scan version to export (default the latest) and whether the
     # report carries its Retest summary. Ignored for every other framework.
     version: Optional[int] = None,
@@ -4819,12 +4949,12 @@ def api_export_docx(
         brand_address=brand_address, brand_phone=brand_phone, brand_mobile=brand_mobile,
         brand_report_date=brand_report_date, brand_order_ref=brand_order_ref,
         brand_email=brand_email, brand_audit_dates=brand_audit_dates,
-        brand_auditee_reps=brand_auditee_reps,
+        brand_auditee_reps=brand_auditee_reps, brand_tools_used=brand_tools_used,
     ))
     (brand_firm, brand_auditor, brand_reviewer, brand_approver, brand_docid, brand_client,
      auditor_firm, auditor_lead, auditor_reviewer, auditor_approver, document_id, client_contact,
      brand_address, brand_phone, brand_mobile, brand_report_date, brand_order_ref,
-     brand_email, brand_audit_dates, brand_auditee_reps) = (
+     brand_email, brand_audit_dates, brand_auditee_reps, brand_tools_used) = (
         _rb[k] for k in _REPORT_BRANDING_FIELDS
     )
     db = SessionLocal()
@@ -4974,9 +5104,10 @@ def api_export_docx(
                     "custom_heading": f.custom_heading or "",
                     "custom_fields": _custom_fields_of(f),
                     # VAPT only: resolved full path of the first uploaded image in source_files
+                    # (any image type a scan reads: a .webp or .tif scan image was left out)
                     "poc_image": next(
                         (_ev_path_lookup[fn] for fn in (f.source_files or "").split(",")
-                         if fn.strip() in _ev_path_lookup and fn.strip().lower().endswith((".png", ".jpg", ".jpeg"))),
+                         if fn.strip() in _ev_path_lookup and fn.strip().lower().endswith(_SCAN_IMAGE_EXTS)),
                         None
                     ) if _is_vapt_session else None,
                     # VAPT: the stored screenshots, each with its description
@@ -5035,6 +5166,7 @@ def api_export_docx(
                 "brand_email": brand_email,
                 "brand_audit_dates": brand_audit_dates,
                 "brand_auditee_reps": brand_auditee_reps,
+                "brand_tools_used": brand_tools_used,
                 # Actual audited standard (e.g. "NIST CSF 2.0"), so report_exporter.py can
                 # replace its ISO 27001-branded reference text/clause labels accordingly.
                 "framework": report.framework or "ISO 27001",
@@ -5262,9 +5394,26 @@ def _chat_finding_line(f, is_scan):
         else:
             state = ("Closed" if _vapt_is_closed({"status": f.status, "final_result": f.final_result})
                      else "Open") + " vulnerability"
-        return (f"• [{label}]: {state}, Severity={f.severity or 'N/A'}, "
+        # Its score, CVE/CWE ids and CIA impact, as the card and the reports show
+        # them. Without them the assistant answered "CVE-2016-2183 is not present
+        # in this session" about a session whose SWEET32 finding carries it.
+        try:
+            _score = float(getattr(f, "severity_score", None) or 0)
+        except (TypeError, ValueError):
+            _score = 0.0
+        _facts = (f"CVSS={_score:.1f}" if _score > 0 else "CVSS=none assigned") \
+            + f", CVE/CWE={getattr(f, 'cve_refs', None) or 'none'}"
+        if getattr(f, "cia_impact", None):
+            _facts += f", CIA impact={f.cia_impact}"
+        # What its screenshot says. The card and the reports show the picture,
+        # which the assistant cannot see: it is told the words read from it.
+        _shot = " / ".join(ln.strip() for ln in str(getattr(f, "poc_screenshot_text", None) or "").splitlines()
+                           if ln.strip())
+        _shot = (f" Screenshot text (read by OCR, may hold misreadings): {_shot[:700]}"
+                 + ("..." if len(_shot) > 700 else "")) if _shot else ""
+        return (f"• [{label}]: {state}, Severity={f.severity or 'N/A'}, {_facts}, "
                 f"Target={f.target or 'N/A'}, Found by={_chat_finding_source(f)}, "
-                f"Auditor review={review}. Description: {detail}")
+                f"Auditor review={review}. Description: {detail}{_shot}")
     verdict = str(f.final_result or "").strip().upper() or _derive_final_result(f.status, None)
     why = []
     pv = str(f.policy_validity or "").upper()
@@ -5324,6 +5473,9 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
         _is_scan_session = False
         _counted = ""
         report = db.query(AuditReport).filter(AuditReport.session_id == session_id).first()
+        # The session as the auditor knows it: its title, not the internal id the
+        # replies quoted ("For your current session (a5fcb9d63cd9...)").
+        session_name = (report.session_title or session_id) if report else session_id
         if report:
             findings = db.query(Finding).filter(Finding.report_id == report.id).all()
             _is_scan_session = any(k in str(report.framework or "").upper() for k in ("VAPT", "PQC"))
@@ -5344,7 +5496,7 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
 
         # 3. Formulate prompt & invoke AI assistant
         prompt_with_context = ASSISTANT_PROMPT.format(
-            session_id=session_id, finding_count=len(findings_summary),
+            session_id=session_name, finding_count=len(findings_summary),
             session_context=session_context_str, control_reference=control_ref_str,
             app_guide=_APP_GUIDE, user_message=user_message)
 
@@ -5392,9 +5544,10 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
                                               "my own report", "found by hand", "manual vulnerab"]):
                 assistant_reply = (
                     "In the **Audit Records & Findings** tab of a VAPT session, click **Import manual findings** and "
-                    "choose your report (Word, PDF, Excel or CSV). The vulnerabilities read from it are shown as written; "
-                    "tick the ones to keep and click **Merge into this session**. They are added beside the scanner's "
-                    "findings, marked Manual entry, with their screenshots. **Template (.xlsx)** downloads a template, "
+                    "choose your report (Word, PDF, PowerPoint, HTML, Excel or CSV). The vulnerabilities read from it "
+                    "are shown as written; tick the ones to keep and click **Merge into this session**. They are added "
+                    "beside the scanner's findings, marked Manual entry, with their screenshots. A report uploaded with "
+                    "the scan files is read the same way by **Run Scan**. **Template (.xlsx)** downloads a template, "
                     "and **+ Add vulnerability** adds one at a time."
                 )
             elif any(q in msg_lower for q in ["how to upload", "upload evidence", "how to scan", "where to upload", "how to start"]):
@@ -5423,24 +5576,24 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
                     # compliant controls: none read as "NON_COMPLIANT", so a
                     # session of open vulnerabilities was called all COMPLIANT.
                     opened = [f for f in findings_summary if "Open vulnerability" in f]
-                    assistant_reply = (f"Session `{session_id}` has {len(opened)} open vulnerabilit"
+                    assistant_reply = (f"Session '{session_name}' has {len(opened)} open vulnerabilit"
                                        f"{'y' if len(opened) == 1 else 'ies'} of {len(findings_summary)} finding(s)"
                                        + (":\n\n" + "\n".join(opened[:8]) if opened else ".")) if findings_summary else (
-                        f"No findings have been recorded yet for session `{session_id}`.")
+                        f"No findings have been recorded yet for session '{session_name}'.")
                     gaps = None
                 else:
                     gaps = [f for f in findings_summary if "NON_COMPLIANT" in f or "Non-Compliant" in f]
                 if gaps is None:
                     pass
                 elif gaps:
-                    assistant_reply = f"Here is the real-time summary of non-compliant gaps for session `{session_id}` ({len(gaps)} total):\n\n" + "\n".join(gaps[:5])
+                    assistant_reply = f"Here is the real-time summary of non-compliant gaps for session '{session_name}' ({len(gaps)} total):\n\n" + "\n".join(gaps[:5])
                 elif findings_summary:
-                    assistant_reply = f"All {len(findings_summary)} evaluated controls for session `{session_id}` are currently **COMPLIANT**!"
+                    assistant_reply = f"All {len(findings_summary)} evaluated controls for session '{session_name}' are currently **COMPLIANT**!"
                 else:
-                    assistant_reply = f"No audit findings have been recorded yet for session `{session_id}`. Upload evidence files in the **Scan Workspace** tab to begin evaluation."
+                    assistant_reply = f"No audit findings have been recorded yet for session '{session_name}'. Upload evidence files in the **Scan Workspace** tab to begin evaluation."
             elif any(q in msg_lower for q in ["hi", "hello", "hey", "help", "who are you"]):
                 assistant_reply = (
-                    f"Hello! I am your **AI Personal Compliance Assistant** for session `{session_id}`.\n\n"
+                    f"Hello! I am your **AI Personal Compliance Assistant** for session '{session_name}'.\n\n"
                     "I am ready to help you with:\n"
                     "• Explaining compliance standards (ISO 27001, SOC 2, VAPT, DPDP)\n"
                     "• Guiding you on uploading evidence and running audit scans\n"
@@ -5450,14 +5603,14 @@ def api_send_chat_message(req: ChatSendRequest, request: Request):
             else:
                 if findings_summary:
                     assistant_reply = (
-                        f"Active Session: `{session_id}`\n"
+                        f"Active Session: '{session_name}'\n"
                         f"• Total Findings Evaluated: {len(findings_summary)}\n\n"
                         f"Latest Finding Context:\n{findings_summary[0]}\n\n"
                         "Feel free to ask me any specific question about your audit evidence, policies, or compliance standards!"
                     )
                 else:
                     assistant_reply = (
-                        f"I am your AI Personal Compliance Assistant for active session `{session_id}`.\n\n"
+                        f"I am your AI Personal Compliance Assistant for active session '{session_name}'.\n\n"
                         "Currently, no evidence documents have been scanned for this session yet. "
                         "You can upload policy documents under the **Scan Workspace** tab or ask me any question about ISO 27001, SOC 2, VAPT, or audit procedures!"
                     )
@@ -5511,6 +5664,7 @@ def api_export_pdf(
     brand_email: Optional[str] = None,
     brand_audit_dates: Optional[str] = None,
     brand_auditee_reps: Optional[str] = None,
+    brand_tools_used: Optional[str] = None,
     # VAPT: the scan version to export (default the latest) and whether the
     # report carries its Retest summary. Ignored for every other framework.
     version: Optional[int] = None,
@@ -5526,12 +5680,12 @@ def api_export_pdf(
         brand_address=brand_address, brand_phone=brand_phone, brand_mobile=brand_mobile,
         brand_report_date=brand_report_date, brand_order_ref=brand_order_ref,
         brand_email=brand_email, brand_audit_dates=brand_audit_dates,
-        brand_auditee_reps=brand_auditee_reps,
+        brand_auditee_reps=brand_auditee_reps, brand_tools_used=brand_tools_used,
     ))
     (brand_firm, brand_auditor, brand_reviewer, brand_approver, brand_docid, brand_client,
      auditor_firm, auditor_lead, auditor_reviewer, auditor_approver, document_id, client_contact,
      brand_address, brand_phone, brand_mobile, brand_report_date, brand_order_ref,
-     brand_email, brand_audit_dates, brand_auditee_reps) = (
+     brand_email, brand_audit_dates, brand_auditee_reps, brand_tools_used) = (
         _rb[k] for k in _REPORT_BRANDING_FIELDS
     )
     db = SessionLocal()
@@ -5705,9 +5859,10 @@ def api_export_pdf(
                     "custom_heading": f.custom_heading or "",
                     "custom_fields": _custom_fields_of(f),
                     # VAPT only: resolved full path of the first uploaded image in source_files
+                    # (any image type a scan reads: a .webp or .tif scan image was left out)
                     "poc_image": next(
                         (_ev_path_lookup_pdf[fn] for fn in (f.source_files or "").split(",")
-                         if fn.strip() in _ev_path_lookup_pdf and fn.strip().lower().endswith((".png", ".jpg", ".jpeg"))),
+                         if fn.strip() in _ev_path_lookup_pdf and fn.strip().lower().endswith(_SCAN_IMAGE_EXTS)),
                         None
                     ) if _is_vapt_session_pdf else None,
                     # VAPT: the stored screenshots, each with its description
@@ -5766,6 +5921,7 @@ def api_export_pdf(
                 "brand_email": brand_email,
                 "brand_audit_dates": brand_audit_dates,
                 "brand_auditee_reps": brand_auditee_reps,
+                "brand_tools_used": brand_tools_used,
                 # Actual audited standard (e.g. "NIST CSF 2.0"), so report_exporter.py can
                 # replace its ISO 27001-branded reference text/clause labels accordingly.
                 "framework": report.framework or "ISO 27001",

@@ -121,7 +121,11 @@ class Finding:
     remediation: str = ""                 # Solution / Recommended fix
     evidence: str = ""                    # Raw plugin output text / proof
     plugin_id: str = ""                   # Scanner plugin ID
-    confidence: Optional[str] = "Certain" # Certain, Firm, Tentative
+    # Certain, Firm, Tentative -- as the tool states it (Burp, ZAP, OpenVAS,
+    # code scanners). Empty for a tool that states none (Nessus, Qualys,
+    # Nikto...): the report printed "Confidence: Certain" for every Nessus
+    # finding, a rating Nessus never gave.
+    confidence: Optional[str] = ""
     source_tool: str = ""                 # Nessus, Nmap, Burp, Qualys, etc.
     control_id: str = ""                  # Mapped centrally by ControlMapper
     # ── New VAPT Enhancement Fields ──
@@ -156,6 +160,9 @@ class Finding:
     # "SC-12, SC-13". Populated by pqc_parser from the crypto category; blank
     # for every other parser, so nothing else changes shape.
     nist_80053_controls: str = ""
+    # Why the tool, not the report, set the severity (src/backend/vapt/
+    # severities.py): empty for the scanner's or tester's own severity.
+    severity_source: str = ""
 
     def __post_init__(self):
         # The order the parser read it in (raw_order). A parser returns its
@@ -164,6 +171,11 @@ class Finding:
         # finding moved to the end; sorting by this puts each back where the
         # report has it. Not a field: it is not part of the finding's data.
         self._seq = next(_FINDING_SEQ)
+        # No severity given (Trivy writes UNKNOWN): Informational, by the tool.
+        if (str(self.severity or "").strip().upper() in ("", "UNKNOWN", "UNRATED", "N/A", "NA", "-")
+                and not self.severity_source):
+            from src.backend.vapt.severities import NO_SEVERITY
+            self.severity_source = NO_SEVERITY
         # Normalize severity to uppercase standard string
         sev_upper = str(self.severity or "INFO").strip().upper()
         if "CRIT" in sev_upper:

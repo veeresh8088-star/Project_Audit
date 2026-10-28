@@ -483,6 +483,55 @@ def test_the_filled_template_uploaded_with_the_scan_files_is_scanned(env):
     assert rows["Stored XSS in the comment field"].cvss_vector.startswith("CVSS:3.1")
 
 
+def test_a_written_report_uploaded_to_the_scan_is_read_as_written(env):
+    """A tester's own report in Scan Workspace: no scanner wrote it and the
+    scan's report-table parser reads none of it. It used to come back as
+    "Visual PoC" HIGH findings made from the words in its screenshots; then
+    the scan left it out and said to use Import manual findings. It is now
+    read as that import reads it: each vulnerability as written, nothing
+    guessed or generated, and nothing for the page to explain."""
+    S = env["S"]
+    rid = _session(S, "written-scan")
+    files = [_evidence(env, rid, "pentest_sections.pdf", _pdf_sections_only())]
+    result = _scan("written-scan", files)
+    rows = _rows(S, rid)
+    assert set(rows) == {"Server-Side Request Forgery in image import", "Directory listing on the backup folder"}
+    ssrf = rows["Server-Side Request Forgery in image import"]
+    assert (ssrf.severity, ssrf.target, ssrf.source_tool) == ("CRITICAL", "https://media.example.test/import",
+                                                            "Pentest Report")
+    assert ssrf.description == "Found by hand during the test." and ssrf.recommendation == "Fix it as described."
+    assert not ssrf.remediation_actionable, "no developer steps are generated for a tester's own words"
+    assert rows["Directory listing on the backup folder"].severity == "LOW"
+    assert not any("Visual PoC" in t for t in rows) and result["notice"] == ""
+
+
+def test_a_scanner_report_is_still_scanned_and_the_notice_is_empty(env):
+    from dev_only.tests.test_vapt_report_accuracy import BURP_PDF
+    S = env["S"]
+    rid = _session(S, "burp-scan")
+    result = _scan("burp-scan", [_evidence(env, rid, "burp.pdf", _burp_pdf(BURP_PDF))])
+    assert len(_rows(S, rid)) == 4 and result["notice"] == ""
+
+
+def _pdf_sections_only():
+    """Two vulnerabilities written as sections -- a heading with the severity,
+    labelled lines -- the way testers write them; no table, no scanner."""
+    from fpdf import FPDF
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(0, 10, "Infrastructure Penetration Test", new_x="LMARGIN", new_y="NEXT")
+    for title, sev, host in (("Server-Side Request Forgery in image import", "Critical", "https://media.example.test/import"),
+                             ("Directory listing on the backup folder", "Low", "http://10.20.30.41/backup/")):
+        pdf.set_font("Helvetica", "B", 13)
+        pdf.cell(0, 9, f"{title} ({sev})", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("Helvetica", "", 10)
+        for line in (f"Affected Host: {host}", "Description: Found by hand during the test.",
+                     "Recommendation: Fix it as described."):
+            pdf.cell(0, 6, line, new_x="LMARGIN", new_y="NEXT")
+    return bytes(pdf.output())
+
+
 # ── a scanner's own report ──────────────────────────────────────────────────
 
 def _burp_pdf(text=None):
@@ -653,7 +702,7 @@ def test_the_report_says_no_recommendation_was_given_for_a_manual_finding_withou
 
 
 def test_the_page_previews_the_report_before_merging_it():
-    assert 'id="btn-import-vulnerabilities"' in HTML and 'accept=".docx,.pdf,.xlsx,.xls,.csv"' in HTML
+    assert 'id="btn-import-vulnerabilities"' in HTML and 'accept=".docx,.pdf,.pptx,.html,.htm,.xlsx,.xls,.csv"' in HTML
     assert 'id="manual-import-modal"' in HTML and 'id="link-vuln-template"' in HTML and 'id="vapt-manual-hint"' in HTML
     for url in ("/audit/findings/manual-import/preview", "/audit/findings/manual-import/merge",
                 "/audit/findings/manual-import/${imp.token}", "/audit/vapt/manual-template"):

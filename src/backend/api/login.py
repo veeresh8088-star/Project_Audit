@@ -9,6 +9,7 @@ import jwt
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 import base64
+import hashlib
 from io import BytesIO
 from src.backend.security.passwords import (
     authenticate_user, 
@@ -73,6 +74,29 @@ def _create_token(username: str, role: str) -> str:
     }
     return jwt.encode(payload, _JWT_SECRET, algorithm=_JWT_ALGO)
 
+# The password step's proof, carried to the code step. /verify-otp took a
+# username and a code alone, so whoever held an account's authenticator signed
+# in without its password. Signed with its own key, derived from the JWT
+# secret: a ticket is never accepted as a session token by _require_auth.
+_TICKET_SECRET = hashlib.sha256((_JWT_SECRET + "|login-ticket").encode("utf-8")).hexdigest()
+_TICKET_MINUTES = 5
+_NO_TICKET = "Sign in with your password first, then enter the code."
+
+
+def _create_login_ticket(username: str) -> str:
+    now = datetime.now(timezone.utc)
+    return jwt.encode({"sub": username, "purpose": "otp", "iat": now,
+                       "exp": now + timedelta(minutes=_TICKET_MINUTES)}, _TICKET_SECRET, algorithm=_JWT_ALGO)
+
+
+def _ticket_is_for(ticket: str, username: str) -> bool:
+    try:
+        payload = jwt.decode(str(ticket or ""), _TICKET_SECRET, algorithms=[_JWT_ALGO])
+    except jwt.InvalidTokenError:
+        return False
+    return payload.get("purpose") == "otp" and payload.get("sub") == username
+
+
 def _require_auth(request: Request) -> dict:
     """Validates the JWT token in the Authorization header. Returns {username, role} or raises 401."""
     auth_header = request.headers.get("Authorization", "")
@@ -100,6 +124,7 @@ class LoginRequest(BaseModel):
 class VerifyOTPRequest(BaseModel):
     username: str
     otp_code: str
+    login_ticket: Optional[str] = None     # from /login: the password was checked
 
 class ForgotPasswordRequest(BaseModel):
     username: str
@@ -201,27 +226,20 @@ def api_login(req: LoginRequest, request: Request):
         user = authenticate_user(req.username, req.password)
         if not user:
             raise HTTPException(status_code=401, detail="Invalid username or password.")
-        
-        # Generate TOTP QR code and secret preview for Authenticator apps
-        qr_code_base64 = None
-        totp_secret = user.get("totp_secret")
-        if not totp_secret:
-            totp_secret = pyotp.random_base32()
-            
-        totp = pyotp.totp.TOTP(totp_secret)
-        provisioning_uri = totp.provisioning_uri(name=user["username"], issuer_name="AICyberAuditBox")
-        img = qrcode.make(provisioning_uri)
-        buf = BytesIO()
-        img.save(buf, format="PNG")
-        qr_code_base64 = f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('utf-8')}"
-            
+        if _is_seeded_default_auditee(req.username, req.password):
+            raise HTTPException(status_code=403, detail=_SEEDED_AUDITEE_REFUSED)
+
+        # The one-time code is the second factor. This reply used to carry the
+        # account's authenticator QR -- an otpauth:// URI holding its TOTP
+        # secret -- so a correct password alone handed over the second factor
+        # too. The page never showed it; registration shows the QR once, which
+        # is the enrolment.
         return {
             "success": True,
             "username": user["username"],
             "role": user["role"],
             "requires_otp": True,
-            "qr_code_base64": qr_code_base64
-            # totp_secret intentionally NOT returned — prevents 2FA cloning via DevTools
+            "login_ticket": _create_login_ticket(user["username"]),
         }
     except HTTPException:
         raise
@@ -243,6 +261,8 @@ def api_verify_otp(req: VerifyOTPRequest, request: Request):
 
         if not user:
             raise HTTPException(status_code=401, detail="Invalid credentials.")
+        if not _ticket_is_for(req.login_ticket, user.username):
+            raise HTTPException(status_code=401, detail=_NO_TICKET)
 
         if not user.totp_secret:
             raise HTTPException(status_code=400, detail="Account TOTP not configured. Please re-register.")
@@ -278,18 +298,9 @@ def api_get_auditees(request: Request):
         db = SessionLocal()
         try:
             from src.database.db import User
+            # No accounts are created here. With none registered, two auditees
+            # were made with a password written in the code (_SEEDED_AUDITEES).
             users = db.query(User).filter(User.role.in_(["auditee", "client"])).all()
-            if not users:
-                # Seed default registered auditee accounts only if the table is
-                # completely empty of auditee/client accounts. Failures are non-fatal
-                # -- the caller will just get an empty list and can register manually.
-                try:
-                    from src.backend.security.passwords import register_user
-                    register_user("auditee@organization.com", "Auditee@123", "auditee")
-                    register_user("auditee2@organization.com", "Auditee@123", "auditee")
-                    users = db.query(User).filter(User.role.in_(["auditee", "client"])).all()
-                except Exception as seed_err:
-                    print(f"[AUDITEES] Default seed failed (non-fatal): {seed_err}", flush=True)
 
             result = []
             for u in (users or []):
@@ -310,6 +321,20 @@ def api_get_auditees(request: Request):
 # An account with no authenticator set up has nothing to prove a reset with.
 _NO_AUTHENTICATOR = ("This account has no authenticator app set up, so it cannot be reset here. "
                      "Contact your administrator to reset the password.")
+_INVALID_RESET_CODE = "Invalid Google Authenticator TOTP code. Please try again."
+
+# Two auditee accounts the app once created by itself (GET /auditees, when
+# there were none) with a password written in this code. It is no longer
+# created, and an install that has them cannot sign in with it: anyone who
+# read the code could, and see every report sent to that "client".
+_SEEDED_AUDITEES = {"auditee@organization.com", "auditee2@organization.com"}
+_SEEDED_AUDITEE_PASSWORD = "Auditee@123"
+_SEEDED_AUDITEE_REFUSED = ("This account still has the default password that was written in the app's code, "
+                           "so it can no longer sign in. Register your own auditee account with Create Account.")
+
+
+def _is_seeded_default_auditee(username, password):
+    return str(username or "").strip().lower() in _SEEDED_AUDITEES and password == _SEEDED_AUDITEE_PASSWORD
 
 
 @router.post("/forgot-password/request")
@@ -334,13 +359,14 @@ def api_forgot_password_request(req: ForgotPasswordRequest, request: Request):
         db = SessionLocal()
         try:
             u = db.query(User).filter(User.username == req.username).first()
-            if not u:
-                raise HTTPException(status_code=404, detail="Account not found. Please check your username and try again.")
-            if not u.totp_secret:
+            # An unknown username is answered as a known one is. "Account not
+            # found" told anyone typing names which accounts exist; the reset
+            # step then fails as for a wrong code.
+            if u is not None and not u.totp_secret:
                 raise HTTPException(status_code=400, detail=_NO_AUTHENTICATOR)
             return {
                 "success": True,
-                "username": u.username,
+                "username": u.username if u is not None else req.username,
                 "message": "Enter the current 6-digit code from your authenticator app and a new password."
             }
         finally:
@@ -365,7 +391,8 @@ def api_forgot_password_reset(req: ResetPasswordTOTPRequest, request: Request):
         try:
             u = db.query(User).filter(User.username == req.username).first()
             if not u:
-                raise HTTPException(status_code=404, detail=f"Username '{req.username}' not found.")
+                # As for a wrong code: which usernames exist is not said.
+                raise HTTPException(status_code=401, detail=_INVALID_RESET_CODE)
 
             # Only the authenticator the account already set up proves the reset.
             # A secret is never created here: a new one would be a fresh enrolment
@@ -378,7 +405,7 @@ def api_forgot_password_reset(req: ResetPasswordTOTPRequest, request: Request):
             is_valid = totp.verify(req.otp_code.strip(), valid_window=5)
 
             if not is_valid:
-                raise HTTPException(status_code=401, detail="Invalid Google Authenticator TOTP code. Please try again.")
+                raise HTTPException(status_code=401, detail=_INVALID_RESET_CODE)
 
             u.password_hash = _hash_pw(req.new_password)
             db.commit()

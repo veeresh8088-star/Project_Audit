@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .base_parser import BaseParser, is_image_file
 from .finding_schema import Finding, full_poc
+from src.backend.vapt.severities import tool_rated
 
 _SEV_WORDS = {
     "critical": "CRITICAL", "high": "HIGH", "medium": "MEDIUM", "moderate": "MEDIUM",
@@ -234,7 +235,7 @@ class CodeScanParser(BaseParser):
             desc = str(v.get("description") or "")
             out.append(Finding(
                 title=f"{vid} in {pkg} {ver}" + (f": {desc[:80]}" if desc else ""),
-                severity=_sev(v.get("severity")) or "INFO",
+                severity=_sev(v.get("severity")) or "",
                 severity_score=score, cvss_vector=vector,
                 cve_list=cves or ([vid] if vid.upper().startswith("CVE-") else []),
                 target=str(target),
@@ -254,7 +255,7 @@ class CodeScanParser(BaseParser):
     def _npm_finding(title, sev, pkg, rng, cwes, cves, score, vector, url, fix_note) -> Finding:
         return Finding(
             title=f"{title} ({pkg})",
-            severity=_sev(sev) or "INFO",
+            severity=_sev(sev) or "",
             severity_score=score, cvss_vector=vector or None,
             cve_list=cves + cwes,
             target=f"npm package {pkg} {rng}".strip(),
@@ -302,7 +303,7 @@ class CodeScanParser(BaseParser):
             cwe = (r.get("issue_cwe") or {}).get("id")
             out.append(Finding(
                 title=f"{r.get('test_name')} ({r.get('test_id')})",
-                severity=_sev(r.get("issue_severity")) or "INFO",
+                severity=_sev(r.get("issue_severity")) or "",
                 confidence={"HIGH": "Certain", "MEDIUM": "Firm", "LOW": "Tentative"}.get(
                     str(r.get("issue_confidence") or "").upper(), "Firm"),
                 cve_list=[f"CWE-{cwe}"] if cwe else [],
@@ -327,6 +328,7 @@ class CodeScanParser(BaseParser):
             out.append(Finding(
                 title=f"Secret committed to source: {r.get('Description') or r.get('RuleID')}",
                 severity="HIGH",
+                severity_source=tool_rated("gitleaks"),
                 target=target,
                 description=(f"gitleaks found a {r.get('Description') or r.get('RuleID')} in {target}"
                              + (f" (commit {str(r.get('Commit'))[:12]})" if r.get("Commit") else "")

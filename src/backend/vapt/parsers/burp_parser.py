@@ -13,6 +13,7 @@ except ImportError:
     _HTML_PARSER = "html.parser"
     _XML_PARSER = "html.parser"
 from .finding_schema import Finding, full_poc
+from src.backend.vapt.severities import NO_SEVERITY as _NO_SEVERITY
 
 # What a finding says when the report names no host (as the Nessus reader).
 _NO_TARGET = "Not recorded"
@@ -782,7 +783,9 @@ class BurpParser(BaseParser):
                 remediation=full_remed,
                 evidence=full_poc(evidence) or _detail_poc(desc_detail),
                 plugin_id=plugin_id,
-                source_tool="Burp Suite"
+                source_tool="Burp Suite",
+                # An issue exported with no <severity>: Informational, by the tool.
+                severity_source="" if _get_child_text(issue, 'severity') else _NO_SEVERITY,
             )
 
             if severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
@@ -880,6 +883,12 @@ class BurpParser(BaseParser):
 
                 title = "VAPT Finding"
                 target = "Web Application Endpoint"
+                # Burp's own number for the instance ("5.2"), read from its line
+                # when the sections are not found -- a printed copy has no
+                # "Previous / Next" links. Every finding was "burp-pdf" there,
+                # so two instances of one issue at one page shared a key and
+                # one of them was dropped: 33 of a printed report's 35.
+                _inst_no = ""
 
                 # Check for explicit Issue / Vulnerability title: the LAST one
                 # between the previous finding's severity line and this one's,
@@ -887,7 +896,14 @@ class BurpParser(BaseParser):
                 # lookback was the PREVIOUS finding's title: of two findings in
                 # one list, Apache 2.4.49 path traversal (CVE-2021-41773) was
                 # published as "Remote Code Execution via vsftpd 2.3.4 Backdoor".
-                _title_re = re.compile(r'(?:Issue|Vulnerability|Finding|Title)\s*[:\-]\s*([^\n\r<]{3,100})', re.IGNORECASE)
+                # A label that opens its line ("Vulnerability: X", "1. Issue: X"),
+                # its name on the same line. Matched anywhere and across the line
+                # break, Burp's "There are 4 instances of this issue:" named the
+                # finding after the next line, a page: 10 of 35 findings of a
+                # printed Burp report were titled "/catalog/search/2 [term
+                # parameter]" instead of "Cross-site scripting (reflected)".
+                _title_re = re.compile(r'(?im)^[ \t]*(?:\d{1,3}[.)][ \t]+|[-*•][ \t]+)?'
+                                       r'(?:Issue|Vulnerability|Finding|Title)[ \t]*[:\-][ \t]*([^\n\r<]{3,100})')
                 _prev_end = sev_matches[i - 1].end() if i > 0 else lookback_start
                 _before = list(_title_re.finditer(content, _prev_end, sm.start()))
                 m_vuln = _before[-1] if _before else _title_re.search(body_text)
@@ -909,6 +925,8 @@ class BurpParser(BaseParser):
                     url = last_inst.group('url') or ''
                     param = last_inst.group('param') or ''
                     cat_num = last_inst.group('cat_num') or ''
+                    if cat_num and last_inst.group('sub_num'):
+                        _inst_no = f"{cat_num}.{last_inst.group('sub_num')}"
                     target = f"{url} [{param}]" if param else url
                     cat_title = cat_map.get(cat_num, '')
                     if not cat_title:
@@ -1174,7 +1192,7 @@ class BurpParser(BaseParser):
                     evidence=full_poc(evidence) or (
                         _detail_poc(desc.split(f"\n\n{_BACKGROUND_MARK}\n")[0]) if _sec is not None
                         else full_poc(desc.split(f"\n\n{_BACKGROUND_MARK}\n")[0])),
-                    plugin_id=_section_number(sm.start(), _sec) if _sec is not None else "burp-pdf",
+                    plugin_id=_section_number(sm.start(), _sec) if _sec is not None else (_inst_no or "burp-pdf"),
                     source_tool=_tool_name,
                 )
 

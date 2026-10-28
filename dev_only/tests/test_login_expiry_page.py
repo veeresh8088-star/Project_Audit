@@ -64,4 +64,7 @@ def test_wrong_credentials_never_go_through_auth_fetch():
             line = src[src.rfind("\n", 0, m.start()):src.find("\n", m.end())]
             assert "authFetch" not in line, line
     auth = io.open(AUTH_PY, encoding="utf-8").read()
-    assert len(re.findall(r"status_code=401", auth)) == 6     # 3 token + 3 credential checks, as audited
+    # 3 token + 5 credential checks, as audited -- a reset for an unknown
+    # username answers as a wrong code does (which usernames exist is not said),
+    # and the code step refuses a sign-in with no password step's ticket.
+    assert len(re.findall(r"status_code=401", auth)) == 8

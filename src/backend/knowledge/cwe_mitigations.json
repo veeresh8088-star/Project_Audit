@@ -14591,6 +14591,6560 @@
 },
 "date": "2026-04-30",
 "file": "cwec_v4.20.xml",
+"impact": {
+"CWE-1004": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1007": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-102": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1021": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1022": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1023": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Access Control"
+]
+},
+"CWE-1024": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1025": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-103": {
+"abstraction": "Variant",
+"scopes": [
+"Other",
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1037": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1038": {
+"abstraction": "Class",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1039": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-104": {
+"abstraction": "Variant",
+"scopes": [
+"Other",
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1041": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1042": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-1043": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1044": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1045": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1046": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1047": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1048": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1049": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-105": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1050": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1051": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1052": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1053": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1054": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1055": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1056": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1057": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1058": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1059": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-106": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1060": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1061": {
+"abstraction": "Class",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-1062": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1063": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1064": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1065": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1066": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1067": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1068": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1069": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-107": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-1070": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1071": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1072": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1073": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1074": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1075": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1076": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-1077": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-1078": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-1079": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-108": {
+"abstraction": "Variant",
+"scopes": [
+"Other",
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1080": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1082": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1083": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1084": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1085": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1086": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1087": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1088": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1089": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-109": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1090": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1091": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1092": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1093": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-1094": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1095": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1096": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-1097": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1098": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1099": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-11": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-110": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-1100": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1101": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1102": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1103": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1104": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1105": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1106": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1107": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1108": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1109": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-111": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1110": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1111": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1112": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1113": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1114": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1115": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1116": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1117": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1118": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1119": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-112": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1120": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-1121": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1122": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1123": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1124": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1125": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1126": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1127": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-113": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Access Control"
+]
+},
+"CWE-114": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-115": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-116": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1164": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-117": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Non-Repudiation"
+]
+},
+"CWE-1173": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1174": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1176": {
+"abstraction": "Class",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1177": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-118": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-1188": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1189": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity"
+]
+},
+"CWE-119": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-1190": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1191": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Authorization",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-1192": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1193": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-12": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-120": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-1204": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1209": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation"
+]
+},
+"CWE-121": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control",
+"Other"
+]
+},
+"CWE-122": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control",
+"Other"
+]
+},
+"CWE-1220": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1221": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1222": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1223": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1224": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1229": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-123": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control",
+"Other"
+]
+},
+"CWE-1230": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1231": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1232": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1233": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1234": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1235": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1236": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1239": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-124": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality",
+"Access Control",
+"Other"
+]
+},
+"CWE-1240": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1241": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1242": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1243": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-1244": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Authorization",
+"Access Control"
+]
+},
+"CWE-1245": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Access Control"
+]
+},
+"CWE-1246": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1247": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1248": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Access Control"
+]
+},
+"CWE-1249": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Accountability",
+"Other"
+]
+},
+"CWE-125": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Other"
+]
+},
+"CWE-1250": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1251": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation"
+]
+},
+"CWE-1252": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1253": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Authorization",
+"Availability",
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1254": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Authorization"
+]
+},
+"CWE-1255": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation"
+]
+},
+"CWE-1256": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1257": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1258": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-1259": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-126": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Integrity"
+]
+},
+"CWE-1260": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1261": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Access Control"
+]
+},
+"CWE-1262": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1263": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-1264": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1265": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1266": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1267": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1268": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1269": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation"
+]
+},
+"CWE-127": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1270": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1271": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Authentication",
+"Authorization"
+]
+},
+"CWE-1272": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation"
+]
+},
+"CWE-1273": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation"
+]
+},
+"CWE-1274": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity"
+]
+},
+"CWE-1275": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Non-Repudiation",
+"Access Control"
+]
+},
+"CWE-1276": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1277": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Authentication",
+"Authorization"
+]
+},
+"CWE-1278": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1279": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality",
+"Integrity",
+"Availability",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation"
+]
+},
+"CWE-128": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-1280": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1281": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability"
+]
+},
+"CWE-1282": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1283": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1284": {
+"abstraction": "Base",
+"scopes": [
+"Other",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1285": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1286": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1287": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1288": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1289": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-129": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-1290": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1291": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation",
+"Other"
+]
+},
+"CWE-1292": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1293": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1294": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1295": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Accountability",
+"Authentication",
+"Authorization",
+"Non-Repudiation"
+]
+},
+"CWE-1296": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Authentication",
+"Authorization",
+"Availability",
+"Accountability"
+]
+},
+"CWE-1297": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Authentication",
+"Authorization",
+"Availability",
+"Accountability",
+"Non-Repudiation"
+]
+},
+"CWE-1298": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1299": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-13": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-130": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1300": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1301": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1302": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1303": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1304": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-131": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-1310": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-1311": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-1312": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-1313": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1314": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1315": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1316": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Authorization"
+]
+},
+"CWE-1317": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Availability"
+]
+},
+"CWE-1318": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Availability"
+]
+},
+"CWE-1319": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Availability"
+]
+},
+"CWE-1320": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1321": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1322": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1323": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1325": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1326": {
+"abstraction": "Base",
+"scopes": [
+"Authentication",
+"Authorization"
+]
+},
+"CWE-1327": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1328": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Authentication",
+"Authorization"
+]
+},
+"CWE-1329": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Authentication",
+"Authorization",
+"Other"
+]
+},
+"CWE-1330": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1331": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-1332": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Authentication"
+]
+},
+"CWE-1333": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1334": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability"
+]
+},
+"CWE-1335": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1336": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1338": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-1339": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-134": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1341": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity"
+]
+},
+"CWE-1342": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-135": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-1351": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Authentication"
+]
+},
+"CWE-1357": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-138": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Other"
+]
+},
+"CWE-1384": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1385": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Non-Repudiation",
+"Access Control"
+]
+},
+"CWE-1386": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-1389": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1390": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1391": {
+"abstraction": "Class",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-1392": {
+"abstraction": "Base",
+"scopes": [
+"Authentication"
+]
+},
+"CWE-1393": {
+"abstraction": "Base",
+"scopes": [
+"Authentication"
+]
+},
+"CWE-1394": {
+"abstraction": "Base",
+"scopes": [
+"Authentication"
+]
+},
+"CWE-1395": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-14": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-140": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-141": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1419": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Authorization",
+"Integrity",
+"Other"
+]
+},
+"CWE-142": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1420": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1421": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1422": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1423": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1426": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1427": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-1428": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-1429": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-143": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-1431": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-1434": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-144": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-145": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-146": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Other"
+]
+},
+"CWE-147": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-148": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-149": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-15": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-150": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-151": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-152": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-153": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-154": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-155": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-156": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-157": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-158": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-159": {
+"abstraction": "Class",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-160": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-161": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-162": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-163": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-164": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-165": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-166": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-167": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-168": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Access Control",
+"Non-Repudiation"
+]
+},
+"CWE-170": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Other"
+]
+},
+"CWE-172": {
+"abstraction": "Class",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-173": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-174": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control",
+"Confidentiality",
+"Availability",
+"Integrity",
+"Other"
+]
+},
+"CWE-175": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-176": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-177": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-178": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-179": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity"
+]
+},
+"CWE-180": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-181": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-182": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-183": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-184": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-185": {
+"abstraction": "Class",
+"scopes": [
+"Other",
+"Access Control"
+]
+},
+"CWE-186": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-187": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Access Control"
+]
+},
+"CWE-188": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-190": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control",
+"Other"
+]
+},
+"CWE-191": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-192": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-193": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-194": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Other"
+]
+},
+"CWE-195": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-196": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-197": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-198": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-20": {
+"abstraction": "Class",
+"scopes": [
+"Availability",
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-200": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-201": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-202": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-203": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-204": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-205": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-206": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-207": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-208": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-209": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-210": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-211": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-212": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-213": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-214": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-215": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-219": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-22": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-220": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-221": {
+"abstraction": "Class",
+"scopes": [
+"Non-Repudiation"
+]
+},
+"CWE-222": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation"
+]
+},
+"CWE-223": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation"
+]
+},
+"CWE-224": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation",
+"Access Control"
+]
+},
+"CWE-226": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-228": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Availability"
+]
+},
+"CWE-229": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-23": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-230": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-231": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-232": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-233": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-234": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-235": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-236": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-237": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-238": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-239": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-24": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-240": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-241": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-242": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-243": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-244": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Other"
+]
+},
+"CWE-245": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-246": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-248": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-25": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-250": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-252": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity"
+]
+},
+"CWE-253": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity"
+]
+},
+"CWE-256": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-257": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-258": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-259": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-26": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-260": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-261": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-262": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-263": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-266": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-267": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-268": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-269": {
+"abstraction": "Class",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-27": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-270": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-271": {
+"abstraction": "Class",
+"scopes": [
+"Access Control",
+"Non-Repudiation"
+]
+},
+"CWE-272": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality"
+]
+},
+"CWE-273": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Non-Repudiation"
+]
+},
+"CWE-274": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-276": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-277": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-278": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-279": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-28": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-280": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-281": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-282": {
+"abstraction": "Class",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-283": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-284": {
+"abstraction": "Pillar",
+"scopes": [
+"Other"
+]
+},
+"CWE-285": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-286": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-287": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-288": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-289": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-29": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-290": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-291": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control",
+"Non-Repudiation"
+]
+},
+"CWE-293": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-294": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-295": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Authentication"
+]
+},
+"CWE-296": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation",
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-297": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control",
+"Authentication",
+"Other"
+]
+},
+"CWE-298": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Other",
+"Authentication"
+]
+},
+"CWE-299": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity",
+"Other",
+"Confidentiality"
+]
+},
+"CWE-30": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-300": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-301": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-302": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-303": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-304": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-305": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-306": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-307": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-308": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-309": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-31": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-311": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-312": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-313": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-314": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-315": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-316": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-317": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-318": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-319": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-32": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-321": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-322": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality"
+]
+},
+"CWE-323": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-324": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-325": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality",
+"Integrity",
+"Accountability",
+"Non-Repudiation"
+]
+},
+"CWE-326": {
+"abstraction": "Class",
+"scopes": [
+"Access Control",
+"Confidentiality"
+]
+},
+"CWE-327": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Accountability",
+"Non-Repudiation"
+]
+},
+"CWE-328": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-329": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-33": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-330": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Other",
+"Access Control"
+]
+},
+"CWE-331": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-332": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Access Control",
+"Other"
+]
+},
+"CWE-333": {
+"abstraction": "Variant",
+"scopes": [
+"Availability"
+]
+},
+"CWE-334": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-335": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-336": {
+"abstraction": "Variant",
+"scopes": [
+"Other",
+"Access Control"
+]
+},
+"CWE-337": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-338": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-339": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-34": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-340": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-341": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-342": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-343": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-344": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-345": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-346": {
+"abstraction": "Class",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-347": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-348": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-349": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity"
+]
+},
+"CWE-35": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-350": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-351": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-352": {
+"abstraction": "Compound",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Non-Repudiation",
+"Access Control"
+]
+},
+"CWE-353": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other",
+"Non-Repudiation"
+]
+},
+"CWE-354": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other",
+"Non-Repudiation"
+]
+},
+"CWE-356": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation"
+]
+},
+"CWE-357": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation"
+]
+},
+"CWE-358": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-359": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-36": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-360": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-362": {
+"abstraction": "Class",
+"scopes": [
+"Availability",
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-363": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-364": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-366": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-367": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other",
+"Non-Repudiation"
+]
+},
+"CWE-368": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-369": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-37": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-370": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-372": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-374": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-375": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity"
+]
+},
+"CWE-377": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-378": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Authorization",
+"Other",
+"Integrity"
+]
+},
+"CWE-379": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-38": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-382": {
+"abstraction": "Variant",
+"scopes": [
+"Availability"
+]
+},
+"CWE-383": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-384": {
+"abstraction": "Compound",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-385": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Other"
+]
+},
+"CWE-386": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity",
+"Confidentiality",
+"Other",
+"Non-Repudiation"
+]
+},
+"CWE-39": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-390": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-391": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-392": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-393": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-394": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-395": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-396": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation",
+"Other"
+]
+},
+"CWE-397": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation",
+"Other"
+]
+},
+"CWE-40": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-400": {
+"abstraction": "Class",
+"scopes": [
+"Availability",
+"Access Control",
+"Other"
+]
+},
+"CWE-401": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Other"
+]
+},
+"CWE-402": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-403": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-404": {
+"abstraction": "Class",
+"scopes": [
+"Availability",
+"Other",
+"Confidentiality"
+]
+},
+"CWE-405": {
+"abstraction": "Class",
+"scopes": [
+"Availability"
+]
+},
+"CWE-406": {
+"abstraction": "Class",
+"scopes": [
+"Availability"
+]
+},
+"CWE-407": {
+"abstraction": "Class",
+"scopes": [
+"Availability"
+]
+},
+"CWE-408": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-409": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-41": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-410": {
+"abstraction": "Class",
+"scopes": [
+"Availability",
+"Integrity",
+"Other"
+]
+},
+"CWE-412": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-413": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability"
+]
+},
+"CWE-414": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability"
+]
+},
+"CWE-415": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-416": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-419": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-42": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-420": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-421": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-422": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-424": {
+"abstraction": "Class",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-425": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-426": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-427": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-428": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-43": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-430": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-431": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-432": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-433": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-434": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-435": {
+"abstraction": "Pillar",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-436": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-437": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-439": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-44": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-440": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-441": {
+"abstraction": "Class",
+"scopes": [
+"Non-Repudiation",
+"Access Control"
+]
+},
+"CWE-444": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Non-Repudiation",
+"Access Control"
+]
+},
+"CWE-446": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-447": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-448": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-449": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-45": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-450": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-451": {
+"abstraction": "Class",
+"scopes": [
+"Non-Repudiation",
+"Access Control"
+]
+},
+"CWE-453": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-454": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-455": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-456": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-457": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity",
+"Other",
+"Authorization"
+]
+},
+"CWE-459": {
+"abstraction": "Base",
+"scopes": [
+"Other",
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-46": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-460": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-462": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-463": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Other",
+"Authorization"
+]
+},
+"CWE-464": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-466": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-467": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-468": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-469": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-47": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-470": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Other"
+]
+},
+"CWE-471": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-472": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-473": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-474": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-475": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-476": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-477": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-478": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-479": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-48": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-480": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-481": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-482": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity"
+]
+},
+"CWE-483": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-484": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-486": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-487": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-488": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-489": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control",
+"Other"
+]
+},
+"CWE-49": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-491": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-492": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-493": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-494": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-495": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-496": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-497": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-498": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-499": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-5": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-50": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-500": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-501": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-502": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability",
+"Other"
+]
+},
+"CWE-506": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-507": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-508": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-509": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-51": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-510": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-511": {
+"abstraction": "Base",
+"scopes": [
+"Other",
+"Integrity"
+]
+},
+"CWE-512": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-514": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-515": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-52": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-520": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-521": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-522": {
+"abstraction": "Class",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-523": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-524": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-525": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-526": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-527": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-528": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-529": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-53": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-530": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-531": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-532": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-535": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-536": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-537": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-538": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-539": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-54": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-540": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-541": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-543": {
+"abstraction": "Variant",
+"scopes": [
+"Other",
+"Integrity"
+]
+},
+"CWE-544": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-546": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-547": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-548": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-549": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-55": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-550": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-551": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-552": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-553": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-554": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-555": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-556": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-558": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Access Control",
+"Other"
+]
+},
+"CWE-56": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-560": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-561": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-562": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-563": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-564": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-565": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-566": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-567": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-568": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-57": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-570": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-571": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-572": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-573": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-574": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-575": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-576": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-577": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-578": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Other"
+]
+},
+"CWE-579": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-58": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-580": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-581": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-582": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-583": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-584": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-585": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-586": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-587": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-588": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Availability"
+]
+},
+"CWE-589": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-59": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Other"
+]
+},
+"CWE-590": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-591": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-593": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control",
+"Confidentiality"
+]
+},
+"CWE-594": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Availability"
+]
+},
+"CWE-595": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-597": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-598": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-599": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-6": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-600": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-601": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-602": {
+"abstraction": "Class",
+"scopes": [
+"Access Control",
+"Availability"
+]
+},
+"CWE-603": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-605": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-606": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-607": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-608": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-609": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-61": {
+"abstraction": "Compound",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-610": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-611": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-612": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-613": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-614": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-615": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-616": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-617": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-618": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-619": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-62": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-620": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-621": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-622": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-623": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-624": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-625": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-626": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-627": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-628": {
+"abstraction": "Base",
+"scopes": [
+"Other",
+"Access Control"
+]
+},
+"CWE-636": {
+"abstraction": "Class",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-637": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-638": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control",
+"Other"
+]
+},
+"CWE-639": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-64": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-640": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Availability",
+"Integrity",
+"Other"
+]
+},
+"CWE-641": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-642": {
+"abstraction": "Class",
+"scopes": [
+"Access Control",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-643": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality"
+]
+},
+"CWE-644": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-645": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-646": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Access Control"
+]
+},
+"CWE-647": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control",
+"Confidentiality"
+]
+},
+"CWE-648": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-649": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-65": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-650": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-651": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-652": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-653": {
+"abstraction": "Class",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-654": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Non-Repudiation"
+]
+},
+"CWE-655": {
+"abstraction": "Class",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-656": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Other"
+]
+},
+"CWE-657": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-66": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-662": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-663": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-664": {
+"abstraction": "Pillar",
+"scopes": [
+"Other"
+]
+},
+"CWE-665": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Access Control",
+"Availability"
+]
+},
+"CWE-666": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-667": {
+"abstraction": "Class",
+"scopes": [
+"Availability"
+]
+},
+"CWE-668": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Other"
+]
+},
+"CWE-669": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-67": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-670": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-671": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-672": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Other",
+"Availability"
+]
+},
+"CWE-673": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-674": {
+"abstraction": "Class",
+"scopes": [
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-675": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-676": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-680": {
+"abstraction": "Compound",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-681": {
+"abstraction": "Base",
+"scopes": [
+"Other",
+"Integrity"
+]
+},
+"CWE-682": {
+"abstraction": "Pillar",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-683": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-684": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-685": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-686": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-687": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-688": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-689": {
+"abstraction": "Compound",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-69": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control",
+"Non-Repudiation",
+"Other"
+]
+},
+"CWE-690": {
+"abstraction": "Compound",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-691": {
+"abstraction": "Pillar",
+"scopes": [
+"Other"
+]
+},
+"CWE-692": {
+"abstraction": "Compound",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-693": {
+"abstraction": "Pillar",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-694": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-695": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-696": {
+"abstraction": "Class",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-697": {
+"abstraction": "Pillar",
+"scopes": [
+"Other"
+]
+},
+"CWE-698": {
+"abstraction": "Base",
+"scopes": [
+"Other",
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-7": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-703": {
+"abstraction": "Pillar",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Integrity"
+]
+},
+"CWE-704": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-705": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-706": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-707": {
+"abstraction": "Pillar",
+"scopes": [
+"Other"
+]
+},
+"CWE-708": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-710": {
+"abstraction": "Pillar",
+"scopes": [
+"Other"
+]
+},
+"CWE-72": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-73": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-732": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Access Control",
+"Integrity",
+"Other"
+]
+},
+"CWE-733": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-74": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Access Control",
+"Other",
+"Integrity",
+"Non-Repudiation"
+]
+},
+"CWE-749": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Access Control",
+"Other"
+]
+},
+"CWE-75": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-754": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Availability"
+]
+},
+"CWE-755": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-756": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality"
+]
+},
+"CWE-757": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-758": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-759": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-76": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-760": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-761": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-762": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-763": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-764": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity"
+]
+},
+"CWE-765": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity"
+]
+},
+"CWE-766": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-767": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-768": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-77": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-770": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-771": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-772": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-773": {
+"abstraction": "Variant",
+"scopes": [
+"Availability"
+]
+},
+"CWE-774": {
+"abstraction": "Variant",
+"scopes": [
+"Availability"
+]
+},
+"CWE-775": {
+"abstraction": "Variant",
+"scopes": [
+"Availability"
+]
+},
+"CWE-776": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-777": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-778": {
+"abstraction": "Base",
+"scopes": [
+"Non-Repudiation"
+]
+},
+"CWE-779": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Non-Repudiation"
+]
+},
+"CWE-78": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Non-Repudiation"
+]
+},
+"CWE-780": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-781": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-782": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Availability",
+"Confidentiality"
+]
+},
+"CWE-783": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-784": {
+"abstraction": "Variant",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-785": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-786": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-787": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Availability",
+"Other"
+]
+},
+"CWE-788": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-789": {
+"abstraction": "Variant",
+"scopes": [
+"Availability"
+]
+},
+"CWE-79": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-790": {
+"abstraction": "Class",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-791": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-792": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-793": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-794": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-795": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-796": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-797": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-798": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity",
+"Confidentiality",
+"Availability",
+"Other"
+]
+},
+"CWE-799": {
+"abstraction": "Class",
+"scopes": [
+"Availability",
+"Access Control",
+"Other"
+]
+},
+"CWE-8": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-80": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-804": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-805": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-806": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control"
+]
+},
+"CWE-807": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control",
+"Availability",
+"Other"
+]
+},
+"CWE-81": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-82": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-820": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-821": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Other"
+]
+},
+"CWE-822": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Integrity"
+]
+},
+"CWE-823": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Integrity"
+]
+},
+"CWE-824": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Integrity"
+]
+},
+"CWE-825": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Integrity"
+]
+},
+"CWE-826": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Integrity"
+]
+},
+"CWE-827": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Availability",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-828": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-829": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-83": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-830": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-831": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality",
+"Access Control",
+"Other"
+]
+},
+"CWE-832": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability",
+"Other"
+]
+},
+"CWE-833": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-834": {
+"abstraction": "Class",
+"scopes": [
+"Availability"
+]
+},
+"CWE-835": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-836": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-837": {
+"abstraction": "Base",
+"scopes": [
+"Other"
+]
+},
+"CWE-838": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-839": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-84": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-841": {
+"abstraction": "Class",
+"scopes": [
+"Other"
+]
+},
+"CWE-842": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-843": {
+"abstraction": "Base",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-85": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-86": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-862": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Availability"
+]
+},
+"CWE-863": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control",
+"Availability"
+]
+},
+"CWE-87": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-88": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Other"
+]
+},
+"CWE-89": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Authentication",
+"Access Control"
+]
+},
+"CWE-9": {
+"abstraction": "Variant",
+"scopes": [
+"Other"
+]
+},
+"CWE-90": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-908": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-909": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-91": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-910": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-911": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-912": {
+"abstraction": "Class",
+"scopes": [
+"Other",
+"Integrity"
+]
+},
+"CWE-913": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-914": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-915": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Other"
+]
+},
+"CWE-916": {
+"abstraction": "Base",
+"scopes": [
+"Access Control"
+]
+},
+"CWE-917": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-918": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Access Control"
+]
+},
+"CWE-920": {
+"abstraction": "Base",
+"scopes": [
+"Availability"
+]
+},
+"CWE-921": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-922": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-923": {
+"abstraction": "Class",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-924": {
+"abstraction": "Base",
+"scopes": [
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-925": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-926": {
+"abstraction": "Variant",
+"scopes": [
+"Availability",
+"Integrity",
+"Confidentiality"
+]
+},
+"CWE-927": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+},
+"CWE-93": {
+"abstraction": "Base",
+"scopes": [
+"Integrity"
+]
+},
+"CWE-939": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-94": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Integrity",
+"Confidentiality",
+"Availability",
+"Non-Repudiation"
+]
+},
+"CWE-940": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-941": {
+"abstraction": "Base",
+"scopes": [
+"Access Control",
+"Other"
+]
+},
+"CWE-942": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-943": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability",
+"Access Control"
+]
+},
+"CWE-95": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Access Control",
+"Integrity",
+"Availability",
+"Other",
+"Non-Repudiation"
+]
+},
+"CWE-96": {
+"abstraction": "Base",
+"scopes": [
+"Confidentiality",
+"Access Control",
+"Integrity",
+"Availability",
+"Other",
+"Non-Repudiation"
+]
+},
+"CWE-97": {
+"abstraction": "Variant",
+"scopes": [
+"Confidentiality",
+"Integrity",
+"Availability"
+]
+},
+"CWE-98": {
+"abstraction": "Variant",
+"scopes": [
+"Integrity",
+"Confidentiality",
+"Availability"
+]
+},
+"CWE-99": {
+"abstraction": "Class",
+"scopes": [
+"Confidentiality",
+"Integrity"
+]
+}
+},
 "notice": "Contains content from the Common Weakness Enumeration (CWE), Copyright (c) 2006-2026, The MITRE Corporation. CWE and the CWE logo are trademarks of The MITRE Corporation. CWE is free to use by any organization or individual for any research, development, and/or commercial purposes, per these CWE Terms of Use. Accordingly, The MITRE Corporation hereby grants you a non-exclusive, royalty-free license to use CWE for research, development, and commercial purposes. Any copy you make for such purposes is authorized on the condition that you reproduce MITRE's copyright designation and this license in any such copy. https://cwe.mitre.org/about/termsofuse.html",
 "source": "MITRE Common Weakness Enumeration (CWE)",
 "version": "4.20"

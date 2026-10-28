@@ -161,9 +161,14 @@ class TlsScanParser(BaseParser):
             findings = [_testssl_finding(r) for r in self._testssl_json(content)
                         if str(r.get("severity", "")).upper() in _RATED]
         elif kind == "testssl_console":
-            findings = self._testssl_console(content)
+            # The console output prints no severity per check (its JSON and
+            # CSV do): each is this parser's (vapt/severities.py, "Others").
+            from src.backend.vapt.severities import set_by_tool
+            findings = set_by_tool(self._testssl_console(content),
+                                   "testssl.sh's console output gives no severity; the tool set it from the check.")
         elif kind == "sslscan":
-            findings = self._sslscan(content)
+            from src.backend.vapt.severities import set_by_tool
+            findings = set_by_tool(self._sslscan(content))
         else:
             findings = []
         return findings

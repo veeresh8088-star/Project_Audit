@@ -615,12 +615,18 @@ def scanned_files(rounds):
     return ids, names
 
 
-def round_entry(round_no, files, file_ids, hosts, found, counts=None, date=None):
+def round_entry(round_no, files, file_ids, hosts, found, counts=None, date=None, covered=None):
     entry = {"round": int(round_no), "date": date or today(), "files": sorted(set(files)),
              "file_ids": sorted(set(int(i) for i in file_ids if str(i).isdigit())),
              "hosts": sorted(set(hosts)), "found": int(found)}
     if counts is not None:
         entry["counts"] = counts
+    if covered is not None:
+        # Which severities of which file the version holds (vapt/severities.py):
+        # a run added to it brings in only the others.
+        from src.backend.vapt.severities import covered_json, round_severities
+        entry["covered"] = covered_json(covered)
+        entry["severities"] = round_severities(entry)
     return entry
 
 

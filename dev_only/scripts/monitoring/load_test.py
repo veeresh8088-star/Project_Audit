@@ -111,7 +111,8 @@ def setup_one_user(base_url, user_idx, setup_results, setup_lock):
     r = _post_with_rate_backoff(f"{api}/auth/login", {"username": username, "password": password})
     r.raise_for_status()
     totp = pyotp.TOTP(secret)
-    r2 = _post_with_rate_backoff(f"{api}/auth/verify-otp", {"username": username, "otp_code": totp.now()})
+    r2 = _post_with_rate_backoff(f"{api}/auth/verify-otp", {"username": username, "otp_code": totp.now(),
+                                                            "login_ticket": r.json().get("login_ticket")})
     r2.raise_for_status()
     token = r2.json()["token"]
 
@@ -202,7 +203,8 @@ def fetch_detailed_report(base_url, results, admin_user, admin_pass, admin_totp_
     api = f"{base_url}/api"
     r = _post_with_rate_backoff(f"{api}/auth/login", {"username": admin_user, "password": admin_pass})
     r.raise_for_status()
-    r2 = _post_with_rate_backoff(f"{api}/auth/verify-otp", {"username": admin_user, "otp_code": pyotp.TOTP(admin_totp_secret).now()})
+    r2 = _post_with_rate_backoff(f"{api}/auth/verify-otp", {"username": admin_user, "otp_code": pyotp.TOTP(admin_totp_secret).now(),
+                                                            "login_ticket": r.json().get("login_ticket")})
     r2.raise_for_status()
     admin_token = r2.json()["token"]
 

@@ -2843,7 +2843,12 @@ body[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
 
 /* VAPT sessions: Critical, High, Medium, Low, Informational, Closed, Total */
 .kpi-row-vapt {
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(8, 1fr);
+}
+
+/* VAPT "Others": severities the tool set (a view; counted under their severity too). */
+.others-box .kpi-number {
+    color: #7c3aed;
 }
 
 .info-box .kpi-number {
@@ -2857,7 +2862,8 @@ body[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
 .total-box .kpi-number {
     color: var(--text-main);
 }
-/* ── VAPT retest: scan versions, what changed, each finding's history ──
+
+/* ── VAPT retest: scan versions, what changed, each finding's history ──
    (renderVaptRetestBar / vaptRetestHistoryHtml / refreshVaptRetestChoice) */
 #vapt-retest-bar {
     border: 1px dashed rgba(37, 99, 235, 0.45);

@@ -161,7 +161,7 @@ def run_user_simulation(user_idx, base_url, sample_file, file_size_mb, control_i
         # 2. Login & OTP
         r = requests.post(f"{api}/auth/login", json={"username": username, "password": password}, timeout=30)
         r.raise_for_status()
-        r_otp = requests.post(f"{api}/auth/verify-otp", json={"username": username, "otp_code": pyotp.TOTP(totp_secret).now()}, timeout=30)
+        r_otp = requests.post(f"{api}/auth/verify-otp", json={"username": username, "otp_code": pyotp.TOTP(totp_secret).now(), "login_ticket": r.json().get("login_ticket")}, timeout=30)
         r_otp.raise_for_status()
         token = r_otp.json()["token"]
         headers = {"Authorization": f"Bearer {token}"}

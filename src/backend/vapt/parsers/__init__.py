@@ -18,6 +18,7 @@ from .nuclei_parser import NucleiParser
 from .tls_scan_parser import TlsScanParser
 from .code_scan_parser import CodeScanParser
 from .pentest_report_parser import PentestReportParser, PDF_TABLES_MARKER
+from .generic_report_parser import GenericReportParser
 from .pqc_parser import PQCParser, pqc_extract_text, _PQC_BINARY_EXTENSIONS
 
 ALL_PARSERS = [
@@ -208,6 +209,8 @@ def _parse_tool_file(filename: str, content: str, framework: str = "",
     4. All other files are tried against ALL_PARSERS using content-signature
        detection.
     5. If no parser claims the file, NessusParser handles it as a fallback.
+    6. VAPT: a file still giving nothing is read by its records' field names
+       (GenericReportParser) -- any other tool's XML, JSON, CSV or HTML.
 
     Returns (actionable_findings, extra_info/inventory).
     """
@@ -333,12 +336,30 @@ def _parse_tool_file(filename: str, content: str, framework: str = "",
         findings, extra = res_burp if isinstance(res_burp, tuple) else (res_burp, None)
     if findings:
         map_findings_list(findings)
+        return findings, extra
+
+    # ── Stage 4: any other tool's export, read by its fields' names ──────────
+    # VAPT only, and only for a file nothing above read anything from, so a
+    # file read before is read exactly as before. Never for a screenshot's
+    # OCR text ("ocr_"): a picture no parser recognised is the auditor's to
+    # classify (generic_report_parser.py).
+    if (_is_vapt_framework and not (isinstance(extra, list) and extra)
+            and not str(filename or "").lower().startswith("ocr_")):
+        # A PDF's or Word document's tables, row by row, go with its text: the
+        # report-table parser reads them only in a document calling itself a
+        # pentest report, and a scanner's own report often does not.
+        generic, generic_info = GenericReportParser().parse(
+            filename, content + ("\n\n" + _pdf_tables if _pdf_tables else ""))
+        if generic or generic_info:
+            map_findings_list(generic)
+            map_findings_list(generic_info)
+            return generic, generic_info
     return findings, extra
 
 __all__ = [
     "Finding", "BaseParser", "is_image_file", "map_finding_to_control", "map_findings_list",
     "NessusParser", "NmapParser", "BurpParser", "QualysParser", "TrivyParser", "KaliParser",
     "ZapParser", "OpenVasParser", "NucleiParser", "TlsScanParser", "CodeScanParser",
-    "PentestReportParser", "PQCParser",
+    "PentestReportParser", "PQCParser", "GenericReportParser",
     "parse_tool_file", "pqc_extract_text",
 ]

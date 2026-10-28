@@ -5,7 +5,9 @@ The VAPT Word report never read the executive summary and tactical
 recommendations the model writes: with AI on, the PDF's 2.2 and 2.4 were the
 scan's own, while the Word report still said "It is recommended to follow the
 guidelines suggested by OWASP, OSSTMM and NIST..." -- the text the summary was
-written to replace. Without a summary both keep their standard text.
+written to replace. Without a summary, 2.4 lists the open findings' own fixes
+(test_vapt_review_accuracy): that standard text went on to advise disabling CBC
+cipher suites and adding HSTS, on reports that found neither.
 """
 import io
 
@@ -36,7 +38,8 @@ def test_the_word_report_prints_the_scans_own_summary():
     assert text.rindex("2.4 Tactical Recommendations") < text.index(NARRATIVE["recommendations"])
 
 
-def test_without_a_summary_the_word_report_keeps_its_standard_text():
+def test_without_a_summary_2_4_lists_the_findings_own_fixes():
     for meta in ({}, {"report_narrative": None}, {"report_narrative": {"overview": "", "recommendations": ""}}):
         text = _word(meta)
-        assert STANDARD in text
+        assert STANDARD not in text and "CBC" not in text
+        assert "1. Medium (P3, planned) - SSL Self-Signed Certificate (FN-01): r" in text

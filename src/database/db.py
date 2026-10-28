@@ -190,6 +190,19 @@ class Finding(Base):
     # VAPT: the screenshots proving it -- from the report it was read from, and
     # added by the auditor -- as a JSON list (src/backend/vapt/snapshots.py).
     poc_snapshots          = Column(Text, nullable=True)
+    # VAPT: the words OCR read in the screenshot a finding was read from. Shown
+    # nowhere -- the card and the reports show the screenshot -- and given to
+    # the AI Assistant, which cannot see the picture. Nullable: added to an
+    # existing database by the schema reconciliation.
+    poc_screenshot_text    = Column(Text, nullable=True)
+    # VAPT: why the tool, not the report, set the severity -- nmap and the
+    # console tools rate nothing, a screenshot is read by OCR, a written
+    # report's row may give only a CVSS score (src/backend/vapt/severities.py).
+    # Empty: the report's own. Audit Records lists these under "Others"; the
+    # reports never show it. NULL on a row saved before it existed (read by
+    # its tool). Nullable: added to an existing database by the schema
+    # reconciliation.
+    severity_source        = Column(Text, nullable=True)
 
     # VAPT dedup identity (src/backend/vapt/parsers/finding_schema.py::Finding.dedup_key()).
     # In-memory dedup during a single scan run worked, but nothing checked a new

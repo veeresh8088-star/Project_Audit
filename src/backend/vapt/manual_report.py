@@ -2,9 +2,11 @@
 """Vulnerabilities the auditor found by hand, read from their own report.
 
 The Audit Records page's "Import manual findings" (api/audit.py): the auditor's
-own penetration-test report -- a Word document, a PDF, an Excel workbook or a
-CSV -- is read and shown to them, and the vulnerabilities they keep are added
-to the session beside the scanner's, on the same report template.
+own penetration-test report -- a Word document, a PDF, a PowerPoint deck, a web
+page (HTML), an Excel workbook or a CSV -- is read and shown to them, and the
+vulnerabilities they keep are added to the session beside the scanner's, on the
+same report template. A scan reads a written report it is given the same way
+(jobs/runner.py).
 
 The report's words are kept as they are. A finding takes its name, host,
 description, proof of concept and recommendation from the report as written:
@@ -16,7 +18,7 @@ standard band is its severity); one without either is listed as not read,
 never given one -- a wrong severity on a customer's report is worse than a row
 the auditor adds by hand.
 
-What is read, in any of the four file types:
+What is read, in any of the file types:
   1. a findings table -- a header row naming a vulnerability column and a
      severity column, one finding per row (the template is one);
   2. a table per finding -- "Vulnerability | SQL injection",
@@ -27,7 +29,9 @@ What is read, in any of the four file types:
      carries the severity itself ("4.2 Stored XSS (High)") with labelled
      paragraphs or a table under it.
 A report with a summary table and a table or section per finding gives each
-finding once: the details are joined to the summary row of the same name.
+finding once: the details are joined to the summary row of the same name. A
+section there may be only a heading naming a row, with the description and
+screenshots under it -- the row gives its severity.
 
 A proof of concept is often a pasted request or tool output full of lines that
 look like labels ("Host: shop.test", "Server: Apache", "Status: 302"). Inside
@@ -36,8 +40,9 @@ finding has not filled yet with a report's own wording ("Recommendation",
 "Affected URL") or is set as a label (bold, a heading); a line in a code font
 never does. Otherwise it is part of the text it is in.
 
-Screenshots (Word and PDF) go with the finding whose table or section they are
-in, with the report's caption beside them. A summary table alone places none.
+Screenshots (Word, PDF, PowerPoint, HTML) go with the finding whose table or
+section they are in, with the report's caption beside them; an Excel
+workbook's, with the finding in their row. A summary table alone places none.
 
 A scanner's own export -- the PDF Burp prints, a Nessus or OpenVAS CSV -- is
 read by that scanner's parser, as a scan of the same file reads it
@@ -54,7 +59,8 @@ from collections import Counter
 
 from src.backend.vapt.parsers.pentest_report_parser import _CLOSED_RE, _OPEN_RE
 
-ACCEPTED_EXTS = (".docx", ".pdf", ".xlsx", ".xls", ".csv")
+ACCEPTED_EXTS = (".docx", ".pdf", ".pptx", ".html", ".htm", ".xlsx", ".xls", ".csv")
+ACCEPTED_TEXT = "a Word (.docx), PDF, PowerPoint (.pptx), web page (.html), Excel (.xlsx / .xls) or CSV file"
 MAX_BYTES = 25 * 1024 * 1024
 MAX_FINDINGS = 500
 MAX_SHOTS_PER_FINDING = 30          # what a finding card keeps (api: snapshot upload)
@@ -410,6 +416,10 @@ class Draft:
                 if sc is not None and self.score is None:
                     self.score = sc
                 self._filled.add("severity")
+                # A severity is whole on its line. The paragraph after
+                # "Severity: High" is the description -- carried on as the
+                # severity's, it came out "Severity: The q parameter of ...".
+                self._last = ("description", "")
                 return
             kind = None
         if kind == "impact":
@@ -520,8 +530,12 @@ class Draft:
         title = _NUMBERING_RE.sub("", one_line(self.title)).strip(" :-–—")
         m = _TITLE_WITH_SEVERITY_RE.match(title)
         severity, severity_text = self.severity, self.severity_text
+        # No severity stated, only a score: its band, set by the tool ("Others").
+        severity_source = ""
         if severity is None and self.score is not None:
             severity, severity_text = severity_of_score(self.score), f"CVSS {self.score:.1f}"
+            from src.backend.vapt.severities import from_cvss
+            severity_source = from_cvss(self.score)
         if m and severity and read_severity(m.group("sev"))[0] == severity:
             title = m.group("title").strip(" :-–—")          # "SQL Injection (High)": the level is its own field
         if not title or _BARE_SEVERITY_RE.match(title) or _TOTAL_RE.match(title):
@@ -547,6 +561,7 @@ class Draft:
             "title": title[:300],
             "severity": severity,
             "severity_text": severity_text,
+            "severity_source": severity_source,
             "score": self.score,
             "vector": self.vector,
             "target": target,
@@ -800,8 +815,8 @@ def _pdf_blocks(data):
     """The PDF's text lines, ruled tables and pictures, page by page, top to
     bottom; a line's heading size is read from its font."""
     import pdfplumber
-    from src.backend.shared.file_reader import pdf_page_crops
-    pages, sizes = [], []
+    from src.backend.shared.file_reader import pdf_aligned_page_tables, pdf_page_pictures
+    pages, sizes, aligned_cols = [], [], None
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for pno, page in enumerate(pdf.pages, 1):
             if pno > MAX_PDF_PAGES:
@@ -819,6 +834,15 @@ def _pdf_blocks(data):
                 if rows:
                     boxes.append(t.bbox)
                     entries.append((float(t.bbox[1]), 0, {"type": "t", "rows": rows, "images": [], "page": pno}))
+            # A findings table set out in columns with no lines, read by its
+            # header's columns (file_reader.pdf_aligned_page_tables).
+            try:
+                aligned, aligned_cols = pdf_aligned_page_tables(page, aligned_cols)
+            except Exception:
+                aligned, aligned_cols = [], None
+            for top, bottom, rows in aligned:
+                boxes.append((0, top - 1, float(page.width), bottom + 1))
+                entries.append((float(top), 0, {"type": "t", "rows": rows, "images": [], "page": pno}))
             try:
                 lines = page.extract_text_lines(return_chars=True)
             except Exception:
@@ -850,26 +874,26 @@ def _pdf_blocks(data):
                     continue
                 pics.append((max(0, x0), max(0, top), min(page.width, x1), min(page.height, bottom)))
             if pics:
-                # Drawn under PDFium's lock, and a very large page one picture
-                # at a time (file_reader.pdf_page_crops).
-                for (x0, top, x1, bottom), crop in zip(pics, pdf_page_crops(page, pics, 150)):
-                    buf = io.BytesIO()
-                    crop.save(buf, "PNG")
+                # The embedded picture at its own resolution, under PDFium's
+                # lock (file_reader.pdf_page_pictures).
+                for (x0, top, x1, bottom), png in zip(pics, pdf_page_pictures(page, pics, 150)):
                     # Placed by its top, so a picture inside a finding's table
                     # comes after the table, with that finding.
                     entries.append((float(top), 2, {"type": "p", "text": "", "level": None,
-                                                    "images": [(buf.getvalue(), "", "")], "page": pno}))
+                                                    "images": [(png, "", "")], "page": pno}))
             entries.sort(key=lambda e: (e[0], e[1]))
             pages.append([e[2] for e in entries])
     body = sorted(sizes)[len(sizes) // 2] if sizes else 0.0
     # Running heads and feet: the same line in a page's top or bottom margin
-    # on three pages or more. Not anywhere on the page: a finding's own label
-    # ("Steps to Reproduce") is on every page that has a finding.
+    # on three pages or more -- or on both pages of a two-page report, whose
+    # "Example Shop - Confidential" foot was read as the last line of the
+    # proof of concept it followed. Not anywhere on the page: a finding's own
+    # label ("Steps to Reproduce") is on every page that has a finding.
     seen = Counter()
     for blocks in pages:
         for t in {b["text"] for b in blocks if b["type"] == "p" and b["text"] and b.get("_margin")}:
             seen[t] += 1
-    repeated = {t for t, n in seen.items() if n >= 3} if len(pages) >= 3 else set()
+    repeated = {t for t, n in seen.items() if n >= min(3, len(pages))} if len(pages) >= 2 else set()
     out = []
     for blocks in pages:
         for b in blocks:
@@ -927,6 +951,158 @@ def _join_split_tables(blocks):
             continue
         out.append(b)
     return out
+
+
+def _pptx_blocks(data):
+    """A PowerPoint deck as the blocks a Word document gives: each slide's
+    title a heading, then its text, tables and pictures, top to bottom (the
+    slide's number is the "page")."""
+    from pptx import Presentation
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
+    prs = Presentation(io.BytesIO(data))
+    blocks = []
+
+    def shapes_of(group):
+        for shape in group:
+            if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+                yield from shapes_of(shape.shapes)
+            else:
+                yield shape
+
+    for sno, slide in enumerate(prs.slides, 1):
+        title = slide.shapes.title
+        order = sorted(shapes_of(slide.shapes),
+                       key=lambda s: (title is None or s.shape_id != title.shape_id, int(s.top or 0), int(s.left or 0)))
+        for shape in order:
+            if title is not None and shape.shape_id == title.shape_id:
+                text = one_line(shape.text_frame.text) if shape.has_text_frame else ""
+                if text:
+                    blocks.append({"type": "p", "text": text, "level": 1, "lead_bold": True, "mono": False,
+                                   "images": [], "page": sno})
+                continue
+            if getattr(shape, "has_table", False) and shape.has_table:
+                rows = [[clean_text(c.text) for c in r.cells] for r in shape.table.rows]
+                blocks.append({"type": "t", "rows": rows, "images": [], "page": sno})
+                continue
+            if getattr(shape, "has_text_frame", False) and shape.has_text_frame:
+                for para in shape.text_frame.paragraphs:
+                    runs = [r for r in para.runs if (r.text or "").strip()]
+                    text = clean_text("".join(r.text for r in para.runs))
+                    if not text:
+                        continue
+                    fonts = [str(r.font.name or "").lower() for r in runs]
+                    blocks.append({"type": "p", "text": text, "level": None,
+                                   "lead_bold": bool(runs and runs[0].font.bold),
+                                   "mono": bool(fonts) and all(any(m in f for m in _MONO_FONTS) for f in fonts),
+                                   "images": [], "page": sno})
+            try:
+                blob = shape.image.blob
+            except Exception:
+                continue                               # not a picture
+            alt = ""
+            try:
+                alt = (shape._element.xpath("./*[1]/p:cNvPr")[0].get("descr") or "").strip()
+            except Exception:
+                pass
+            blocks.append({"type": "p", "text": "", "level": None, "lead_bold": False, "mono": False,
+                           "images": [(blob, alt, "")], "page": sno})
+    return blocks
+
+
+# An HTML element that starts a paragraph of its own (its text is one block).
+_HTML_BLOCK_TAGS = {"p", "div", "li", "dd", "dt", "blockquote", "section", "article", "header", "footer", "main",
+                    "aside", "nav", "ul", "ol", "dl", "figure", "body", "html", "form", "fieldset", "details",
+                    "summary", "center", "address"}
+
+
+def _html_blocks(data):
+    """An HTML report as the blocks a Word document gives: h1-h6 its headings,
+    each paragraph, list item and pre block, its tables, and its pictures --
+    those embedded in the page (data: URIs), each with its figure's caption."""
+    import base64
+    from bs4 import BeautifulSoup, Comment, NavigableString
+    html = data.decode("utf-8", "replace") if isinstance(data, (bytes, bytearray)) else str(data or "")
+    soup = BeautifulSoup(html, "html.parser")
+    for el in soup(["script", "style", "head", "noscript", "template"]):
+        el.decompose()
+    blocks, buf, lead = [], [], {"bold": None}
+
+    def flush():
+        text = clean_text(re.sub(r"[ \t\f\v]+", " ", "".join(buf)).replace(" \n", "\n").replace("\n ", "\n"))
+        if text:
+            blocks.append({"type": "p", "text": text, "level": None, "lead_bold": bool(lead["bold"]),
+                           "mono": False, "images": []})
+        buf.clear()
+        lead["bold"] = None
+
+    def picture(img):
+        m = re.match(r"data:image/[a-z+.-]+;base64,(.*)$", img.get("src") or "", re.I | re.S)
+        if not m:
+            return None                                # not in the page: nothing to read offline
+        try:
+            blob = base64.b64decode(re.sub(r"\s+", "", m.group(1)))
+        except Exception:
+            return None
+        fig = img.find_parent("figure")
+        cap = fig.find("figcaption") if fig else None
+        caption = cap.get_text(" ", strip=True) if cap else ""
+        return blob, (img.get("alt") or img.get("title") or "").strip(), \
+            (caption_text(caption) if _CAPTION_RE.match(caption) else caption)
+
+    def walk(node):
+        for child in node.children:
+            if isinstance(child, Comment):
+                continue
+            if isinstance(child, NavigableString):
+                s = str(child)
+                if s.strip():
+                    if lead["bold"] is None:
+                        lead["bold"] = child.parent is not None and child.parent.name in ("b", "strong")
+                    buf.append(re.sub(r"\s+", " ", s))
+                elif buf and s:
+                    buf.append(" ")
+                continue
+            name = child.name
+            if name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                flush()
+                text = one_line(child.get_text(" ", strip=True))
+                if text:
+                    blocks.append({"type": "p", "text": text, "level": int(name[1]), "lead_bold": True,
+                                   "mono": False, "images": []})
+            elif name == "table":
+                flush()
+                rows = [[clean_text(td.get_text("\n", strip=True)) for td in tr.find_all(["td", "th"], recursive=False)]
+                        for tr in child.find_all("tr")]
+                images = [p for p in (picture(img) for img in child.find_all("img")) if p]
+                if any(any(r) for r in rows) or images:
+                    blocks.append({"type": "t", "rows": [r for r in rows if any(r)], "images": images})
+            elif name == "img":
+                p = picture(child)
+                if p:
+                    flush()
+                    blocks.append({"type": "p", "text": "", "level": None, "lead_bold": False, "mono": False,
+                                   "images": [p]})
+            elif name == "figcaption":
+                continue                               # read with its picture
+            elif name == "pre":
+                flush()
+                text = clean_text(child.get_text())
+                if text:
+                    blocks.append({"type": "p", "text": text, "level": None, "lead_bold": False, "mono": True,
+                                   "images": []})
+            elif name == "br":
+                buf.append("\n")
+            else:
+                block = name in _HTML_BLOCK_TAGS
+                if block:
+                    flush()
+                walk(child)
+                if block:
+                    flush()
+
+    walk(soup)
+    flush()
+    return blocks
 
 
 # ── reading a document's blocks ─────────────────────────────────────────────
@@ -1036,6 +1212,24 @@ def _section_start(blocks, i):
     return None
 
 
+def _summary_row_section(block, titles):
+    """A Draft when block is the heading of a finding the summary table names:
+    its section needs no "Severity:" line, the table's row rates it. Its words
+    under the heading are the description -- they were dropped, and the finding
+    kept only its row ("The username field is concatenated into the SQL query"
+    was lost). A heading or a numbered line only: a list of the names in an
+    overview does not start one."""
+    text = block.get("text") or ""
+    if not titles or not (_is_heading(block) or _NUMBERED_TITLE_RE.match(text)) or not _is_title_candidate(block):
+        return None
+    if _norm_title(text) not in titles:
+        return None
+    d = Draft(origin="a section per finding")
+    d.title = one_line(text)
+    d._filled.add("title")
+    return d
+
+
 def read_blocks(blocks):
     """(drafts, layouts used) from a Word or PDF document's blocks, read in
     the document's order."""
@@ -1090,6 +1284,7 @@ def read_blocks(blocks):
         table_draft[i] = d
 
     drafts, current, started = [], None, set()
+    summary_titles = {_norm_title(s.title) for s in summary if s.title}
 
     def begin(d, at):
         nonlocal current
@@ -1127,7 +1322,7 @@ def read_blocks(blocks):
             continue
         if b["type"] == "p" and b.get("text") and (current is None or not current.in_text()
                                                     or _is_heading(b) or _NUMBERED_TITLE_RE.match(b["text"])):
-            d = _section_start(blocks, i)
+            d = _section_start(blocks, i) or _summary_row_section(b, summary_titles)
             if d is not None:
                 begin(d, i)
                 continue
@@ -1231,8 +1426,10 @@ def read_report(filename, data):
     low = name.lower()
     if low.endswith(".doc"):
         raise ValueError("A .doc file (Word 97-2003) cannot be read: open it in Word and save it as .docx.")
+    if low.endswith(".ppt"):
+        raise ValueError("A .ppt file (PowerPoint 97-2003) cannot be read: open it in PowerPoint and save it as .pptx.")
     if not low.endswith(ACCEPTED_EXTS):
-        raise ValueError("Import a Word (.docx), PDF, Excel (.xlsx / .xls) or CSV file.")
+        raise ValueError(f"Import {ACCEPTED_TEXT}.")
     notes, layouts, scanned, drafts = [], [], False, []
     empty_tables = 0                 # a findings table's header with nothing under it (the template, unfilled)
     scanner = ""                     # the scanner whose own report it is, when read as one
@@ -1247,8 +1444,9 @@ def read_report(filename, data):
                     empty_tables += 1
             if drafts:
                 layouts.append("findings table")
-        elif low.endswith(".docx"):
-            blocks = _docx_blocks(data)
+        elif low.endswith((".docx", ".pptx", ".html", ".htm")):
+            blocks = (_docx_blocks if low.endswith(".docx") else
+                      _pptx_blocks if low.endswith(".pptx") else _html_blocks)(data)
             drafts, layouts = read_blocks(blocks)
             empty_tables = _empty_findings_tables(blocks)
         else:
@@ -1279,7 +1477,10 @@ def read_report(filename, data):
     # no name beside each issue's Severity table, so nothing was read from
     # it, and a plainer Burp PDF gave one finding named "Next" (its page
     # link). Also tried for any file nothing was read from.
-    if low.endswith((".pdf", ".docx")):
+    documents = (".pdf", ".docx", ".pptx", ".html", ".htm")
+    if low.endswith((".html", ".htm")):
+        doc_text = _decoded(data)              # a scanner's HTML is known by its markup
+    elif low.endswith(documents):
         doc_text = "\n".join(b.get("text") or "" for b in blocks if b["type"] == "p") + "\n" + "\n".join(
             " ".join(clean_text(c) for c in r) for b in blocks if b["type"] == "t" for r in b["rows"])
     else:
@@ -1288,7 +1489,7 @@ def read_report(filename, data):
     if not findings or export_tool(name, doc_text):
         ocr_text = "\n".join(b.get("text") or "" for b in blocks) if scanned else ""
         tool_findings, tool, unrated = read_scanner_report(name, data, ocr_text,
-                                                           blocks if low.endswith((".pdf", ".docx")) else None)
+                                                           blocks if low.endswith(documents) else None)
         if unrated and not findings:
             notes.append(f"This is {unrated} output, which gives its findings no severity: it is not imported "
                          f"here. Upload it with the scan files instead, where the scan rates its findings.")
@@ -1297,6 +1498,15 @@ def read_report(filename, data):
             layouts, notes = [f"{tool} report"], []
             if len(tool_findings) > MAX_FINDINGS:
                 notes.append(f"Only the first {MAX_FINDINGS} vulnerabilities are read.")
+    # A workbook's screenshots, each pasted in the row of the vulnerability it
+    # proves (vapt/snapshots.py, as the scan places them): they were dropped.
+    if low.endswith(".xlsx") and findings:
+        from src.backend.vapt import snapshots as _snap
+        shots = _snap.from_report(name, data, findings)
+        for f in findings:
+            if shots.get(id(f)):
+                f["images"] = [{"data": s["data"], "ext": s["ext"], "description": s.get("description") or ""}
+                               for s in shots[id(f)]][:MAX_SHOTS_PER_FINDING]
     # The page says itself that a PDF was read by OCR ("scanned") and which
     # scanner's report it is: the notes are only what was not read.
     return {"findings": findings, "notes": notes, "layouts": layouts, "scanned": scanned, "scanner": scanner,
@@ -1359,10 +1569,13 @@ def _scanner_texts(name, data, ocr_text=""):
         if len(text.strip()) < 50:
             text = ocr_text
         return [(name, text)]
+    if low.endswith((".html", ".htm")):
+        return [(name, _decoded(data))]        # as the scan reads it: the markup, which the parsers know
     from src.backend.shared.file_reader import extract_text
     buf = io.BytesIO(data)
     buf.name = name
-    return [(name, extract_text(buf) or "")]
+    # The document's own words, as the scan reads it: its pictures' are not.
+    return [(name, extract_text(buf, picture_ocr=False) or "")]
 
 
 def _stated_score(score, text):
@@ -1405,6 +1618,7 @@ def _from_scanner(f, text):
         "title": one_line(f.title)[:300],
         "severity": f.severity,
         "severity_text": _SEVERITY_NAMES.get(f.severity, f.severity.title()),
+        "severity_source": getattr(f, "severity_source", "") or "",
         "score": _stated_score(f.severity_score, text),
         "vector": vector if vector and vector in text else "",
         "target": str(f.target or "").strip(),
@@ -1502,7 +1716,7 @@ def read_scanner_report(name, data, ocr_text="", blocks=None):
         return [], "", ""
     if not out:
         return [], "", (Counter(unrated).most_common(1)[0][0] if unrated else "")
-    if name.lower().endswith((".pdf", ".docx")):
+    if name.lower().endswith((".pdf", ".docx", ".pptx", ".html", ".htm")):
         from src.backend.vapt import snapshots as _snap
         if blocks is None:
             shots = _snap.from_report(name, data, out)

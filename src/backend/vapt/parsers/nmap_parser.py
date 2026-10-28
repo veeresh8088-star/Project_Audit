@@ -410,6 +410,13 @@ class NmapParser(BaseParser):
         return findings, AssetInventory(target_ip=target_label, open_ports=open_ports)
 
     def parse(self, filename: str, content: str) -> Tuple[List[Finding], AssetInventory]:
+        # Nmap rates nothing: every severity here is the parser's, from the
+        # service or CVE it found (vapt/severities.py, "Others").
+        from src.backend.vapt.severities import set_by_tool
+        findings, asset_inv = self._parse(filename, content)
+        return set_by_tool(findings), asset_inv
+
+    def _parse(self, filename: str, content: str) -> Tuple[List[Finding], AssetInventory]:
         content = content.replace('\r\n', '\n')
 
         # Native nmap XML export (-oX) -- distinct from the plain-text (-oN) console
