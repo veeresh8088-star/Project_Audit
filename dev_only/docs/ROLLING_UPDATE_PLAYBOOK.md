@@ -1,4 +1,4 @@
-# AICyberAuditBox v3.10 — Rolling Update & Maintenance Playbook
+# AISecurityAuditOps v3.10 — Rolling Update & Maintenance Playbook
 
 ## Overview & Scope
 How to ship application updates, bug fixes, prompt changes, or database schema modifications to a running customer deployment **without rebuilding all 5 images** or taking the entire service offline.

@@ -20,7 +20,7 @@ class TokenArchitectureReportPDF(FPDF):
         self.set_y(-15)
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(100, 116, 139)
-        self.cell(0, 10, f"Page {self.page_no()}/{{nb}} | Strictly Confidential - AICyberAuditBox System Architecture", 0, 0, "C")
+        self.cell(0, 10, f"Page {self.page_no()}/{{nb}} | Strictly Confidential - AISecurityAuditOps System Architecture", 0, 0, "C")
 
 def generate_pdf():
     pdf = TokenArchitectureReportPDF()
@@ -46,7 +46,7 @@ def generate_pdf():
     summary_text = (
         "This report outlines the finalized 16k LLM Context Window architecture, dynamic RAG evidence "
         "retrieval parameters, dual-trigger OCR safety pipeline, and resource guard concurrency sizing for "
-        "the AICyberAuditBox platform. The architecture guarantees 100% full evidence accuracy with zero "
+        "the AISecurityAuditOps platform. The architecture guarantees 100% full evidence accuracy with zero "
         "truncation, multi-user isolation, and zero RAM crashes."
     )
     pdf.multi_cell(0, 5, summary_text)

@@ -1,7 +1,7 @@
 @echo off
-title AICyberAuditBox GPU Dedicated Launcher
+title AISecurityAuditOps GPU Dedicated Launcher
 echo ==================================================
-echo   Starting AICyberAuditBox (100%% GPU Accelerated)
+echo   Starting AISecurityAuditOps (100%% GPU Accelerated)
 echo ==================================================
 
 echo.

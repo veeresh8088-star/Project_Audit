@@ -1,7 +1,7 @@
-# AICyberAuditBox v3.10 — Customer PC Setup Guide
+# AISecurityAuditOps v3.10 — Customer PC Setup Guide
 
 ## Overview
-This document provides simple, step-by-step instructions for installing and running **AICyberAuditBox v3.10** on your local PC or server. The entire system operates **100% offline (air-gapped)** with zero internet dependency.
+This document provides simple, step-by-step instructions for installing and running **AISecurityAuditOps v3.10** on your local PC or server. The entire system operates **100% offline (air-gapped)** with zero internet dependency.
 
 ---
 
@@ -90,4 +90,4 @@ All 5 services (`shakthidb_service`, `vaptiso_redis`, `aicyberauditbox_llm`, `ai
 ---
 
 ## 6. Support
-For technical assistance or questions, please contact your **AICyberAuditBox Deployment Support Team**.
+For technical assistance or questions, please contact your **AISecurityAuditOps Deployment Support Team**.

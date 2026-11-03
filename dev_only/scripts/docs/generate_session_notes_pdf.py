@@ -110,7 +110,7 @@ class NumberedCanvas(canvas.Canvas):
             self.setFont("Body", 7.5)
             self.setFillColor(MUTED)
             if self._pageNumber > 1:
-                self.drawString(16 * mm, 287 * mm, "AICyberAuditBox \u2014 Kompact AI, prompts, settings and sizing (22 Oct 2026)")
+                self.drawString(16 * mm, 287 * mm, "AISecurityAuditOps \u2014 Kompact AI, prompts, settings and sizing (22 Oct 2026)")
             self.setStrokeColor(BORDER)
             self.line(16 * mm, 12 * mm, 194 * mm, 12 * mm)
             self.drawString(16 * mm, 8 * mm, "Dhiware Technologies Pvt Ltd \u2014 internal")
@@ -122,7 +122,7 @@ class NumberedCanvas(canvas.Canvas):
 
 def story():
     st = []
-    st.append(P("AICyberAuditBox \u2014 Kompact AI, prompts, settings and sizing", "title"))
+    st.append(P("AISecurityAuditOps \u2014 Kompact AI, prompts, settings and sizing", "title"))
     st.append(P("What was discussed and built on 22 October 2026, for the Kompact AI meeting and for reference. "
                 "Every number and path below was read from the code or measured on the test VM.", "sub"))
 
@@ -383,7 +383,7 @@ licence seats  = min(hardware limit, seats), only when AUDITBOX_ENFORCE_ENTITLEM
 def main():
     os.makedirs(os.path.dirname(OUT_FILE), exist_ok=True)
     doc = SimpleDocTemplate(OUT_FILE, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=17 * mm,
-                            bottomMargin=17 * mm, title="AICyberAuditBox - Kompact AI, prompts, settings and sizing",
+                            bottomMargin=17 * mm, title="AISecurityAuditOps - Kompact AI, prompts, settings and sizing",
                             author="Dhiware Technologies Pvt Ltd")
     doc.build(story(), canvasmaker=NumberedCanvas)
     print(OUT_FILE)

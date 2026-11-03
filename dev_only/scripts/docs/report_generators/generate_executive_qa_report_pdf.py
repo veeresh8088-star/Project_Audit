@@ -20,7 +20,7 @@ class ExecutiveQAPDF(FPDF):
         self.set_y(-15)
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(100, 116, 139)
-        self.cell(0, 10, f"Page {self.page_no()}/{{nb}} | Confidential - AICyberAuditBox Architecture Defense Guide", new_x="RIGHT", new_y="TOP", align="C")
+        self.cell(0, 10, f"Page {self.page_no()}/{{nb}} | Confidential - AISecurityAuditOps Architecture Defense Guide", new_x="RIGHT", new_y="TOP", align="C")
 
 def generate_pdf():
     pdf = ExecutiveQAPDF()

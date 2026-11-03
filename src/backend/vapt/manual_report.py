@@ -58,6 +58,10 @@ import re
 from collections import Counter
 
 from src.backend.vapt.parsers.pentest_report_parser import _CLOSED_RE, _OPEN_RE
+from src.backend.vapt.severities import NONE_WORDS
+
+# A severity value that rates nothing: "Nil", "None", "-", "N/A", "Not rated".
+_NO_SEVERITY_VALUE_RE = re.compile(r"(?i)^(?:-+|n/?a|none|nil|null|not\s+rated|tbd)$")
 
 ACCEPTED_EXTS = (".docx", ".pdf", ".pptx", ".html", ".htm", ".xlsx", ".xls", ".csv")
 ACCEPTED_TEXT = "a Word (.docx), PDF, PowerPoint (.pptx), web page (.html), Excel (.xlsx / .xls) or CSV file"
@@ -410,6 +414,12 @@ class Draft:
             kind = "description" if more else None
         if kind == "severity":
             sev, sc = read_severity(value)
+            if not sev and _NO_SEVERITY_VALUE_RE.match(one_line(value)):
+                # "Severity: Nil" / "None" / "-": the report rates nothing (finish()).
+                self.severity_none = one_line(value)
+                self._filled.add("severity")
+                self._last = ("description", "")
+                return
             if sev:
                 if self.severity is None:
                     self.severity, self.severity_text = sev, one_line(value)
@@ -542,8 +552,18 @@ class Draft:
             return None, None
         if len(title) < 3:
             return None, f"{self.origin}: no vulnerability name"
-        if severity is None:
+        none = getattr(self, "severity_none", None)
+        if severity is None and none is None and not getattr(self, "severity_blank", False):
             return None, f"'{title[:80]}' ({self.origin}): no severity or CVSS score stated -- not read"
+        if severity is None:
+            # Its severity field or column says nothing ("Nil", "None", "-",
+            # empty): read all the same, Informational, under Others for the
+            # auditor to set (the owner's rule, 2026-10-28). Text with no
+            # severity field at all is still not a finding: read so, a line
+            # of prose ("The tester confirmed each finding by hand.") was one.
+            from src.backend.vapt.severities import NO_SEVERITY, none_given
+            severity, severity_text = "INFO", none or "Not stated"
+            severity_source = none_given(none) if (none or "").lower() in NONE_WORDS else NO_SEVERITY
         status = read_status(self.status_text)
         if status == "skip":
             return None, f"'{title[:80]}' ({self.origin}): marked '{one_line(self.status_text)}' in the report -- not read"
@@ -605,6 +625,9 @@ def read_findings_table(rows, origin):
         if [kind_of(c) for c in cells] == kinds:
             continue                                   # the header again, on the next page
         d = Draft(origin=f"{origin}, row {r}")
+        sev_col = kinds.index("severity")
+        # The row's severity cell left empty: the report rates nothing (finish()).
+        d.severity_blank = sev_col < len(cells) and not clean_text(cells[sev_col])
         for i, value in enumerate(cells[:len(header)]):
             if i == title_col:
                 d.field(header[i], value, kind="title")
@@ -665,7 +688,8 @@ def _pairs_state(pairs):
     sev, title = False, ""
     for label, value in pairs:
         kind = kind_of(label) if label else None
-        if (kind == "severity" and read_severity(value)[0]) or (kind == "score" and score_in(value) is not None):
+        if ((kind == "severity" and (read_severity(value)[0] or _NO_SEVERITY_VALUE_RE.match(one_line(value))))
+                or (kind == "score" and score_in(value) is not None)):
             sev = True
         elif kind in ("title", "observation") and not title and value and len(one_line(value)) <= 200:
             title = one_line(value)
@@ -1571,7 +1595,13 @@ def _scanner_texts(name, data, ocr_text=""):
         return [(name, text)]
     if low.endswith((".html", ".htm")):
         return [(name, _decoded(data))]        # as the scan reads it: the markup, which the parsers know
-    from src.backend.shared.file_reader import extract_text
+    from src.backend.shared.file_reader import docx_text_in_order, extract_text
+    if low.endswith(".docx"):
+        # AppScan's report saved as Word: its tables where they stand (as the scan reads it).
+        from src.backend.vapt.parsers import AppScanParser
+        ordered = docx_text_in_order(data)
+        if ordered and AppScanParser().can_parse(name, ordered):
+            return [(name, ordered)]
     buf = io.BytesIO(data)
     buf.name = name
     # The document's own words, as the scan reads it: its pictures' are not.
@@ -1652,12 +1682,14 @@ def export_tool(name, text):
     text = str(text or "")
     if _BURP_SECTION_RE.search(text) and _BURP_CONFIDENCE_RE.search(text):
         return "Burp Suite"
-    from src.backend.vapt.parsers import OpenVasParser, ZapParser
+    from src.backend.vapt.parsers import AppScanParser, OpenVasParser, ZapParser
     from src.backend.vapt.parsers.nessus_parser import _is_nessus_csv
     low = text.lower()
     if "nessusclientdata_v2" in low or "<reporthost" in low or _is_nessus_csv(text):
         return "Nessus"
-    for parser, tool in ((ZapParser(), "OWASP ZAP"), (OpenVasParser(), "OpenVAS")):
+    # AppScan's "Issue n of m" blocks: read as written, its PDF gave one
+    # finding of four.
+    for parser, tool in ((ZapParser(), "OWASP ZAP"), (OpenVasParser(), "OpenVAS"), (AppScanParser(), "HCL AppScan")):
         try:
             if parser.can_parse(name, text):
                 return tool
@@ -1685,7 +1717,7 @@ def _snapshot_items(blocks):
 # Nikto, sqlmap, gobuster and the like -- print what they found and the
 # parser rates it; the import adds no severity a report does not state.
 RATED_TOOLS = ("Burp Suite", "Nessus", "OWASP ZAP", "OpenVAS", "Qualys", "Nuclei", "Trivy",
-               "OWASP Dependency-Check", "testssl.sh", "Bandit", "Grype", "npm audit")
+               "OWASP Dependency-Check", "testssl.sh", "Bandit", "Grype", "npm audit", "HCL AppScan")
 
 
 def read_scanner_report(name, data, ocr_text="", blocks=None):

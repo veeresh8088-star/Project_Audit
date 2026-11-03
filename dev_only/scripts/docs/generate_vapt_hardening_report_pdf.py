@@ -41,7 +41,7 @@ class NumberedCanvas(canvas.Canvas):
 
         # Running Header (pages 2+)
         if self._pageNumber > 1:
-            self.drawString(54, letter[1] - 36, "AICyberAuditBox — VAPT Security Hardening & Architecture Report")
+            self.drawString(54, letter[1] - 36, "AISecurityAuditOps — VAPT Security Hardening & Architecture Report")
             self.setFont("Helvetica", 8)
             self.drawRightString(letter[0] - 54, letter[1] - 36, "CONFIDENTIAL // PRE-PENTEST SUBMISSION")
             self.setStrokeColor(colors.HexColor("#cbd5e1"))
@@ -52,7 +52,7 @@ class NumberedCanvas(canvas.Canvas):
         page_text = f"Page {self._pageNumber} of {page_count}"
         self.setFont("Helvetica", 8)
         self.setFillColor(colors.HexColor("#64748b"))
-        self.drawString(54, 36, "AICyberAuditBox Platform Security — ISO 27001 & OWASP ASVS Hardening")
+        self.drawString(54, 36, "AISecurityAuditOps Platform Security — ISO 27001 & OWASP ASVS Hardening")
         self.drawRightString(letter[0] - 54, 36, page_text)
         self.setStrokeColor(colors.HexColor("#cbd5e1"))
         self.setLineWidth(0.75)
@@ -218,13 +218,13 @@ def generate_pdf(output_path="VAPT_Security_Hardening_Report.pdf"):
     story.append(Paragraph("VAPT Security Hardening Report", doc_title_style))
     story.append(Paragraph(
         "Technical Architecture, Defense-in-Depth Hardening, PII Redaction, Malware Mitigation, "
-        "and Pre-Pentest Remediation Summary for the AICyberAuditBox Platform.",
+        "and Pre-Pentest Remediation Summary for the AISecurityAuditOps Platform.",
         doc_sub_style
     ))
 
     # Metadata Grid Box
     meta_data = [
-        [Paragraph("Target Platform:", meta_label), Paragraph("AICyberAuditBox (FastAPI + LangChain RAG + SQLite/PostgreSQL)", meta_val),
+        [Paragraph("Target Platform:", meta_label), Paragraph("AISecurityAuditOps (FastAPI + LangChain RAG + SQLite/PostgreSQL)", meta_val),
          Paragraph("Audit Standard:", meta_label), Paragraph("ISO 27001:2022 / OWASP ASVS 4.0", meta_val)],
         [Paragraph("Classification:", meta_label), Paragraph("CONFIDENTIAL // Pre-Pentest Submission", meta_val),
          Paragraph("Assessment Date:", meta_label), Paragraph("August 2026", meta_val)],
@@ -314,7 +314,7 @@ def generate_pdf(output_path="VAPT_Security_Hardening_Report.pdf"):
 
     story.append(Paragraph(
         "To comply with <b>GDPR (Article 32)</b>, <b>ISO/IEC 27701 (Privacy Information Management)</b>, and <b>India DPDPA</b>, "
-        "the AICyberAuditBox platform incorporates an automated, zero-latency PII sanitization engine (<code>src/core/pii_redactor.py</code>).",
+        "the AISecurityAuditOps platform incorporates an automated, zero-latency PII sanitization engine (<code>src/core/pii_redactor.py</code>).",
         body_style
     ))
 
@@ -466,7 +466,7 @@ def generate_pdf(output_path="VAPT_Security_Hardening_Report.pdf"):
     story.append(Spacer(1, 8))
 
     story.append(Paragraph(
-        "<b>Summary Verdict:</b> The AICyberAuditBox platform has successfully addressed all known OWASP Top 10 API Security "
+        "<b>Summary Verdict:</b> The AISecurityAuditOps platform has successfully addressed all known OWASP Top 10 API Security "
         "and ISO 27001 technical control vulnerabilities. The architecture provides multi-layered defenses across authentication, "
         "authorization, file upload inspection, PII redaction, injection mitigation, and runtime memory protection.",
         body_style

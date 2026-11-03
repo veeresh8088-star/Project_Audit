@@ -1,5 +1,5 @@
 #!/bin/sh
-# AICyberAuditBox -- update an installation that pulls from Artifact Registry.
+# AISecurityAuditOps -- update an installation that pulls from Artifact Registry.
 #
 #   sudo sh update.sh              the newest release
 #   sudo sh update.sh 1.3.0        that release -- also how to go back to an earlier one
@@ -76,7 +76,7 @@ wait_for() {
 }
 
 printf '%s\n' "==========================================================================="
-printf '%s\n' "  AICyberAuditBox -- update"
+printf '%s\n' "  AISecurityAuditOps -- update"
 printf '%s\n' "==========================================================================="
 
 command -v docker >/dev/null 2>&1 || die "Docker is not installed."

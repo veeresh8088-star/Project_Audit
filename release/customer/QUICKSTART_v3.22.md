@@ -1,4 +1,4 @@
-# AICyberAuditBox v3.22 — Install & Upgrade
+# AISecurityAuditOps v3.22 — Install & Upgrade
 
 Offline deployment. Nothing in this release contacts the internet at runtime.
 

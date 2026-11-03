@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 generate_azure_setup_guide.py
-Generates a professional PDF setup guide explaining how to deploy and configure the AICyberAuditBox system on Azure VM.
+Generates a professional PDF setup guide explaining how to deploy and configure the AISecurityAuditOps system on Azure VM.
 Run: python scripts/generate_azure_setup_guide.py
 """
 
@@ -31,7 +31,7 @@ class SetupGuidePDF(FPDF):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(*MID_GRAY)
         self.set_xy(10, 3)
-        self.cell(0, 6, "AICyberAuditBox  --  Azure VM Setup & Deployment Guide", align="L")
+        self.cell(0, 6, "AISecurityAuditOps  --  Azure VM Setup & Deployment Guide", align="L")
         self.set_xy(0, 3)
         self.cell(200, 6, f"Page {self.page_no()}", align="R")
         self.ln(12)
@@ -42,7 +42,7 @@ class SetupGuidePDF(FPDF):
         self.set_y(-12)
         self.set_font("Helvetica", "", 7)
         self.set_text_color(*MID_GRAY)
-        self.cell(0, 6, "CONFIDENTIAL  |  AICyberAuditBox Enterprise Installation Manual", align="C")
+        self.cell(0, 6, "CONFIDENTIAL  |  AISecurityAuditOps Enterprise Installation Manual", align="C")
 
     def hline(self, color=LIGHT_GRAY, thickness=0.3):
         self.set_draw_color(*color)
@@ -115,7 +115,7 @@ def build_pdf():
     pdf.set_xy(0, 60)
     pdf.set_font("Helvetica", "B", 30)
     pdf.set_text_color(*WHITE)
-    pdf.cell(210, 14, "AICyberAuditBox", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(210, 14, "AISecurityAuditOps", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.set_font("Helvetica", "", 16)
     pdf.set_text_color(*ACCENT_BLUE)
@@ -169,7 +169,7 @@ def build_pdf():
     
     intro_txt = (
         "This installation guide outlines the exact, step-by-step procedure to set up the "
-        "AICyberAuditBox compliance auditing application on an Azure Virtual Machine. "
+        "AISecurityAuditOps compliance auditing application on an Azure Virtual Machine. "
         "To ensure compliance with strict privacy guidelines, all auditing computations "
         "(document ingestion, paragraph splitting, vector embeddings, and LLM text generation) "
         "happen completely locally within the VM virtualized space. No external API calls are made."
@@ -188,7 +188,7 @@ def build_pdf():
     setup_txt = (
         "When creating the VM in the Microsoft Azure Portal, select a Windows Server 2022 Datacenter "
         "or Windows 10 Pro image. During provisioning, you must allow RDP (port 3389) and explicitly "
-        "allow inbound HTTPS connections (port 443) to the AICyberAuditBox dashboard."
+        "allow inbound HTTPS connections (port 443) to the AISecurityAuditOps dashboard."
     )
     pdf.body(setup_txt)
     

@@ -1,8 +1,8 @@
 @echo off
-TITLE AICyberAuditBox Launcher
+TITLE AISecurityAuditOps Launcher
 COLOR 0A
 echo ===================================================
-echo   Starting AICyberAuditBox Standalone Engine...
+echo   Starting AISecurityAuditOps Standalone Engine...
 echo ===================================================
 echo.
 echo [!] This launcher assumes ShaktiDB (Postgres, port 15234) and Redis

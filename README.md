@@ -1,4 +1,4 @@
-# 🛡️ AICyberAuditBox — Local AI Cyber Audit
+# 🛡️ AISecurityAuditOps — Local AI Cyber Audit
 
 > **Agentic RAG · ISO 27001 / VAPT / PQC Compliance Audit Intelligence**  
 > Powered by **llama.cpp** (offline GGUF LLMs) · **FastAPI** · **ShaktiDB (PostgreSQL)** · **Vanilla HTML/JS UI**

@@ -1,4 +1,4 @@
-# AICyberAuditBox v3.18 — Delta Update (app, llm, llm-embed)
+# AISecurityAuditOps v3.18 — Delta Update (app, llm, llm-embed)
 
 ## What's in this delivery
 
@@ -211,4 +211,4 @@ docker compose -f docker-compose.customer.yml up -d llm llm-embed app
 
 ## Support
 
-Contact your AICyberAuditBox deployment team for assistance.
+Contact your AISecurityAuditOps deployment team for assistance.

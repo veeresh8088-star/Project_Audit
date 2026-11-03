@@ -8,7 +8,7 @@ class MasterAuditReportPDF(FPDF):
     def header(self):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(100, 116, 139)
-        self.cell(0, 5, "AICyberAuditBox - Complete Architecture, Implementation & Verification Master Report", border=0, new_x=XPos.LMARGIN, new_y=YPos.TOP)
+        self.cell(0, 5, "AISecurityAuditOps - Complete Architecture, Implementation & Verification Master Report", border=0, new_x=XPos.LMARGIN, new_y=YPos.TOP)
         self.set_font("Helvetica", "I", 8)
         self.cell(0, 5, "Confidential & Proprietary - Engineering Audit Documentation", border=0, align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.ln(2)
@@ -55,7 +55,7 @@ def generate_master_pdf(output_filename="AICyberAuditBox_Complete_Architecture_I
     pdf.set_xy(14, 21)
     pdf.set_font("Helvetica", "B", 14)
     pdf.set_text_color(255, 255, 255)
-    pdf.cell(0, 7, "AICyberAuditBox: Comprehensive Engineering Master Report", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 7, "AISecurityAuditOps: Comprehensive Engineering Master Report", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_xy(14, 29)
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(148, 163, 184)
@@ -71,7 +71,7 @@ def generate_master_pdf(output_filename="AICyberAuditBox_Complete_Architecture_I
     pdf.set_text_color(51, 65, 85)
     exec_text = (
         "This master engineering document details all technical conversations, system diagnosis, architectural "
-        "refactorings, and validation test suites completed for AICyberAuditBox. The system previously suffered from "
+        "refactorings, and validation test suites completed for AISecurityAuditOps. The system previously suffered from "
         "hardcoded timeouts during vertical scaling, context window overflows on large documents, silent evidence "
         "dropping in multi-file audits, cross-tenant data leaks (BOLA/IDOR), memory exhaustion during concurrent runs, "
         "and lack of granular mid-audit crash resilience. Through 8 comprehensive TestSprite verification suites (48+ test cases), "
@@ -256,7 +256,7 @@ def generate_master_pdf(output_filename="AICyberAuditBox_Complete_Architecture_I
     pdf.set_xy(14, pdf.get_y())
     pdf.set_font("Helvetica", "", 7.5)
     pdf.set_text_color(100, 116, 139)
-    pdf.cell(90, 4, "Platform: AICyberAuditBox Core v2.4 (Enterprise Edition)", new_x=XPos.RIGHT, new_y=YPos.TOP)
+    pdf.cell(90, 4, "Platform: AISecurityAuditOps Core v2.4 (Enterprise Edition)", new_x=XPos.RIGHT, new_y=YPos.TOP)
     pdf.cell(90, 4, "Verified Across 8 Comprehensive TestSprite Test Suites (48+ Test Cases)", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     output_path = os.path.abspath(output_filename)

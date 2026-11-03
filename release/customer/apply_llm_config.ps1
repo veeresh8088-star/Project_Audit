@@ -1,4 +1,4 @@
-# AICyberAuditBox -- applies an LLM startup-settings update.
+# AISecurityAuditOps -- applies an LLM startup-settings update.
 #
 # The model weights are not in this package and do not need to be. The new
 # settings are a few KB of shell script, layered onto the LLM image this
@@ -41,7 +41,7 @@ function Die ($m) {
 
 Write-Host ""
 Write-Host "==========================================================="
-Write-Host "  AICyberAuditBox - LLM Startup Settings Update"
+Write-Host "  AISecurityAuditOps - LLM Startup Settings Update"
 Write-Host "==========================================================="
 Write-Host ""
 

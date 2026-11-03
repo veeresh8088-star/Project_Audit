@@ -3213,6 +3213,13 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                         ftext = _decode_scan_bytes(fbytes)
                     except Exception:
                         ftext = ""
+                elif fname_lower.endswith(".rtf"):
+                    # Its text, not its markup (file_reader.rtf_to_text).
+                    try:
+                        from src.backend.shared.file_reader import rtf_to_text
+                        ftext = rtf_to_text(_decode_scan_bytes(fbytes))
+                    except Exception:
+                        ftext = ""
                 elif fname_lower.endswith(".pdf"):
                     # Fast native PDF text extraction first
                     try:
@@ -3338,6 +3345,18 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
 
             actionable, info = parse_tool_file(fname, _parse_text, framework=_dispatch_framework,
                                                table_rows=_table_rows)
+            # AppScan's report saved as Word keeps each issue's fields in a
+            # table, which the text above moves after every paragraph: read
+            # it with its tables in place (file_reader.docx_text_in_order).
+            if _dispatch_framework == "vapt" and fname_lower.endswith(".docx") and fd.get("bytes"):
+                from src.backend.shared.file_reader import docx_text_in_order
+                from src.backend.vapt.parsers import AppScanParser, map_findings_list
+                _ordered = docx_text_in_order(fd["bytes"])
+                if _ordered and AppScanParser().can_parse(fname, _ordered):
+                    actionable, info = AppScanParser().parse(fname, _ordered)
+                    map_findings_list(actionable)
+                    map_findings_list(info)
+                    _parse_text = _ordered
 
 
             # parse_tool_file's second return value differs by parser: a list of
@@ -3685,14 +3704,16 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 all_findings = _add_plan["new"]
             elif _add_round:
                 _add_state = _vapt_session_state(bg_key)
+            # A finding whose severity the tool set comes in under Others.
             _in = [f for f in all_findings
-                   if _sv.keep(f.get("severity"), f.get("_file_key"), _sevs, _covered_before)]
+                   if _sv.keep(f.get("severity"), f.get("_file_key"), _sevs, _covered_before,
+                               f.get("severity_source"))]
             _in_ids = {id(f) for f in _in}
             _out = [f for f in all_findings if id(f) not in _in_ids]
             if _out:
                 print(f"[VAPT SEVERITIES] {len(_out)} finding(s) not brought in: "
                       + ("outside the severities chosen ("
-                         + ", ".join(_sv.LABELS[s] for s in (_sevs or _sv.SEVERITIES)) + ")")
+                         + ", ".join(_sv.LABELS[s] for s in (_sevs or _sv.TICKS)) + ")")
                       + (" or already held by this version" if _add_round else "") + ".", flush=True)
                 _dropped = {id(f) for f in _out}
                 if _retest:

@@ -58,7 +58,8 @@ _SIGNATURES = {
     "sqlmap":   (re.compile(r'sqlmap identified the following injection point|\{[\d.]+#stable\}|starting @ .*sqlmap', re.IGNORECASE),
                  re.compile(r'\[INFO\]\s+(?:testing|the back-end DBMS)', re.IGNORECASE)),
     "gobuster": (re.compile(r'Gobuster v[\d.]|=+\s*\nGobuster', re.IGNORECASE),
-                 re.compile(r'^/\S+\s+\(Status:\s*\d{3}\)', re.MULTILINE)),
+                 # gobuster 3.x writes its -o file without the leading "/".
+                 re.compile(r'^/?[^\s(]\S*\s+\(Status:\s*\d{3}\)', re.MULTILINE)),
     "hydra":    (re.compile(r'Hydra v[\d.]|hydra \(https?://', re.IGNORECASE),
                  re.compile(r'^\[\d+\]\[\w+\]\s+host:', re.MULTILINE | re.IGNORECASE)),
     "wpscan":   (re.compile(r'WPScan|wpscan\.com|WordPress version [\d.]+ identified', re.IGNORECASE),),
@@ -127,6 +128,12 @@ def _load_json(content: str):
     try:
         return json.loads(s)
     except ValueError:
+        pass
+    # masscan's -oJ ends its list with "}," before the "]": one comma too
+    # many for JSON.
+    try:
+        return json.loads(re.sub(r',\s*\]\s*$', ']', s))
+    except ValueError:
         return None
 
 
@@ -153,6 +160,10 @@ def _detect_structured(content: str) -> str:
                 isinstance(r, dict) and "status" in r and "url" in r for r in res):
             return "ffuf_json"
     hosts = data if isinstance(data, list) else ([data] if isinstance(data, dict) else [])
+    # masscan -oJ: [{"ip": .., "ports": [{"port": 80, "proto": "tcp", "status": "open"}]}]
+    if hosts and all(isinstance(h, dict) and "ip" in h and isinstance(h.get("ports"), list)
+                     and all(isinstance(p, dict) and "port" in p for p in h["ports"]) for h in hosts):
+        return "masscan_json"
     if hosts and all(isinstance(h, dict) for h in hosts) and any(
             isinstance(h.get("vulnerabilities"), list) and h["vulnerabilities"]
             and all(isinstance(v, dict) and "msg" in v for v in h["vulnerabilities"])
@@ -551,6 +562,7 @@ class KaliParser(BaseParser):
             "wpscan_json": self._parse_wpscan_json,
             "enum4linux": self._parse_enum4linux,
             "masscan": self._parse_masscan,
+            "masscan_json": self._parse_masscan_json,
         }[tool]
 
         findings = [f for f in handler(content) if f is not None]
@@ -710,10 +722,10 @@ class KaliParser(BaseParser):
         if not re.search(r'(?im)^\[\+\]\s*Url', content) and re.search(r'-->\s*https?://', content):
             target = _site(target.rstrip("])"))[0]
         return [
-            _path_finding(m.group("path"), m.group("status"), m.group("size") or "", target,
+            _path_finding("/" + m.group("path").lstrip("/"), m.group("status"), m.group("size") or "", target,
                           "Gobuster", m.group(0))
             for m in re.finditer(
-                r'^(?P<path>/\S*)\s+\(Status:\s*(?P<status>\d{3})\)(?:\s*\[Size:\s*(?P<size>\d+)\])?',
+                r'^(?P<path>/?[^\s(]\S*)\s+\(Status:\s*(?P<status>\d{3})\)(?:\s*\[Size:\s*(?P<size>\d+)\])?',
                 content, re.MULTILINE)
         ]
 
@@ -937,6 +949,13 @@ class KaliParser(BaseParser):
         return out
 
     # ── masscan ─────────────────────────────────────────────────────────────
+    def _parse_masscan_json(self, content: str) -> List[Finding]:
+        """masscan -oJ, read as its console lines: the same findings."""
+        lines = [f"Discovered open port {p.get('port')}/{str(p.get('proto') or 'tcp').lower()} on {h.get('ip')}"
+                 for h in _load_json(content) or [] for p in h.get("ports") or []
+                 if str(p.get("status") or "open").lower() == "open"]
+        return self._parse_masscan("\n".join(lines))
+
     def _parse_masscan(self, content: str) -> List[Finding]:
         ports = {}
         for m in re.finditer(r'Discovered open port (\d+)/(tcp|udp) on (\S+)', content):

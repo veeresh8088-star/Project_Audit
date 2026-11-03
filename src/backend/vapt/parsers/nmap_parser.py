@@ -80,6 +80,31 @@ def _cleartext_service_steps(findings) -> None:
             f.remediation_actionable = _cleartext_login_steps(m.group(1) if m else "the port", f.target)
 
 
+def _open_port_findings(findings, asset_inv) -> List[Finding]:
+    """Each open port no finding names already, as Informational: the scan's
+    inventory of what answers on each host. Only the risky services and the
+    scripts' results were findings, so a scan of eleven open ports (FTP,
+    SMTP, MySQL ...) listed none of them; the owner chose to list them, under
+    Others like every Nmap finding, so they can be left out with that tick."""
+    named = {(f.target, m.group(1)) for f in findings for m in re.finditer(r"\((\d+/\w+)\)", f.title or "")}
+    out, seen = [], set()
+    for p in (asset_inv.open_ports if asset_inv else []) or []:
+        host, port, svc = p.get("host") or asset_inv.target_ip or "Target Host", p.get("port") or "", p.get("service") or ""
+        if not port or (host, port) in named or (host, port) in seen:
+            continue
+        seen.add((host, port))
+        out.append(Finding(
+            title=f"Nmap: Open port {port}" + (f" ({svc})" if svc else ""),
+            severity="INFO", target=host,
+            description=(f"Nmap found port {port} open on {host}" + (f", running {svc}" if svc else "") + ". "
+                         "An open port is not a weakness on its own: it is recorded so every service the host "
+                         "exposes is in the report."),
+            remediation="Confirm the port is needed; close it, or restrict it to the networks that use it.",
+            remediation_actionable="Confirm the port is needed; close it, or restrict it to the networks that use it.",
+            evidence=f"{port} open {svc}".strip(), source_tool="Nmap"))
+    return out
+
+
 def _clean_nmap_title(raw: str) -> str:
     """Tidy a title lifted out of raw nmap output.
 
@@ -316,7 +341,7 @@ class NmapParser(BaseParser):
                 svc_str = " ".join(svc_parts)
 
                 if state.lower() == 'open':
-                    open_ports.append({"port": port_label, "state": state, "service": svc_str})
+                    open_ports.append({"port": port_label, "state": state, "service": svc_str, "host": target_label})
                     _svc_name = (service_el.get('name', '') if service_el is not None else '').lower()
                     if _svc_name in _RISKY_SERVICES:
                         _sev, _label = _RISKY_SERVICES[_svc_name]
@@ -396,7 +421,7 @@ class NmapParser(BaseParser):
                 svc_str = " ".join(x for x in [service, version] if x)
 
                 if state.lower() == 'open':
-                    open_ports.append({"port": port_label, "state": state, "service": svc_str})
+                    open_ports.append({"port": port_label, "state": state, "service": svc_str, "host": target_label})
                     if service.lower() in _RISKY_SERVICES:
                         _sev, _label = _RISKY_SERVICES[service.lower()]
                         _add_finding(_label, _sev, f"{port_label} open {svc_str}".strip(), port_label)
@@ -414,7 +439,7 @@ class NmapParser(BaseParser):
         # service or CVE it found (vapt/severities.py, "Others").
         from src.backend.vapt.severities import set_by_tool
         findings, asset_inv = self._parse(filename, content)
-        return set_by_tool(findings), asset_inv
+        return set_by_tool(findings + _open_port_findings(findings, asset_inv)), asset_inv
 
     def _parse(self, filename: str, content: str) -> Tuple[List[Finding], AssetInventory]:
         content = content.replace('\r\n', '\n')

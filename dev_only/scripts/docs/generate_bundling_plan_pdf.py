@@ -98,11 +98,11 @@ def build():
     doc = SimpleDocTemplate(OUT, pagesize=A4,
                             leftMargin=18 * mm, rightMargin=18 * mm,
                             topMargin=16 * mm, bottomMargin=16 * mm,
-                            title="AICyberAuditBox - Customer Bundling Plan",
-                            author="AICyberAuditBox")
+                            title="AISecurityAuditOps - Customer Bundling Plan",
+                            author="AISecurityAuditOps")
     s = []
 
-    s.append(Paragraph("AICyberAuditBox &mdash; Customer Bundling Plan", TITLE))
+    s.append(Paragraph("AISecurityAuditOps &mdash; Customer Bundling Plan", TITLE))
     s.append(Paragraph(
         "How one air-gapped customer bundle is produced, step by step. "
         "Read this before starting a build: the build takes hours and about "

@@ -1,4 +1,4 @@
-# AICyberAuditBox 3.24 — Offline Installation
+# AISecurityAuditOps 3.24 — Offline Installation
 
 A **self-contained, air-gapped install**. Every image ships in this bundle; the
 machine never contacts a registry or the internet, during install or in use.

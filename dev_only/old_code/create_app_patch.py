@@ -106,7 +106,7 @@ def build_patch():
     # Generate apply_patch.bat for Windows customers
     apply_bat_content = """@echo off
 echo ======================================================================
-echo           APPLYING AICyberAuditBox COMPLETE APP PATCH
+echo           APPLYING AISecurityAuditOps COMPLETE APP PATCH
 echo ======================================================================
 echo.
 
@@ -138,7 +138,7 @@ pause
     apply_sh_content = """#!/bin/bash
 set -e
 echo "======================================================================"
-echo "          APPLYING AICyberAuditBox COMPLETE APP PATCH"
+echo "          APPLYING AISecurityAuditOps COMPLETE APP PATCH"
 echo "======================================================================"
 echo ""
 

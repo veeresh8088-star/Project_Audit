@@ -1,5 +1,5 @@
 """
-Security Fixes Report Generator for AICyberAuditBox
+Security Fixes Report Generator for AISecurityAuditOps
 Generates a professional PDF report of all VAPT security fixes applied.
 """
 from fpdf import FPDF
@@ -13,7 +13,7 @@ class SecurityReportPDF(FPDF):
         self.set_font("Helvetica", "B", 13)
         self.set_text_color(129, 140, 248)
         self.set_xy(10, 5)
-        self.cell(0, 12, "AICyberAuditBox  |  VAPT Security Hardening Report", ln=False)
+        self.cell(0, 12, "AISecurityAuditOps  |  VAPT Security Hardening Report", ln=False)
         self.set_font("Helvetica", "", 8)
         self.set_text_color(148, 163, 184)
         self.set_xy(10, 14)
@@ -26,7 +26,7 @@ class SecurityReportPDF(FPDF):
         self.rect(0, self.get_y(), 210, 14, 'F')
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(100, 116, 139)
-        self.cell(0, 10, f"AICyberAuditBox Security Hardening Report  |  Page {self.page_no()}  |  Dhiware Technologies Pvt. Ltd.", align="C")
+        self.cell(0, 10, f"AISecurityAuditOps Security Hardening Report  |  Page {self.page_no()}  |  Dhiware Technologies Pvt. Ltd.", align="C")
 
     def section_title(self, title, color=(79, 70, 229)):
         self.set_fill_color(*color)
@@ -129,7 +129,7 @@ def generate_security_report():
     pdf.set_text_color(71, 85, 105)
     pdf.multi_cell(185, 5,
         "This document summarizes all security vulnerabilities identified during internal VAPT "
-        "review and the fixes applied to the AICyberAuditBox platform before external pentest submission.")
+        "review and the fixes applied to the AISecurityAuditOps platform before external pentest submission.")
     pdf.ln(6)
 
     # ── EXECUTIVE SUMMARY ─────────────────────────────────────────────────────
@@ -362,7 +362,7 @@ def generate_security_report():
     pdf.set_font("Helvetica", "", 9)
     pdf.set_text_color(30, 41, 59)
     pdf.multi_cell(0, 6,
-        "The AICyberAuditBox platform has been hardened against all OWASP Top 10 categories prior to "
+        "The AISecurityAuditOps platform has been hardened against all OWASP Top 10 categories prior to "
         "external pentest submission. A total of 12 security fixes were applied across 6 backend modules. "
         "\n\n"
         "Key security achievements:\n"
@@ -383,7 +383,7 @@ def generate_security_report():
     pdf.set_xy(14, pdf.get_y() + 2)
     pdf.set_font("Helvetica", "B", 9)
     pdf.set_text_color(129, 140, 248)
-    pdf.cell(100, 8, "Dhiware Technologies Pvt. Ltd.  |  AICyberAuditBox")
+    pdf.cell(100, 8, "Dhiware Technologies Pvt. Ltd.  |  AISecurityAuditOps")
     pdf.set_text_color(100, 116, 139)
     pdf.set_font("Helvetica", "", 8)
     pdf.cell(0, 8, f"Report Generated: {datetime.now().strftime('%d %B %Y, %H:%M IST')}", align="R")

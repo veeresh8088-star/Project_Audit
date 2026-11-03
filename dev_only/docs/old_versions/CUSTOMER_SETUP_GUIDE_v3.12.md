@@ -1,7 +1,7 @@
-# AICyberAuditBox v3.12 — Customer Setup & Operations Guide
+# AISecurityAuditOps v3.12 — Customer Setup & Operations Guide
 
 ## Overview
-This document provides simple instructions for installing, operating, and applying routine software updates for **AICyberAuditBox v3.12** on your local PC or server. The system operates **100% offline (air-gapped)** with zero internet dependency.
+This document provides simple instructions for installing, operating, and applying routine software updates for **AISecurityAuditOps v3.12** on your local PC or server. The system operates **100% offline (air-gapped)** with zero internet dependency.
 
 ---
 
@@ -98,4 +98,4 @@ docker compose -f docker-compose.customer.yml ps
 ---
 
 ## 7. Support
-For technical assistance, please contact your **AICyberAuditBox Deployment Support Team**.
+For technical assistance, please contact your **AISecurityAuditOps Deployment Support Team**.

@@ -119,7 +119,7 @@ if ($DeltaOnly) {
     $svcList = ($Services -join ", ")
     $restartCmd = ($Services -join " ")
     $readmeContent = @"
-# AICyberAuditBox v${Version} - Delta Update ($svcList)
+# AISecurityAuditOps v${Version} - Delta Update ($svcList)
 
 ## What's in this delivery
   1. $tarName          -- Only the rebuilt image(s): $svcList
@@ -155,11 +155,11 @@ back to the previous version tag for $svcList, then:
 $imageList
 
 ## Support
-Contact your AICyberAuditBox deployment team for assistance.
+Contact your AISecurityAuditOps deployment team for assistance.
 "@
 } else {
     $readmeContent = @"
-# AICyberAuditBox v${Version} - Customer Quickstart
+# AISecurityAuditOps v${Version} - Customer Quickstart
 
 ## What's in your delivery
 You received two files:
@@ -204,7 +204,7 @@ You received two files:
 $imageList
 
 ## Support
-Contact your AICyberAuditBox deployment team for assistance.
+Contact your AISecurityAuditOps deployment team for assistance.
 "@
 }
 $readmeContent | Set-Content $readmeFile -Encoding utf8

@@ -1,6 +1,6 @@
 """
 generate_use_cases_pdf.py
-Generates a professional PDF version of the AICyberAuditBox Use Cases & Scenario Guide.
+Generates a professional PDF version of the AISecurityAuditOps Use Cases & Scenario Guide.
 Run: python scripts/generate_use_cases_pdf.py
 """
 
@@ -25,7 +25,7 @@ class UseCasesPDF(FPDF):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(*MID_GRAY)
         self.set_xy(10, 3)
-        self.cell(0, 5, "AICyberAuditBox  --  Compliance Use Cases & Scenario Guide", align="L")
+        self.cell(0, 5, "AISecurityAuditOps  --  Compliance Use Cases & Scenario Guide", align="L")
         self.set_xy(0, 3)
         self.cell(200, 5, f"Page {self.page_no()}", align="R")
         self.ln(10)
@@ -34,7 +34,7 @@ class UseCasesPDF(FPDF):
         self.set_y(-12)
         self.set_font("Helvetica", "", 7.5)
         self.set_text_color(*MID_GRAY)
-        self.cell(0, 6, "CONFIDENTIAL -- AICyberAuditBox Presentation & Demo Reference", align="C")
+        self.cell(0, 6, "CONFIDENTIAL -- AISecurityAuditOps Presentation & Demo Reference", align="C")
 
     def hline(self, color=MID_GRAY, thickness=0.3):
         self.set_draw_color(*color)
@@ -80,7 +80,7 @@ def build_pdf():
     # Metadata info
     pdf.set_font("Helvetica", "B", 9)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.cell(0, 4.5, "Project Name: AICyberAuditBox - Local Audit", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 4.5, "Project Name: AISecurityAuditOps - Local Audit", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.cell(0, 4.5, "Auditing Core: Agentic RAG (LangGraph) Offline Compliance Suite", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.cell(0, 4.5, "Report Date: July 13, 2026", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(4)
@@ -88,7 +88,7 @@ def build_pdf():
 
     pdf.section_title("1. Overview")
     pdf.body(
-        "AICyberAuditBox is a next-generation compliance suite running offline on local CPU resources. "
+        "AISecurityAuditOps is a next-generation compliance suite running offline on local CPU resources. "
         "It automates security and privacy audits (specifically ISO 27001 standard frameworks) "
         "by combining semantic Retrieval-Augmented Generation (RAG) with agentic self-correction nodes.\n\n"
         "This guide outlines the critical use cases, operational configurations, and test scenarios "

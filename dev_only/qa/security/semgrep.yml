@@ -1,4 +1,4 @@
-# Custom Semgrep rules for AICyberAuditBox, run alongside the registry rulesets
+# Custom Semgrep rules for AISecurityAuditOps, run alongside the registry rulesets
 # p/python and p/security-audit (see .github/workflows/security-scan.yml for the
 # exact invocation — registry rulesets aren't embeddable in a local config file).
 rules:

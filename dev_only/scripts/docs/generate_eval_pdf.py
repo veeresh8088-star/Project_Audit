@@ -1,6 +1,6 @@
 """
 generate_eval_pdf.py
-Generates a professional PDF version of the AICyberAuditBox Evaluation Test Suite Report.
+Generates a professional PDF version of the AISecurityAuditOps Evaluation Test Suite Report.
 Run: python scripts/generate_eval_pdf.py
 """
 
@@ -32,7 +32,7 @@ class EvalPDF(FPDF):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(*MID_GRAY)
         self.set_xy(10, 3)
-        self.cell(0, 6, "AICyberAuditBox  --  Evaluation Test Suite Report", align="L")
+        self.cell(0, 6, "AISecurityAuditOps  --  Evaluation Test Suite Report", align="L")
         self.set_xy(0, 3)
         self.cell(200, 6, f"Page {self.page_no()}", align="R")
         self.ln(12)
@@ -43,7 +43,7 @@ class EvalPDF(FPDF):
         self.set_y(-12)
         self.set_font("Helvetica", "", 7)
         self.set_text_color(*MID_GRAY)
-        self.cell(0, 6, "CONFIDENTIAL -- AICyberAuditBox Internal Evaluation  |  ISO 27001 Control 8.5", align="C")
+        self.cell(0, 6, "CONFIDENTIAL -- AISecurityAuditOps Internal Evaluation  |  ISO 27001 Control 8.5", align="C")
 
     def hline(self, color=LIGHT_GRAY, thickness=0.3):
         self.set_draw_color(*color)
@@ -94,7 +94,7 @@ def build_pdf():
     pdf.set_xy(0, 50)
     pdf.set_font("Helvetica", "B", 30)
     pdf.set_text_color(*WHITE)
-    pdf.cell(210, 14, "AICyberAuditBox", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(210, 14, "AISecurityAuditOps", align="C", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf.set_font("Helvetica", "", 16)
     pdf.set_text_color(*ACCENT_BLUE)
@@ -143,7 +143,7 @@ def build_pdf():
     pdf.section_title("1. Executive Summary")
 
     intro = (
-        "To satisfy enterprise compliance and security requirements, the AICyberAuditBox automated "
+        "To satisfy enterprise compliance and security requirements, the AISecurityAuditOps automated "
         "evaluation test suite was executed against the local gemma4:e4b model. The suite covers the "
         "four primary failure-mode categories identified in AI auditor systems: correct evidence "
         "extraction, nuanced partial-compliance reasoning, hallucination prevention, and adversarial "

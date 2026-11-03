@@ -1,12 +1,12 @@
 #!/bin/bash
-# AICyberAuditBox 1-Click macOS Application Launcher
+# AISecurityAuditOps 1-Click macOS Application Launcher
 # Works natively on Apple Silicon (M1/M2/M3/M4) and Intel Macs
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$DIR/../../.."   # the repository root
 
 echo "==================================================="
-echo "  🚀 Starting AICyberAuditBox macOS Engine..."
+echo "  🚀 Starting AISecurityAuditOps macOS Engine..."
 echo "==================================================="
 echo ""
 

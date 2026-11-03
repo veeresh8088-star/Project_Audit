@@ -38,7 +38,7 @@ class NumberedCanvas(canvas.Canvas):
         
         # Header (pages > 1)
         if self._pageNumber > 1:
-            self.drawString(2 * cm, 28.2 * cm, "AICyberAuditBox v3.10 — Customer Deployment & Rolling Update Guide")
+            self.drawString(2 * cm, 28.2 * cm, "AISecurityAuditOps v3.10 — Customer Deployment & Rolling Update Guide")
             self.setStrokeColor(colors.HexColor("#CBD5E1"))
             self.setLineWidth(0.5)
             self.line(2 * cm, 28.0 * cm, 19 * cm, 28.0 * cm)
@@ -46,7 +46,7 @@ class NumberedCanvas(canvas.Canvas):
         # Footer
         footer_text = f"Page {self._pageNumber} of {page_count}"
         self.drawRightString(19 * cm, 1.2 * cm, footer_text)
-        self.drawString(2 * cm, 1.2 * cm, "CONFIDENTIAL — AICyberAuditBox Release Engineering")
+        self.drawString(2 * cm, 1.2 * cm, "CONFIDENTIAL — AISecurityAuditOps Release Engineering")
         self.setStrokeColor(colors.HexColor("#CBD5E1"))
         self.setLineWidth(0.5)
         self.line(2 * cm, 1.6 * cm, 19 * cm, 1.6 * cm)
@@ -195,10 +195,10 @@ def build_pdf(md_filename, pdf_filename, doc_title):
 
 if __name__ == "__main__":
     # Generate CUSTOMER_SETUP_GUIDE_v3.12.pdf
-    build_pdf("dev_only/docs/old_versions/CUSTOMER_SETUP_GUIDE_v3.12.md", "CUSTOMER_SETUP_GUIDE_v3.12.pdf", "AICyberAuditBox v3.12 — Customer Setup & Operations Guide")
+    build_pdf("dev_only/docs/old_versions/CUSTOMER_SETUP_GUIDE_v3.12.md", "CUSTOMER_SETUP_GUIDE_v3.12.pdf", "AISecurityAuditOps v3.12 — Customer Setup & Operations Guide")
     
     # Generate DEPLOYMENT_GUIDE_v3.12.pdf
-    build_pdf("DEPLOYMENT_GUIDE.md", "DEPLOYMENT_GUIDE_v3.12.pdf", "AICyberAuditBox v3.12 — Customer Deployment Guide")
+    build_pdf("DEPLOYMENT_GUIDE.md", "DEPLOYMENT_GUIDE_v3.12.pdf", "AISecurityAuditOps v3.12 — Customer Deployment Guide")
     
     # Generate AICyberAuditBox_Rolling_Update_Playbook_v3.12.pdf
-    build_pdf("dev_only/docs/ROLLING_UPDATE_PLAYBOOK.md", "AICyberAuditBox_Rolling_Update_Playbook_v3.12.pdf", "AICyberAuditBox — Rolling Update & Maintenance Playbook")
+    build_pdf("dev_only/docs/ROLLING_UPDATE_PLAYBOOK.md", "AICyberAuditBox_Rolling_Update_Playbook_v3.12.pdf", "AISecurityAuditOps — Rolling Update & Maintenance Playbook")

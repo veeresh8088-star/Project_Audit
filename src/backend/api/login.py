@@ -187,7 +187,7 @@ def api_register(req: RegisterRequest):
 
         # Generate TOTP QR code
         totp = pyotp.totp.TOTP(secret)
-        provisioning_uri = totp.provisioning_uri(name=req.username, issuer_name="AICyberAuditBox")
+        provisioning_uri = totp.provisioning_uri(name=req.username, issuer_name="AISecurityAuditOps")
 
         img = qrcode.make(provisioning_uri)
         buf = BytesIO()

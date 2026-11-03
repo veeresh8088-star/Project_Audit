@@ -242,7 +242,7 @@ def main():
              f"PATCH (code only, from {args.patch})" if args.patch else
              "delta (upgrade)")
     print("=" * 74)
-    print(f"  AICyberAuditBox bundle   current={current}  ->  {version}   {shape}")
+    print(f"  AISecurityAuditOps bundle   current={current}  ->  {version}   {shape}")
     print("=" * 74)
 
     out_root = os.path.abspath(args.out) if args.out else OUT_ROOT

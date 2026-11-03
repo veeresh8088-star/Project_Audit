@@ -6,7 +6,7 @@ class AuditReportPDF(FPDF):
     def header(self):
         self.set_font("Helvetica", "B", 9)
         self.set_text_color(100, 100, 100)
-        self.cell(0, 8, "AICyberAuditBox -- Full Backend Architecture & Workflow Report", border=False, align="L")
+        self.cell(0, 8, "AISecurityAuditOps -- Full Backend Architecture & Workflow Report", border=False, align="L")
         self.set_draw_color(200, 200, 200)
         self.line(10, 16, 200, 16)
         self.ln(10)
@@ -83,7 +83,7 @@ def generate_pdf():
     # Document Header Title
     pdf.set_font("Helvetica", "B", 18)
     pdf.set_text_color(20, 50, 110)
-    pdf.cell(0, 10, "AICyberAuditBox -- Full Backend Architecture & Workflow", border=False, align="C")
+    pdf.cell(0, 10, "AISecurityAuditOps -- Full Backend Architecture & Workflow", border=False, align="C")
     pdf.ln(10)
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_text_color(80, 80, 80)
@@ -93,7 +93,7 @@ def generate_pdf():
     # Section 1: Executive Overview
     pdf.section_title("1. Executive System Overview & Architecture")
     pdf.body_text(
-        "The AICyberAuditBox is an enterprise-grade, offline AI-powered compliance auditing system designed for "
+        "The AISecurityAuditOps is an enterprise-grade, offline AI-powered compliance auditing system designed for "
         "high-security corporate environments. It operates completely air-gapped on CPU-only hardware, evaluating complex corporate "
         "evidence documents against multi-framework compliance controls (ISO 27001, SOC 2, NIST SP 800-53, PCI-DSS)."
     )
@@ -162,7 +162,7 @@ def generate_pdf():
     pdf.add_page()
     pdf.section_title("3. Where Embedding Model vs. LLM Engine Comes into Play")
     pdf.body_text(
-        "A critical architectural principle in AICyberAuditBox is the strict separation of responsibility between "
+        "A critical architectural principle in AISecurityAuditOps is the strict separation of responsibility between "
         "the Embedding Model (Nomic Embed Text) and the Generative Large Language Model (Gemma 4B):"
     )
 
@@ -330,7 +330,7 @@ def generate_pdf():
     pdf.section_title("6. Comprehensive System Fallback Matrix")
     pdf.body_text(
         "To ensure 100% operational uptime and zero audit failures under resource constraints or service crashes, "
-        "the AICyberAuditBox incorporates multi-tier automated fallback systems:"
+        "the AISecurityAuditOps incorporates multi-tier automated fallback systems:"
     )
 
     col_w = [25, 35, 35, 45, 50]

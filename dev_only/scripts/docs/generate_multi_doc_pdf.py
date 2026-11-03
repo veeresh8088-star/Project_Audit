@@ -71,7 +71,7 @@ class MultiDocPDF(FPDF):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(*MID_GRAY)
         self.set_xy(10, 3)
-        self.cell(0, 5, "AICyberAuditBox  --  Multi-Document Audit Guide (Quick Audit)", align="L")
+        self.cell(0, 5, "AISecurityAuditOps  --  Multi-Document Audit Guide (Quick Audit)", align="L")
         self.set_xy(0, 3)
         self.cell(200, 5, f"Page {self.page_no()}", align="R")
         self.ln(10)
@@ -80,7 +80,7 @@ class MultiDocPDF(FPDF):
         self.set_y(-12)
         self.set_font("Helvetica", "", 7.5)
         self.set_text_color(*MID_GRAY)
-        self.cell(0, 6, "CONFIDENTIAL -- AICyberAuditBox Pipeline Guide", align="C")
+        self.cell(0, 6, "CONFIDENTIAL -- AISecurityAuditOps Pipeline Guide", align="C")
 
     def hline(self, color=MID_GRAY, thickness=0.3):
         self.set_draw_color(*color)
@@ -149,7 +149,7 @@ def build_pdf():
     # Metadata info
     pdf.set_font("Helvetica", "B", 9.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.cell(0, 5, "Project Name: AICyberAuditBox - Local Audit", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 5, "Project Name: AISecurityAuditOps - Local Audit", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.cell(0, 5, "Capability: Multi-Document Processing, RAG Retrieval, and Validation", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.cell(0, 5, "Report Date: July 7, 2026", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(5)
@@ -160,7 +160,7 @@ def build_pdf():
         "When performing compliance audits, security policies and evidence are rarely contained within a single file. "
         "Auditors often need to upload a package of documents (e.g., standard operating procedures, asset registers, "
         "and configuration screenshots).\n\n"
-        "This guide explains the pipeline mechanics of how the AICyberAuditBox processes, retrieves, evaluates, "
+        "This guide explains the pipeline mechanics of how the AISecurityAuditOps processes, retrieves, evaluates, "
         "and validates compliance across multiple uploaded documents simultaneously during a Quick Audit run."
     )
 

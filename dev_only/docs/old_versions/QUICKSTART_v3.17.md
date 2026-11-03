@@ -1,4 +1,4 @@
-﻿# AICyberAuditBox v3.17 - Customer Quickstart
+﻿# AISecurityAuditOps v3.17 - Customer Quickstart
 
 ## What's in your delivery
 You received two files:
@@ -47,4 +47,4 @@ You received two files:
 - redis:7-alpine
 
 ## Support
-Contact your AICyberAuditBox deployment team for assistance.
+Contact your AISecurityAuditOps deployment team for assistance.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# AICyberAuditBox -- applies an LLM startup-settings update (Linux).
+# AISecurityAuditOps -- applies an LLM startup-settings update (Linux).
 #
 #   sudo sh apply_llm_config.sh
 #
@@ -46,7 +46,7 @@ versions_of() {
 
 echo ""
 echo "==========================================================="
-echo "  AICyberAuditBox - LLM Startup Settings Update"
+echo "  AISecurityAuditOps - LLM Startup Settings Update"
 echo "==========================================================="
 
 for need in Dockerfile.llm.rebase docker/llm-entrypoint.sh; do

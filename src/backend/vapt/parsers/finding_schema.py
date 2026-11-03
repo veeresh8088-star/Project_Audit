@@ -171,11 +171,13 @@ class Finding:
         # finding moved to the end; sorting by this puts each back where the
         # report has it. Not a field: it is not part of the finding's data.
         self._seq = next(_FINDING_SEQ)
-        # No severity given (Trivy writes UNKNOWN): Informational, by the tool.
-        if (str(self.severity or "").strip().upper() in ("", "UNKNOWN", "UNRATED", "N/A", "NA", "-")
-                and not self.severity_source):
-            from src.backend.vapt.severities import NO_SEVERITY
-            self.severity_source = NO_SEVERITY
+        # No severity given (Trivy writes UNKNOWN, a report "None" or "Nil"):
+        # Informational, by the tool.
+        _raw_sev = str(self.severity or "").strip()
+        if not self.severity_source and _raw_sev.upper() in ("", "UNKNOWN", "UNRATED", "N/A", "NA", "-", "NOT RATED",
+                                                              "NONE", "NIL", "NULL"):
+            from src.backend.vapt.severities import NO_SEVERITY, NONE_WORDS, none_given
+            self.severity_source = none_given(_raw_sev) if _raw_sev.lower() in NONE_WORDS else NO_SEVERITY
         # Normalize severity to uppercase standard string
         sev_upper = str(self.severity or "INFO").strip().upper()
         if "CRIT" in sev_upper:

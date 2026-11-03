@@ -32,7 +32,7 @@ from src.backend.jobs.runner import (
     get_resumable_checkpoint,
     log_system_event
 )
-from src.backend.security.upload_check import scan_document, MAX_ZIP_RATIO
+from src.backend.security.upload_check import scan_document, MAX_ZIP_RATIO, DANGEROUS_EXTENSIONS
 from src.backend.shared.file_reader import extract_text
 from src.backend.iso.search import save_document_chunks
 from src.backend.ai.client import query_llm
@@ -1145,6 +1145,8 @@ async def api_upload_evidence(
             # mid-run delete, only quieter.
             _assert_session_not_running(session_id, "add evidence")
             report_id = report.id
+            _fw = (report.framework or "").upper()
+            vapt_upload = "VAPT" in _fw and "PQC" not in _fw
 
         # ── REQUEST-LEVEL LIMITS: cap file count and total bytes per upload request.
         # The per-file check below doesn't stop e.g. 50 files at 99MB each (~5GB)
@@ -1188,6 +1190,7 @@ async def api_upload_evidence(
 
             # ── ZIP Auto-Unpack: Extract all contained documents into individual evidence files ──
             sub_files = []
+            zip_blocked = False
             if f.filename.lower().endswith(".zip"):
                 import zipfile
                 try:
@@ -1199,13 +1202,28 @@ async def api_upload_evidence(
                             # Every type a file can be uploaded as on its own. A zip
                             # of a .png screenshot, a .webp one and a .nessus scan
                             # kept only the .png: the others were dropped unseen.
-                            if ext in (
+                            kept = ext in (
                                 ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".csv",
                                 ".pptx", ".ppt", ".txt", ".html", ".htm", ".json",
                                 ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif",
                                 ".xml", ".nessus", ".gnmap", ".nmap", ".log", ".md", ".markdown",
-                                ".jsonl", ".sarif"
-                            ):
+                                ".jsonl", ".sarif", ".rtf"
+                            )
+                            # A VAPT scan reads a file by what it holds, whatever its
+                            # extension (nmap output saved as .out is read as nmap),
+                            # as it reads one uploaded on its own. A zip of a .nessus
+                            # scan and nmap.out kept the scan and dropped nmap.out
+                            # unseen: 2 findings of 9. Every member is kept now but a
+                            # program or script, and one left out is named.
+                            if not kept and vapt_upload:
+                                inner_name = os.path.basename(entry)
+                                if ext in DANGEROUS_EXTENSIONS:
+                                    blocked_details.append({"filename": inner_name, "reason": (
+                                        f"A program or script ({ext}) inside {f.filename}: not uploaded.")})
+                                    zip_blocked = True
+                                    continue
+                                kept = inner_name.lower() not in ("thumbs.db", "desktop.ini")
+                            if kept:
                                 # Check the entry's declared size/ratio BEFORE decompressing
                                 # it -- previously zf.read() decompressed every matching
                                 # member fully into memory first, and scan_document()'s
@@ -1218,10 +1236,20 @@ async def api_upload_evidence(
                                 if info.file_size > MAX_FILE_SIZE_BYTES:
                                     inner_name = os.path.basename(entry)
                                     print(f"[ZIP UNPACK BLOCKED] '{inner_name}' inside {f.filename} declares {info.file_size} bytes uncompressed, exceeds {MAX_FILE_SIZE_BYTES} byte limit -- skipped without decompressing.", flush=True)
+                                    if vapt_upload:
+                                        blocked_details.append({"filename": inner_name, "reason": (
+                                            f"Larger than {MAX_FILE_SIZE_BYTES // (1024 * 1024)}MB inside {f.filename}: "
+                                            f"not uploaded.")})
+                                        zip_blocked = True
                                     continue
                                 if info.compress_size > 0 and (info.file_size / info.compress_size) > MAX_ZIP_RATIO:
                                     inner_name = os.path.basename(entry)
                                     print(f"[ZIP UNPACK BLOCKED] '{inner_name}' inside {f.filename} has a {info.file_size / info.compress_size:.0f}:1 compression ratio, exceeds the safe {MAX_ZIP_RATIO}:1 limit -- skipped without decompressing.", flush=True)
+                                    if vapt_upload:
+                                        blocked_details.append({"filename": inner_name, "reason": (
+                                            f"Compressed {info.file_size / info.compress_size:.0f}:1 inside {f.filename}, "
+                                            f"above the safe {MAX_ZIP_RATIO}:1: not uploaded.")})
+                                        zip_blocked = True
                                     continue
                                 inner_bytes = zf.read(entry)
                                 inner_name = os.path.basename(entry)
@@ -1230,6 +1258,8 @@ async def api_upload_evidence(
                     print(f"[ZIP UNPACK WARNING] Failed to unpack {f.filename}: {zip_err}", flush=True)
 
             if not sub_files:
+                if zip_blocked:
+                    continue        # each member left out is named above
                 sub_files = [(f.filename, file_bytes)]
 
             for sub_name, sub_bytes in sub_files:
@@ -2922,6 +2952,64 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
         db.close()
 
 
+# Each uploaded file's reader, worked out once: {(evidence id, size, mtime): status}.
+_VAPT_READER_CACHE = {}
+
+
+@router.get("/vapt/readers")
+def api_vapt_readers(request: Request, session_id: str):
+    """Which reader will read each file attached to a VAPT session
+    (vapt/readers.py), for the Scan Workspace to say right after the upload --
+    above all "No reader for this file's tool yet", before the scan is run.
+    {"vapt": false} for any other session."""
+    auth_user = _require_auth(request)
+    db = SessionLocal()
+    try:
+        with force_master():
+            report = db.query(AuditReport).filter(AuditReport.session_id == session_id).first()
+            if not report:
+                return {"vapt": False}
+            _assert_session_access(db, report, auth_user)
+            fw = (report.framework or "").upper()
+            if "VAPT" not in fw or "PQC" in fw:
+                return {"vapt": False}
+            ev_files = db.query(EvidenceFile).filter(
+                EvidenceFile.report_id == report.id,
+                (EvidenceFile.is_deleted == False) | (EvidenceFile.is_deleted.is_(None))  # noqa: E712
+            ).order_by(EvidenceFile.id).all()
+            files = [(ev.id, ev.filename, ev.file_path) for ev in ev_files]
+            # The files a retest would scan: those no version has scanned yet.
+            has_findings = db.query(Finding.id).filter(Finding.report_id == report.id).first() is not None
+            new_ids = {ev.id for ev in _vapt_unscanned_files(db, report, ev_files)} if has_findings else None
+    finally:
+        db.close()
+    from src.backend.vapt.readers import reader_status, session_counts
+    out = []
+    for fid, name, path in files:
+        try:
+            st = os.stat(path)
+            key = (fid, st.st_size, int(st.st_mtime))
+            status = _VAPT_READER_CACHE.get(key)
+            if status is None:
+                with open(path, "rb") as fh:
+                    status = reader_status(name or "", fh.read())
+                _VAPT_READER_CACHE[key] = status
+        except Exception as e:
+            print(f"[VAPT READERS] '{name}' not checked: {type(e).__name__}: {e}", flush=True)
+            status = {"kind": "unknown", "reader": "", "warning": "", "parts": [], "counts": None,
+                      "kept": [], "ocr": True}
+        out.append(dict(status, id=fid, name=name))
+    # Their findings by severity, before the scan: for each file and, one of
+    # each across them, for the session -- the severity pop-up shows them by
+    # its ticks; a retest's, of the files it scans ("new"). Files OCR reads
+    # ("ocr") are counted during the scan.
+    new = [f for f in out if new_ids is not None and f["id"] in new_ids]
+    files_out = [{k: v for k, v in f.items() if k != "kept"} for f in out]
+    return {"vapt": True, "files": files_out, "counts": session_counts(out), "ocr": any(f.get("ocr") for f in out),
+            "new": {"counts": session_counts(new), "ocr": any(f.get("ocr") for f in new),
+                    "files": [f["name"] for f in new]}}
+
+
 @router.get("/vapt/retest-info")
 def api_vapt_retest_info(request: Request, session_id: str):
     """What a retest of this VAPT session would do, for the Scan Workspace.
@@ -3242,7 +3330,7 @@ def api_manual_vulnerability_template(request: Request):
     wb.save(buf)
     return Response(content=buf.getvalue(),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": 'attachment; filename="AICyberAuditBox_manual_vulnerabilities_template.xlsx"'})
+                    headers={"Content-Disposition": 'attachment; filename="AISecurityAuditOps_manual_vulnerabilities_template.xlsx"'})
 
 
 # ── Import manual findings: the auditor's own pentest report ─────────────────

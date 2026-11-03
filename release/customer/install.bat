@@ -1,5 +1,5 @@
 @echo off
-REM Offline installer -- AICyberAuditBox (Windows).
+REM Offline installer -- AISecurityAuditOps (Windows).
 REM
 REM Loads every image from the single images tar beside this script, then starts
 REM the stack. Nothing is downloaded: the machine never needs to reach a
@@ -10,7 +10,7 @@ set IMAGES=aicyberauditbox-images-%VERSION%.tar
 set COMPOSE=docker-compose.yml
 
 echo ===========================================================
-echo   AICyberAuditBox %VERSION% -- offline install
+echo   AISecurityAuditOps %VERSION% -- offline install
 echo ===========================================================
 
 docker info >nul 2>&1

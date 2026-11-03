@@ -43,7 +43,7 @@ from typing import Dict, List, Optional, Tuple
 from .base_parser import BaseParser, is_image_file
 from .code_scan_parser import _band, _cves, _cwes
 from .finding_schema import Finding, full_poc, short_title
-from src.backend.vapt.severities import NO_SEVERITY, from_cvss, unknown_scale
+from src.backend.vapt.severities import NO_SEVERITY, NONE_WORDS, from_cvss, none_given, unknown_scale
 
 # A record's fields, by the names tools give them (lower case, letters and
 # digits only: "Risk Rating", "risk_rating" and "riskRating" are one name).
@@ -82,7 +82,7 @@ _WORDS = {
     "high": "HIGH", "serious": "HIGH", "severe": "HIGH", "important": "HIGH", "major": "HIGH",
     "medium": "MEDIUM", "med": "MEDIUM", "moderate": "MEDIUM",
     "low": "LOW", "minor": "LOW", "minimal": "LOW",
-    "info": "INFO", "informational": "INFO", "information": "INFO", "informative": "INFO", "none": "INFO",
+    "info": "INFO", "informational": "INFO", "information": "INFO", "informative": "INFO",
 }
 _NO_RATING = {"", "-", "n/a", "na", "unknown", "unrated", "not rated", "tbd"}
 
@@ -176,9 +176,12 @@ def _severity(rec) -> Tuple[str, str, Optional[float], Optional[str]]:
     word = _word(stated)
     if word:
         return word, "", score, vector
-    if stated.strip().lower() in _NO_RATING or len(stated) > 30:
+    low = stated.strip().lower()
+    if low in _NO_RATING or low in NONE_WORDS or len(stated) > 30:
         if score is not None:
             return _band(score), from_cvss(score), score, vector
+        if low in NONE_WORDS:                                # "None", "Nil": no severity, Others
+            return "INFO", none_given(stated), None, vector
         return "", NO_SEVERITY, None, vector
     if score is not None:
         return _band(score), unknown_scale(stated, score), score, vector

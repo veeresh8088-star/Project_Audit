@@ -121,7 +121,15 @@ def _stated_target(content: str) -> str:
 def _is_nessus_csv(content: str) -> bool:
     """The CSV export's header row: "Plugin ID","CVE",...,"Risk","Host",...,"Name"."""
     first = (content or "").lstrip("\ufeff \r\n").split("\n", 1)[0].lower()
-    return "plugin id" in first and "risk" in first and "host" in first and "name" in first
+    if "plugin id" in first and "risk" in first and "host" in first and "name" in first:
+        return True
+    # Tenable.sc: "Plugin","Plugin Name","Family","Severity","IP Address",...
+    if re.search(r'(^|[,;"])plugin("?)[,;]', first) and "plugin name" in first and "severity" in first and (
+            "ip address" in first or "dns name" in first):
+        return True
+    # Tenable Vulnerability Management (Tenable.io), ";"-separated:
+    # definition.name;definition.id;asset.display_ipv4_address;port;severity;output ...
+    return "definition.name" in first and "definition.id" in first and "asset." in first and "severity" in first
 
 
 class NessusParser(BaseParser):
@@ -531,8 +539,11 @@ class NessusParser(BaseParser):
         """
         import csv as _csv
         import io as _io
-        # Blank lines before the header made "" the header row.
-        rows = list(_csv.DictReader(_io.StringIO(content.lstrip("\ufeff \t\r\n"))))
+        # Blank lines before the header made "" the header row. Tenable
+        # Vulnerability Management separates its columns with ";".
+        text = content.lstrip("\ufeff \t\r\n")
+        first = text.split("\n", 1)[0]
+        rows = list(_csv.DictReader(_io.StringIO(text), delimiter=";" if first.count(";") > first.count(",") else ","))
         if not rows:
             return [], []
         norm = {k.strip().lower(): k for k in rows[0].keys() if k}
@@ -544,20 +555,26 @@ class NessusParser(BaseParser):
                     return str(row.get(k)).strip()
             return ""
 
+        # Each column by the names Nessus, Tenable.sc ("Plugin", "Plugin Name",
+        # "IP Address", "Plugin Text") and Tenable Vulnerability Management
+        # ("definition.name", "asset.display_ipv4_address", "output") give it.
+        PLUGIN, HOST = ("plugin id", "plugin", "definition.id"), (
+            "host", "ip address", "asset.display_ipv4_address", "asset.display_fqdn", "asset.host_name", "asset.name",
+            "dns name")
         grouped = {}
         for row in rows:
-            plugin_id = col(row, "plugin id")
+            plugin_id = col(row, *PLUGIN)
             # Nessus plugin ids are integers. A row without one is a wrapped
             # line of the previous row's multi-line cell read as a record: it
             # came out as a finding titled "Nessus Plugin 10.6.0" on host "6.5".
             if not plugin_id.isdigit():
                 continue
-            host = col(row, "host", "ip address")
+            host = col(row, *HOST)
             port = col(row, "port")
             key = (plugin_id, host, port, col(row, "protocol"))
             if key not in grouped:
                 grouped[key] = {"row": row, "cves": []}
-            cve = col(row, "cve")
+            cve = col(row, "cve", "definition.cve")
             for c in re.findall(r'CVE-\d{4}-\d{4,7}', cve, re.IGNORECASE):
                 if c.upper() not in grouped[key]["cves"]:
                     grouped[key]["cves"].append(c.upper())
@@ -565,10 +582,14 @@ class NessusParser(BaseParser):
         actionable, info = [], []
         for (plugin_id, host, port, protocol), g in grouped.items():
             row = g["row"]
-            risk = col(row, "risk", "risk factor", "severity")
+            # Tenable.sc rates a result in "Severity" (High) and keeps the
+            # plugin's own "Risk Factor" (Medium) beside it: its Severity is the
+            # rating it shows, so it comes first.
+            risk = col(row, "risk", "severity", "definition.severity", "risk factor")
             severity = "INFO" if risk.lower() in ("none", "info", "informational", "") else risk.upper()
             score = None
-            for name in ("cvss v3.0 base score", "cvss v3 base score", "cvss v2.0 base score", "cvss"):
+            for name in ("cvss v3.0 base score", "cvss v3 base score", "definition.cvss3.base_score",
+                         "cvss v2.0 base score", "cvss v2 base score", "definition.cvss2.base_score", "cvss"):
                 v = col(row, name)
                 if v:
                     try:
@@ -577,17 +598,17 @@ class NessusParser(BaseParser):
                     except ValueError:
                         pass
             target = f"{host}:{port}/{protocol or 'tcp'}" if port and port != "0" else host
-            desc = col(row, "description") or col(row, "synopsis")
+            desc = col(row, "description", "definition.description") or col(row, "synopsis", "definition.synopsis")
             f = Finding(
                 plugin_id=plugin_id,
-                title=col(row, "name") or f"Nessus Plugin {plugin_id}",
+                title=col(row, "name", "plugin name", "definition.name") or f"Nessus Plugin {plugin_id}",
                 severity=severity,
                 severity_score=score,
                 cve_list=g["cves"],
                 description=desc,
-                remediation=col(row, "solution"),
+                remediation=col(row, "solution", "definition.solution"),
                 target=target or "Unknown Host",
-                evidence=full_poc(col(row, "plugin output") or desc),
+                evidence=full_poc(col(row, "plugin output", "plugin text", "output") or desc),
                 source_tool="Nessus",
             )
             if f.severity not in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):

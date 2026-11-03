@@ -12,7 +12,7 @@ class DemoArchitecturePDF(FPDF):
     def header(self):
         self.set_font("Helvetica", "B", 8.5)
         self.set_text_color(100, 110, 125)
-        self.cell(0, 7, "AICyberAuditBox  |  Demo Presentation Architecture & Technical Workflow Report", border=False, align="L")
+        self.cell(0, 7, "AISecurityAuditOps  |  Demo Presentation Architecture & Technical Workflow Report", border=False, align="L")
         self.set_draw_color(210, 215, 225)
         self.line(10, 15, 200, 15)
         self.ln(9)
@@ -116,7 +116,7 @@ def generate_demo_pdf():
     # Document Header Banner
     pdf.set_font("Helvetica", "B", 20)
     pdf.set_text_color(14, 43, 92)
-    pdf.cell(0, 10, "AICyberAuditBox", border=False, align="C")
+    pdf.cell(0, 10, "AISecurityAuditOps", border=False, align="C")
     pdf.ln(8)
     
     pdf.set_font("Helvetica", "B", 12)
@@ -132,7 +132,7 @@ def generate_demo_pdf():
     # Executive Overview
     pdf.callout_box(
         "DEMO OVERVIEW & DESIGN PHILOSOPHY",
-        "AICyberAuditBox is an enterprise-grade, offline-first security auditing platform. "
+        "AISecurityAuditOps is an enterprise-grade, offline-first security auditing platform. "
         "It provides dual auditing capabilities: (1) ISO 27001 Agentic RAG compliance auditing driven by LangGraph state machines "
         "and offline GGUF LLMs (Gemma-2 / Gemma-4) running on llama-server.exe; and (2) VAPT technical vulnerability report parsing "
         "using deterministic scanner engines mapped directly to OWASP Top 10 (2021) and CWE standards.\n"
@@ -143,7 +143,7 @@ def generate_demo_pdf():
     # CHAPTER 1: COMPLETE WORKING WORKFLOW FROM SCRATCH
     pdf.chapter_title(1, "Complete End-to-End Working Workflow From Scratch")
     pdf.body_text(
-        "The following 12-step sequence documents the complete technical workflow executed by AICyberAuditBox "
+        "The following 12-step sequence documents the complete technical workflow executed by AISecurityAuditOps "
         "from the initial user HTTP request to final DB persistence and report compilation."
     )
 
@@ -259,7 +259,7 @@ def generate_demo_pdf():
 
     pdf.body_text(
         "The table below details every architectural layer, framework, model, database, and Python library "
-        "powering AICyberAuditBox."
+        "powering AISecurityAuditOps."
     )
 
     col_w = [40, 50, 100]
@@ -295,7 +295,7 @@ def generate_demo_pdf():
     pdf.ln(4)
     pdf.callout_box(
         "LIVE DEMO SUMMARY & VERIFICATION",
-        "This PDF document summarizes the complete, production-ready backend workflow of AICyberAuditBox. "
+        "This PDF document summarizes the complete, production-ready backend workflow of AISecurityAuditOps. "
         "All features detailed herein -- ISO 27001 Agentic RAG, VAPT Multi-Scanner Parsing, Scoped Retrieval, "
         "Grounding Validation, and Multi-Port llama.cpp Load Balancing -- are 100% functional, local, and air-gapped."
     )

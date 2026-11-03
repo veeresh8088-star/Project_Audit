@@ -2,7 +2,7 @@
   "name": "aicyberauditbox-e2e",
   "private": true,
   "version": "1.0.0",
-  "description": "Playwright E2E tests for the AICyberAuditBox UI, scoped to qa/e2e (no root package.json touched).",
+  "description": "Playwright E2E tests for the AISecurityAuditOps UI, scoped to qa/e2e (no root package.json touched).",
   "scripts": {
     "test": "playwright test",
     "test:headed": "playwright test --headed"

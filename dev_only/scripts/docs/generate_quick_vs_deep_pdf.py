@@ -8,7 +8,7 @@ class QuickVsDeepPDF(FPDF):
     def header(self):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(100, 116, 139)
-        self.cell(0, 5, "AICyberAuditBox - Quick Mode vs Deep Mode Architecture & Benchmark", border=0, new_x=XPos.LMARGIN, new_y=YPos.TOP)
+        self.cell(0, 5, "AISecurityAuditOps - Quick Mode vs Deep Mode Architecture & Benchmark", border=0, new_x=XPos.LMARGIN, new_y=YPos.TOP)
         self.set_font("Helvetica", "I", 8)
         self.cell(0, 5, "Technical Specification & TestSprite Verification", border=0, align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.ln(2)
@@ -66,7 +66,7 @@ def generate_pdf(output_filename="AICyberAuditBox_Quick_vs_Deep_Mode_Comparison.
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(51, 65, 85)
     exec_text = (
-        "AICyberAuditBox provides two distinct operational audit modes: Quick Mode and Deep Mode. "
+        "AISecurityAuditOps provides two distinct operational audit modes: Quick Mode and Deep Mode. "
         "Quick Mode is engineered for high-throughput, low-latency pre-audits and triage, utilizing a lightweight "
         "6-layer cross-encoder and single-pass execution. Deep Mode is engineered for exhaustive compliance "
         "certification (ISO 27001, SOC 2, VAPT), utilizing a 12-layer XLM-RoBERTa reranker, expanded candidate floors, "
@@ -217,7 +217,7 @@ def generate_pdf(output_filename="AICyberAuditBox_Quick_vs_Deep_Mode_Comparison.
     pdf.set_xy(14, pdf.get_y())
     pdf.set_font("Helvetica", "", 7.5)
     pdf.set_text_color(100, 116, 139)
-    pdf.cell(90, 4, "Platform: AICyberAuditBox Core v2.4", new_x=XPos.RIGHT, new_y=YPos.TOP)
+    pdf.cell(90, 4, "Platform: AISecurityAuditOps Core v2.4", new_x=XPos.RIGHT, new_y=YPos.TOP)
     pdf.cell(90, 4, "Engines: MiniLM-L-6-v2 (Quick) & BGE-Reranker-Base (Deep)", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     output_path = os.path.abspath(output_filename)

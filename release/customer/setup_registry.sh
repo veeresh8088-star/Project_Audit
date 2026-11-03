@@ -1,5 +1,5 @@
 #!/bin/sh
-# AICyberAuditBox -- first install from Artifact Registry.
+# AISecurityAuditOps -- first install from Artifact Registry.
 #
 #   sudo sh setup_registry.sh /path/to/key.json            the newest release
 #   sudo sh setup_registry.sh /path/to/key.json 1.3.0      that release
@@ -52,7 +52,7 @@ wait_for_app() {
 }
 
 say "==========================================================================="
-say "  AICyberAuditBox -- install from Artifact Registry"
+say "  AISecurityAuditOps -- install from Artifact Registry"
 say "==========================================================================="
 
 command -v docker >/dev/null 2>&1 || fail "Docker is not installed. Install Docker Engine and the compose plugin first."
@@ -84,7 +84,7 @@ if [ -f .env ] && [ -f "$COMPOSE" ]; then
     say "     To update to a newer release:  sudo sh update.sh"
     docker compose -f "$COMPOSE" up -d
     wait_for_app
-    say "  [ok] AICyberAuditBox is running."
+    say "  [ok] AISecurityAuditOps is running."
     exit 0
 fi
 [ -f .env ] && fail ".env is here but $COMPOSE is not. Put back the $COMPOSE it was installed with, or ask your supplier."
@@ -149,7 +149,7 @@ wait_for_app
 
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 say ""
-say "  [ok] AICyberAuditBox $VERSION is running."
+say "  [ok] AISecurityAuditOps $VERSION is running."
 say "       Open: http://${IP:-SERVER-IP}:8000"
 
 # 7. The administrator's password. The application makes a random one on its
@@ -158,7 +158,7 @@ ADMIN_PW=$(docker compose -f "$COMPOSE" logs --no-color app 2>/dev/null \
     | grep -A2 "generated a random admin password" | tail -1 \
     | sed 's/^[^|]*|//; s/^[[:space:]]*//; s/[[:space:]]*$//')
 if [ -n "$ADMIN_PW" ]; then
-    printf 'AICyberAuditBox first login\n  address:  http://%s:8000\n  username: admin\n  password: %s\nThen scan the QR code with an authenticator app on your phone.\nKeep this safe, then delete this file.\n' \
+    printf 'AISecurityAuditOps first login\n  address:  http://%s:8000\n  username: admin\n  password: %s\nThen scan the QR code with an authenticator app on your phone.\nKeep this safe, then delete this file.\n' \
         "${IP:-SERVER-IP}" "$ADMIN_PW" > FIRST-LOGIN.txt
     chmod 600 FIRST-LOGIN.txt
     say ""

@@ -1,5 +1,5 @@
 #!/bin/sh
-# AICyberAuditBox -- applies an update at a customer site (Linux).
+# AISecurityAuditOps -- applies an update at a customer site (Linux).
 #
 #   sudo sh apply_update.sh
 #
@@ -61,7 +61,7 @@ versions_of() {
 
 echo ""
 echo "==========================================================="
-echo "  AICyberAuditBox - Update"
+echo "  AISecurityAuditOps - Update"
 echo "==========================================================="
 echo ""
 

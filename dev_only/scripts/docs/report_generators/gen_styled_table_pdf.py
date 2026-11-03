@@ -10,7 +10,7 @@ class DarkTableReportPDF(FPDF):
         self.set_font('Helvetica', 'B', 11)
         self.set_text_color(248, 250, 252) # Slate 50
         self.set_xy(10, 6)
-        self.cell(0, 8, 'AICyberAuditBox - React vs. Vanilla JS Architecture Matrix', align='L')
+        self.cell(0, 8, 'AISecurityAuditOps - React vs. Vanilla JS Architecture Matrix', align='L')
         self.set_draw_color(51, 65, 85)
         self.line(10, 20, 200, 20)
         self.ln(12)

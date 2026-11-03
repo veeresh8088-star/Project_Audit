@@ -1,5 +1,5 @@
 """
-Locust load/concurrency test for AICyberAuditBox.
+Locust load/concurrency test for AISecurityAuditOps.
 
 Complements dev_only/tests/test_10_users_audit_evidence.py (left untouched) with a repeatable,
 configurable load run instead of a one-off script.

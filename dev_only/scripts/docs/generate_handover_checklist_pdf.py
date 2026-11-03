@@ -106,11 +106,11 @@ def build():
     doc = SimpleDocTemplate(OUT, pagesize=A4,
                             leftMargin=17 * mm, rightMargin=17 * mm,
                             topMargin=15 * mm, bottomMargin=15 * mm,
-                            title="AICyberAuditBox 3.25 - Handover Checklist",
+                            title="AISecurityAuditOps 3.25 - Handover Checklist",
                             author="Dhiware Technologies Pvt Ltd")
     s = []
 
-    s.append(Paragraph("AICyberAuditBox 3.25 &mdash; Handover Checklist", TITLE))
+    s.append(Paragraph("AISecurityAuditOps 3.25 &mdash; Handover Checklist", TITLE))
     s.append(Paragraph(
         "What to do before the bundle leaves, and what to send with it. "
         "Part B can be pasted straight into the covering note.", SUB))

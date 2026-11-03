@@ -1,4 +1,4 @@
-﻿# AICyberAuditBox v3.15 - Delta Update (app)
+﻿# AISecurityAuditOps v3.15 - Delta Update (app)
 
 ## What's in this delivery
   1. aicyberauditbox_delta_app_v3.15.tar          -- Only the rebuilt image(s): app
@@ -34,4 +34,4 @@ back to the previous version tag for app, then:
 - aicyberauditbox-app:3.15
 
 ## Support
-Contact your AICyberAuditBox deployment team for assistance.
+Contact your AISecurityAuditOps deployment team for assistance.

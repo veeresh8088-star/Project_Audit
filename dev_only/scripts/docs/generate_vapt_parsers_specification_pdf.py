@@ -12,7 +12,7 @@ class VAPTSpecificationPDF(FPDF):
     def header(self):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(71, 85, 105)  # Slate 600
-        self.cell(0, 5, "AICyberAuditBox - VAPT Parsers, Supported Security Tools & File Ingestion Architecture", border=0, new_x=XPos.LMARGIN, new_y=YPos.TOP)
+        self.cell(0, 5, "AISecurityAuditOps - VAPT Parsers, Supported Security Tools & File Ingestion Architecture", border=0, new_x=XPos.LMARGIN, new_y=YPos.TOP)
         self.set_font("Helvetica", "I", 8)
         self.cell(0, 5, "Technical Specification & Codebase Reference", border=0, align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.ln(2)
@@ -190,7 +190,7 @@ def build_pdf(output_path: str):
     draw_section_heading(pdf, "1. VAPT Parsing Architecture Overview")
     draw_paragraph(
         pdf,
-        "The AICyberAuditBox platform provides a multi-layered security ingestion architecture specifically engineered "
+        "The AISecurityAuditOps platform provides a multi-layered security ingestion architecture specifically engineered "
         "for Vulnerability Assessment and Penetration Testing (VAPT) workflows. Security tools produce distinct output "
         "formats ranging from native XML/JSON structured trees to stylized HTML dashboards, console plaintext logs, "
         "and executive PDF/DOCX reports. The ingestion subsystem dispatches files dynamically using auto-detection "
