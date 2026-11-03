@@ -206,6 +206,7 @@ def test_the_vapt_row_is_in_the_mentors_order():
 def test_the_filters_keep_closed_out_of_the_open_views():
     src = _src()
     chain = src[src.index('if (valLower !== "all") {'):][:3500]
-    assert 'list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f));' in chain
+    # (and, since 2026-10-29, Others out of Informational: test_vapt_severity_runs)
+    assert 'list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f) && !isSeverityByTool(f));' in chain
     assert 'valLower === "closed"' in chain
     assert "severityBand(f.severity) === wanted && !isFindingClosed(f)" in chain

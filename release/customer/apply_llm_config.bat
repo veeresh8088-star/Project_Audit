@@ -1,5 +1,5 @@
 @echo off
-REM AICyberAuditBox -- apply an LLM startup-settings update.
+REM AISecurityAuditOps -- apply an LLM startup-settings update.
 REM
 REM Double-click. Rebuilds the model server's settings on top of the image this
 REM machine already has, so nothing is downloaded and the ~12.6GB of weights

@@ -1,4 +1,4 @@
-# AICyberAuditBox v3.21 — Deployment Guide
+# AISecurityAuditOps v3.21 — Deployment Guide
 
 Complete, self-contained release. Everything needed for a fresh air-gapped
 install is in the two files below — no internet access required at any point.
@@ -364,4 +364,4 @@ Stated plainly so they are not discovered in front of an auditor.
 
 ## Support
 
-Contact your AICyberAuditBox deployment team.
+Contact your AISecurityAuditOps deployment team.

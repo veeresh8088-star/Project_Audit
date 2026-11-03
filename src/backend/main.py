@@ -57,7 +57,7 @@ if _sentry_dsn:
     sentry_sdk.init(dsn=_sentry_dsn, traces_sample_rate=0.1, send_default_pii=False)
 
 app = FastAPI(
-    title="AICyberAuditBox - Local API Server",
+    title="AISecurityAuditOps - Local API Server",
     description="Offline REST API Server for RAG ISO 27001 Compliance Audit Intelligence",
     version="1.0.0",
     docs_url=None,      # Disable /docs in production (security: hides API schema from attackers)
@@ -158,5 +158,5 @@ def running_audits(request: Request):
 
 if __name__ == "__main__":
     port = int(os.environ.get("API_PORT", 8000))
-    print(f"Starting AICyberAuditBox Local API server on 127.0.0.1:{port}...", flush=True)
+    print(f"Starting AISecurityAuditOps Local API server on 127.0.0.1:{port}...", flush=True)
     uvicorn.run("src.backend.main:app", host="127.0.0.1", port=port, reload=True)

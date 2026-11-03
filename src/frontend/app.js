@@ -1,4 +1,4 @@
-// ── AICyberAuditBox Client Application ──
+// ── AISecurityAuditOps Client Application ──
 var API_BASE = window.location.origin + "/api";
 
 // ── SECURITY UTILITY: HTML-escape user/server strings before inserting into innerHTML ──
@@ -3746,6 +3746,7 @@ async function loadEvidenceFileList() {
                     const safeFnEsc = fn.replace(/'/g, "\\'").replace(/"/g, "&quot;");
                     const card = document.createElement("div");
                     card.className = "modern-file-card";
+                    card.dataset.evidenceId = f.id;
                     card.style.cssText = "display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 10px; padding: 10px 12px; gap: 12px;";
                     card.innerHTML = `
                         <div style="display: flex; align-items: center; gap: 10px; overflow: hidden; flex: 1;">
@@ -3756,6 +3757,7 @@ async function loadEvidenceFileList() {
                                     <span>${escapeHtml(f.size_str || 'Ready')}</span>
                                     <span style="color: #34d399; font-weight: 600;">✓ Attached</span>
                                 </div>
+                                <div class="vapt-reader-note" style="display: none; font-size: 0.7rem; font-weight: 600; margin-top: 2px;"></div>
                             </div>
                         </div>
                         <button type="button" onclick="deleteServerEvidenceFile('${requestSessionId}', ${f.id}, '${safeFnEsc}')" style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 4px; border-radius: 4px; display: flex; align-items: center; justify-content: center; transition: color 0.15s;" title="Remove file" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#94a3b8'" aria-label="Remove ${escapeHtml(fn)}"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
@@ -3775,8 +3777,75 @@ async function loadEvidenceFileList() {
         }
         // VAPT retest: offer it when files arrived that no version scanned.
         refreshVaptRetestChoice();
+        // VAPT: what will read each file -- a file no reader knows, before Run.
+        refreshVaptReaderNotes(requestSessionId);
     } catch (err) {
         console.error("Error loading evidence file list:", err);
+    }
+}
+
+// VAPT: which reader will read each attached file (GET /audit/vapt/readers,
+// vapt/readers.py), said under the file right after the upload. A file no
+// reader knows was named only when the scan finished; now it is named before
+// Run, once, in a banner. The scan still names any file it read nothing from.
+// With it, the file's findings by severity, read before anything goes to the
+// LLM; a screenshot or scanned PDF is counted by OCR during the scan.
+// vaptReaderInfo: the last answer, for the session it was asked about.
+const _vaptReaderWarned = new Set();
+let vaptReaderInfo = null;
+
+// "Critical 2 · High 1": the severities a count holds, in the pop-up's order.
+function vaptCountsText(counts) {
+    if (!counts) return "";
+    return VAPT_SEVERITY_TICKS.filter(([v]) => Number(counts[v]) > 0)
+        .map(([v, label]) => `${label} ${counts[v]}`).join(" · ");
+}
+
+async function fetchVaptReaderInfo(sid) {
+    const res = await authFetch(`${API_BASE}/audit/vapt/readers?session_id=${encodeURIComponent(sid)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    vaptReaderInfo = Object.assign({ session: sid }, data);
+    return vaptReaderInfo;
+}
+
+async function refreshVaptReaderNotes(sid) {
+    if (!sid) return;
+    try {
+        const data = await fetchVaptReaderInfo(sid);
+        if (!data || activeSessionId !== sid || !data.vapt) return;
+        const fresh = [];
+        (data.files || []).forEach(f => {
+            // Read only in part: fewer findings read than the file holds
+            // (vapt/expected.py) -- its layout is not all its reader knows.
+            const short = (f.short || [])[0];
+            const warn = f.kind === "none" || f.kind === "general" || !!short;
+            const found = f.ocr ? "counted during the scan"
+                : f.counts ? (vaptCountsText(f.counts) || "no findings read") : "";
+            const label = f.kind === "none" ? "⚠ No reader for this file's tool yet"
+                : short ? `⚠ Read ${short.read} of about ${short.expected} findings: check this file`
+                  + (f.reader ? ` · Reader: ${f.reader}` : "")
+                : (f.kind === "general" ? "⚠ General reader: check its findings after the scan"
+                   : f.reader ? `Reader: ${f.reader}` : "")
+                  + (found ? ` · ${found}` : "");
+            document.querySelectorAll(`.modern-file-card[data-evidence-id="${f.id}"] .vapt-reader-note`).forEach(el => {
+                el.textContent = label;
+                el.title = f.warning || f.reader || "";
+                el.style.color = warn ? "#d97706" : "#64748b";
+                el.style.display = label ? "block" : "none";
+            });
+            const key = `${sid}:${f.id}`;
+            if ((f.kind === "none" || short) && !_vaptReaderWarned.has(key)) {
+                _vaptReaderWarned.add(key);
+                fresh.push(f);
+            }
+        });
+        if (fresh.length) {
+            // One line per file: each says its own problem (no reader, or read in part).
+            showToastBanner(fresh.map(f => `⚠️ ${f.name}: ${f.warning}`).join("  "), "warning");
+        }
+    } catch (e) {
+        // A help only: the scan still names any file it could read nothing from.
     }
 }
 
@@ -5482,8 +5551,9 @@ function isFindingInformational(f) {
 }
 
 // VAPT "Others": a finding whose severity the tool set because the report gave
-// none (src/backend/vapt/severities.py). A view only: it is also counted under
-// its severity, and the reports list it there.
+// none (src/backend/vapt/severities.py). On this page it is counted and listed
+// under Others only, never also under Informational or the level the tool gave
+// it (the owner's rule, 2026-10-29); the reports list it under that level.
 function isSeverityByTool(f) {
     return isVaptOnlySession() && !!String((f && f.severity_source) || "").trim();
 }
@@ -5781,8 +5851,11 @@ function vaptRetestHistoryHtml(f) {
 // the version holds stays, and only severities (and, in v1, files) it does not
 // hold yet come in. vaptRunInfo is the Scan Workspace's last retest-info
 // answer, for the session it was asked about.
+// "Others": the findings whose severity the tool set -- none given (None,
+// Nil, blank), read by OCR, a CVSS score only -- whatever level it gave them
+// (vapt/severities.py category).
 const VAPT_SEVERITY_TICKS = [["CRITICAL", "Critical"], ["HIGH", "High"], ["MEDIUM", "Medium"],
-                             ["LOW", "Low"], ["INFO", "Informational"]];
+                             ["LOW", "Low"], ["INFO", "Informational"], ["OTHERS", "Others"]];
 let vaptRunInfo = null;
 
 // What Run does now: "first" (no findings yet), "add", "retest" or "full"
@@ -5801,6 +5874,7 @@ let _vaptSeverityResolve = null;
 // The pop-up: resolves to the ticked severities (CRITICAL ... INFO), or null
 // when cancelled. "held": the latest version's severities every one of its
 // files holds already -- shown, since an added run brings in only the rest.
+// Each tick shows how many findings the files hold of it (fillVaptSeverityCounts).
 function openVaptSeverityModal(kind, info) {
     const modal = document.getElementById("vapt-severity-modal");
     if (!modal) return Promise.resolve(VAPT_SEVERITY_TICKS.map(t => t[0]));
@@ -5814,7 +5888,10 @@ function openVaptSeverityModal(kind, info) {
     if (ticks) {
         ticks.innerHTML = VAPT_SEVERITY_TICKS.map(([v, label]) =>
             `<label style="display:flex; gap:8px; align-items:center; cursor:pointer; text-transform:none; letter-spacing:normal; font-weight:600;">`
-            + `<input type="checkbox" name="vapt-severity" value="${v}" checked> <span>${escapeHtml(label)}</span>`
+            + `<input type="checkbox" name="vapt-severity" value="${v}" checked> <span>${escapeHtml(label)}`
+            + `<span class="vapt-severity-count" data-severity="${v}" style="font-weight:400; color:var(--text-muted);"></span></span>`
+            + (v === "OTHERS" ? `<span class="vapt-severity-others-note" style="font-size:0.74rem; font-weight:400; color:var(--text-muted);">`
+                + `severity not given (None, Nil, blank) or set by the tool</span>` : "")
             + (held.includes(v) ? `<span class="vapt-severity-held" style="font-size:0.74rem; font-weight:400; color:var(--text-muted);">✓ already in v${lastN}</span>` : "")
             + `</label>`).join("");
         ticks.querySelectorAll("input[name='vapt-severity']").forEach(cb => cb.addEventListener("change", _syncVaptSeverityModal));
@@ -5831,13 +5908,52 @@ function openVaptSeverityModal(kind, info) {
     const whatEl = document.getElementById("vapt-severity-what");
     if (whatEl) whatEl.innerText = what;
     modal.dataset.kind = kind;
+    modal.dataset.counts = "";
+    modal.dataset.countsPartial = "";
     modal.dataset.held = held.join(",");
     modal.dataset.newFiles = (lastN === 1 && kind === "add") ? String(newFiles.length) : "0";
     const title = document.getElementById("vapt-severity-title");
     if (title) title.innerText = kind === "add" ? `Add to v${lastN}` : kind === "retest" ? `Retest as v${next}` : "Run VAPT scan";
     _syncVaptSeverityModal();
     modal.style.display = "flex";
+    fillVaptSeverityCounts(kind);
     return new Promise(resolve => { _vaptSeverityResolve = resolve; });
+}
+
+// Each tick's findings in the files, read before the scan ("High (5)"): of
+// every file, or of the new files a retest scans. Asked afresh, as a file
+// may have been added since; screenshots and scanned PDFs are counted by OCR
+// during the scan, so the pop-up says the counts may grow ("(5+)").
+async function fillVaptSeverityCounts(kind) {
+    const note = document.getElementById("vapt-severity-count-note");
+    if (note) note.innerText = "Counting the findings in the files…";
+    const sid = activeSessionId;
+    let data = null;
+    try { data = await fetchVaptReaderInfo(sid); } catch (e) { data = null; }
+    const modal = document.getElementById("vapt-severity-modal");
+    if (!modal || modal.style.display === "none" || modal.dataset.kind !== kind || activeSessionId !== sid) return;
+    if (!data || !data.vapt) { if (note) note.innerText = ""; return; }
+    const part = kind === "retest" && data.new ? data.new : data;
+    const counts = part.counts || {};
+    modal.dataset.counts = JSON.stringify(counts);
+    modal.dataset.countsPartial = part.ocr ? "1" : "";
+    document.querySelectorAll("#vapt-severity-ticks .vapt-severity-count").forEach(el => {
+        el.textContent = ` (${Number(counts[el.dataset.severity]) || 0}${part.ocr ? "+" : ""})`;
+    });
+    if (note) {
+        const ocrFiles = (data.files || []).filter(f => f.ocr && (kind !== "retest" || (part.files || []).includes(f.name)));
+        note.innerText = (kind === "retest" ? `Findings in ${(part.files || []).join(", ") || "the new file"}, read before the scan.`
+                          : "Findings in the uploaded files, read before the scan.")
+            + (ocrFiles.length ? ` ${ocrFiles.length} screenshot or scanned file${ocrFiles.length === 1 ? " is" : "s are"} `
+               + "read by OCR during the scan, so these counts may grow." : "");
+    }
+    _syncVaptSeverityModal();
+}
+
+// The pop-up's "Select all" / "Deselect all".
+function setAllVaptSeverities(on) {
+    document.querySelectorAll("#vapt-severity-ticks input[name='vapt-severity']").forEach(cb => { cb.checked = !!on; });
+    _syncVaptSeverityModal();
 }
 
 function _vaptTickedSeverities() {
@@ -5858,6 +5974,15 @@ function _syncVaptSeverityModal() {
     else if (modal.dataset.kind === "add" && Number(modal.dataset.newFiles || 0) === 0 && picked.every(s => held.includes(s)))
         msg = "Every severity ticked is already in this version. Tick another one.";
     if (err) err.innerText = msg;
+    // Ticks the files hold no finding of read nothing: said, not refused.
+    const hint = document.getElementById("vapt-severity-empty-hint");
+    if (hint) {
+        let counts = null;
+        try { counts = modal.dataset.counts ? JSON.parse(modal.dataset.counts) : null; } catch (e) { counts = null; }
+        hint.innerText = (!msg && counts && !modal.dataset.countsPartial
+                          && picked.every(sv => !(Number(counts[sv]) > 0)))
+            ? "The files hold no findings of the ticked severities: this run would find none." : "";
+    }
     if (go) {
         go.disabled = !!msg;
         go.style.opacity = msg ? "0.45" : "";
@@ -6209,7 +6334,7 @@ function calculateSeverityStats(currentExpandedCards) {
     let totalCount = 0;
 
     const cardsToCount = currentExpandedCards || [];
-    // VAPT "Others", counted besides the finding's own box.
+    // VAPT "Others": counted there only, not also under its level.
     let othersCount = 0;
 
     if (cardsToCount.length > 0) {
@@ -6217,9 +6342,9 @@ function calculateSeverityStats(currentExpandedCards) {
             const f = item.originalFinding;
             const singleSnip = item.singleSnippet;
             totalCount++;
-            if (isSeverityByTool(f)) othersCount++;
             // A closed VAPT finding counts under Closed only (never true elsewhere).
             if (isFindingClosed(f)) { closedCount++; return; }
+            if (isSeverityByTool(f)) { othersCount++; return; }
             // A VAPT informational result is not a gap (only VAPT sessions list them).
             if (isFindingInformational(f)) { infoCount++; return; }
             const isComp = isFindingCompliant(f, singleSnip);
@@ -6240,8 +6365,8 @@ function calculateSeverityStats(currentExpandedCards) {
             const statusLower = (f.status || "").toLowerCase();
             if (statusLower === "rejected" || statusLower === "excluded") return;
             totalCount++;
-            if (isSeverityByTool(f)) othersCount++;
             if (isFindingClosed(f)) { closedCount++; return; }
+            if (isSeverityByTool(f)) { othersCount++; return; }
             if (isFindingInformational(f)) { infoCount++; return; }
 
             const isComp = isFindingCompliant(f);
@@ -7870,11 +7995,11 @@ function renderFindingsList() {
         // Informational rows are only ever in the list for a VAPT session, so
         // excluding them from the gap filters changes nothing anywhere else.
         if (valLower === "informational") {
-            list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f));
+            list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f) && !isSeverityByTool(f));
         } else if (valLower === "closed") {
             list = list.filter(f => isFindingClosed(f));
         } else if (valLower === "others") {
-            list = list.filter(isSeverityByTool);
+            list = list.filter(f => isSeverityByTool(f) && !isFindingClosed(f));
         } else if (valLower.includes("compliant") && !valLower.includes("non")) {
             list = list.filter(f => isFindingCompliant(f));
         } else if (valLower.includes("non") || valLower.includes("gap")) {
@@ -7913,7 +8038,7 @@ function renderFindingsList() {
         // findings the box beside it had already counted.
         const wanted = severityBand(activeSeverityFilter);
         list = wanted
-            ? list.filter(f => severityBand(f.severity) === wanted && !isFindingClosed(f))
+            ? list.filter(f => severityBand(f.severity) === wanted && !isFindingClosed(f) && !isSeverityByTool(f))
             : list.filter(f => (f.severity || "").toLowerCase()
                                  .includes(activeSeverityFilter.toLowerCase()));
     }
@@ -8264,6 +8389,15 @@ function renderFindingsList() {
                 }
             }
 
+            // VAPT "Others": the card says Others, not the level the tool gave it
+            // ("Info" for a report that gave none); the reason line names that level.
+            const _byTool = !isPqc && isSeverityByTool(f);
+            const _toolLevel = isFindingInformational(f) ? "Informational"
+                : ({ p1: "Critical", p2: "High", p3: "Medium", p4: "Low" })[severityBand(f.severity)] || "Informational";
+            if (_byTool) {
+                sevBadgeHtml = `<span class="badge vapt-severity-by-tool" title="${escapeHtml(f.severity_source)}" style="background:rgba(124,58,237,0.14); color:#7c3aed; border:1px solid rgba(124,58,237,0.35); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">Others</span>`;
+            }
+
             // VAPT: the control's full name, the vulnerability under it. PQC as before.
             const _vHeading = isPqc ? displayHeaderTitle : vaptControlHeading(f, displayHeaderTitle);
             const _vName = isPqc ? "" : vaptFindingName(f);
@@ -8279,13 +8413,12 @@ function renderFindingsList() {
                     <div class="badge-group" style="display:flex; gap:6px; align-items:center;">
                         ${mainBadgeHtml}
                         ${sevBadgeHtml}
-                        ${(!isPqc && isSeverityByTool(f)) ? `<span class="badge vapt-severity-by-tool" title="${escapeHtml(f.severity_source)}" style="background:rgba(124,58,237,0.14); color:#7c3aed; border:1px solid rgba(124,58,237,0.35); font-weight:700; padding:3px 8px; border-radius:4px; font-size:0.72rem;">Severity set by the tool</span>` : ""}
                     </div>
                 </div>
 
                 <div class="finding-body">
                     ${vaptRetestHistoryHtml(f)}
-                    ${(!isPqc && isSeverityByTool(f)) ? `<p class="vapt-severity-source" style="margin:0 0 10px 0; font-size:0.78rem; color:#7c3aed;"><b>Severity set by the tool</b> (listed under Others): ${escapeHtml(f.severity_source)} The report lists it under its severity.</p>` : ""}
+                    ${_byTool ? `<p class="vapt-severity-source" style="margin:0 0 10px 0; font-size:0.78rem; color:#7c3aed;"><b>Others</b> &ndash; severity set by the tool as ${_toolLevel}: ${escapeHtml(f.severity_source)} Counted under Others here; the Word and PDF reports list it under ${_toolLevel}.</p>` : ""}
                     <div class="finding-detail-row" style="border-left: 3px solid #f87171; padding-left: 10px; margin-bottom: 10px;">
                         <label style="color:#f87171; font-weight:700; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:2px;">🎯 Target Host & Scope</label>
                         <p style="font-family: monospace; font-size: 0.92rem; color: var(--text-primary); font-weight: 700; margin: 2px 0;">
@@ -8799,7 +8932,7 @@ async function downloadManualVulnTemplate(ev) {
         const url = URL.createObjectURL(await res.blob());
         const a = document.createElement("a");
         a.href = url;
-        a.download = "AICyberAuditBox_manual_vulnerabilities_template.xlsx";
+        a.download = "AISecurityAuditOps_manual_vulnerabilities_template.xlsx";
         document.body.appendChild(a);
         a.click();
         a.remove();

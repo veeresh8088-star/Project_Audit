@@ -1,5 +1,5 @@
 @echo off
-REM AICyberAuditBox -- apply an application update.
+REM AISecurityAuditOps -- apply an application update.
 REM
 REM Double-click this. It sits beside the .tar and does the whole update:
 REM verifies the download, loads the image, repoints the installation,

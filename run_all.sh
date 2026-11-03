@@ -1,6 +1,6 @@
 #!/bin/bash
 echo "=================================================="
-echo "  AICyberAuditBox: Unified Single-Click Launcher"
+echo "  AISecurityAuditOps: Unified Single-Click Launcher"
 echo "=================================================="
 
 # Stop any running instances

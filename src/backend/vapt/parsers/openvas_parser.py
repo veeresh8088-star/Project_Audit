@@ -145,6 +145,10 @@ class OpenVasParser(BaseParser):
             return "xml"
         if head.startswith("<") and "<result id=" in content and "<nvt" in content and "<threat>" in content:
             return "xml"
+        # Greenbone's XML report with no results: still its report (read as
+        # none found), not a file no reader knows.
+        if head.startswith("<") and re.search(r'<report\b[^>]*\bformat_id="', head) and "<task id=" in content:
+            return "xml"
         first = head.splitlines()[0] if head else ""
         if "NVT Name" in first and "NVT OID" in first:
             return "csv"
@@ -174,9 +178,14 @@ class OpenVasParser(BaseParser):
         out, seen = [], set()
         for res in root.iter("result"):
             nvt = res.find("nvt")
-            if nvt is None or res.get("id") in seen:
+            # The same result listed twice is one; results that share an id
+            # but not their test, host or port are not -- an anonymised real
+            # report gave all 44 results one id, and 43 were lost.
+            key = (res.get("id"), nvt.get("oid") if nvt is not None else "", res.findtext("name"),
+                   (res.findtext("host") or "").strip(), res.findtext("port"))
+            if nvt is None or key in seen:
                 continue
-            seen.add(res.get("id"))
+            seen.add(key)
             threat = (res.findtext("threat") or "").strip()
             if threat.lower() == "false positive":
                 continue

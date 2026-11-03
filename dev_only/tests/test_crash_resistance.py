@@ -124,6 +124,29 @@ def test_docx_export_survives(findings):
     assert isinstance(out, (bytes, bytearray)) and len(out) > 0
 
 
+@pytest.mark.parametrize("audit_type", ["vapt", "pqc", "iso"])
+def test_a_control_character_in_any_field_of_any_report_type(audit_type):
+    """A real Burp export of 441 issues gave no Word report: one issue's HTTP
+    response held a control character, in a field the per-cell cleaning did
+    not reach. Every string of every finding is cleaned now."""
+    import io
+
+    import docx
+
+    from src.backend.reports.export import export_docx_report
+    bad = "HTTP/1.1 200 OK" + chr(27) + "[0m" + chr(0) + chr(0xFFFE) + " body"
+    finding = {"control_id": "VAPT-14" if audit_type == "vapt" else "PQC-1" if audit_type == "pqc" else "5.1",
+               "control_name": "Unencrypted communications" + chr(1), "title": "Unencrypted" + chr(2),
+               "severity": "LOW", "description": bad, "finding": bad, "evidence_snippet": bad,
+               "evidence": bad, "recommendation": bad, "remediation": bad, "target": "http://shop.test/" + chr(3),
+               "cve_refs": ["CVE-2023-0001" + chr(4)], "source_files": "issue4399.xml"}
+    out = export_docx_report("Audit" + chr(5), [finding], [], "FINAL", audit_type=audit_type,
+                             metadata={"auditor": "A" + chr(6)})
+    text = " ".join(p.text for p in docx.Document(io.BytesIO(out)).paragraphs)
+    assert "Unencrypted" in text or audit_type != "vapt"
+    assert not any(ch in text for ch in (chr(0), chr(27), chr(0xFFFE)))
+
+
 @pytest.mark.parametrize("findings", EXPORT_BREAKERS)
 def test_pdf_export_survives(findings):
     from src.backend.reports.export import export_pdf_report

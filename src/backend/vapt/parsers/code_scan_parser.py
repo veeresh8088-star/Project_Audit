@@ -26,7 +26,9 @@ from src.backend.vapt.severities import tool_rated
 _SEV_WORDS = {
     "critical": "CRITICAL", "high": "HIGH", "medium": "MEDIUM", "moderate": "MEDIUM",
     "low": "LOW", "info": "INFO", "informational": "INFO", "information": "INFO",
-    "negligible": "INFO", "unknown": "INFO", "none": "INFO",
+    # "None" and "Unknown" give no severity: Informational, under Others
+    # (Finding's default says why).
+    "negligible": "INFO", "unknown": "", "none": "NONE",
     "error": "HIGH", "warning": "MEDIUM", "note": "LOW",
 }
 _CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)

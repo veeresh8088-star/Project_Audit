@@ -1411,7 +1411,7 @@ def _qv_score(quantum_status: str) -> int:
 
 def compute_pqc_risk_score(finding: Finding) -> "tuple":
     """
-    AICyberAuditBox PQC Risk Scoring Methodology
+    AISecurityAuditOps PQC Risk Scoring Methodology
     ─────────────────────────────────────────────
     This tool's own defined, deterministic risk-scoring formula for PQC
     findings -- a weighted sum of 5 factors, each scored 1-5. It is NOT a

@@ -25,17 +25,27 @@ never show it -- the finding is listed under its severity as before.
 Pure functions only; the worker, the API and the page use them.
 """
 
-# The severities a VAPT run can be limited to, in report order.
+# The severities a finding can have, in report order.
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
-LABELS = {"CRITICAL": "Critical", "HIGH": "High", "MEDIUM": "Medium", "LOW": "Low", "INFO": "Informational"}
+# What a VAPT run can be limited to: those, and "Others" -- the findings whose
+# severity the tool set (severity_source), whatever level it gave them. A
+# finding is one or the other (category), never both: unticking Others leaves
+# out an nmap finding the tool rated High although High is ticked.
+OTHERS = "OTHERS"
+TICKS = SEVERITIES + (OTHERS,)
+LABELS = {"CRITICAL": "Critical", "HIGH": "High", "MEDIUM": "Medium", "LOW": "Low", "INFO": "Informational",
+          OTHERS: "Others"}
 
 
 def normalise(value):
     """CRITICAL, HIGH, MEDIUM, LOW or INFO for a severity however it is
-    written ("High", "Informational", "P1 Critical", "info"), else None."""
+    written ("High", "Informational", "P1 Critical", "info"), OTHERS for the
+    Others tick, else None."""
     t = str(value or "").strip().upper()
     if not t:
         return None
+    if t.startswith("OTHER"):
+        return OTHERS
     if "CRIT" in t or t.startswith("P1"):
         return "CRITICAL"
     if "HIGH" in t or t.startswith("P2"):
@@ -59,15 +69,24 @@ def chosen(values):
     if values is None:
         return None
     wanted = {normalise(v) for v in values}
-    out = tuple(s for s in SEVERITIES if s in wanted)
+    out = tuple(s for s in TICKS if s in wanted)
     if not out:
-        raise ValueError("Tick at least one severity (Critical, High, Medium, Low or Informational) to run the scan.")
-    return None if len(out) == len(SEVERITIES) else out
+        raise ValueError("Tick at least one severity (Critical, High, Medium, Low, Informational or Others) "
+                         "to run the scan.")
+    return None if len(out) == len(TICKS) else out
 
 
 def as_set(sevs):
-    """The severities of a choice (None: all of them)."""
-    return set(SEVERITIES) if sevs is None else set(sevs)
+    """The ticks of a choice (None: all of them)."""
+    return set(TICKS) if sevs is None else set(sevs)
+
+
+def category(severity, severity_source=""):
+    """The tick a finding comes in under: OTHERS when the tool set its
+    severity, else its severity."""
+    if str(severity_source or "").strip():
+        return OTHERS
+    return normalise(severity) or "INFO"
 
 
 def file_key(evidence_id=None, name=""):
@@ -81,16 +100,23 @@ def covered_of(entry):
     """{file key: set of severities} a version holds.
 
     A version recorded before runs could be limited (no "covered") scanned
-    every severity of its files.
+    every severity of its files. One recorded before the Others tick
+    (retest.round_entry's "others_tick") brought a tool-rated finding in
+    under its level: a file holding all five levels holds Others too.
     """
     if not isinstance(entry, dict):
         return {}
     raw = entry.get("covered")
     if isinstance(raw, dict):
-        return {str(k): {s for s in (v or []) if s in SEVERITIES} for k, v in raw.items()}
+        out = {str(k): {s for s in (v or []) if s in TICKS} for k, v in raw.items()}
+        if not entry.get("others_tick"):
+            for v in out.values():
+                if set(SEVERITIES) <= v:
+                    v.add(OTHERS)
+        return out
     ids = [x for x in (entry.get("file_ids") or []) if str(x).isdigit()]
     keys = [file_key(i) for i in ids] or [file_key(None, n) for n in (entry.get("files") or []) if n]
-    return {k: set(SEVERITIES) for k in keys}
+    return {k: set(TICKS) for k in keys}
 
 
 def merge_covered(before, keys, sevs):
@@ -102,16 +128,16 @@ def merge_covered(before, keys, sevs):
 
 
 def covered_json(covered):
-    """The record's form: each file's severities, in report order."""
-    return {k: [s for s in SEVERITIES if s in v] for k, v in sorted((covered or {}).items())}
+    """The record's form: each file's ticks, in report order."""
+    return {k: [s for s in TICKS if s in v] for k, v in sorted((covered or {}).items())}
 
 
 def round_severities(entry):
-    """Every severity some file of the version holds, in report order."""
+    """Every tick some file of the version holds, in report order."""
     held = set()
     for v in covered_of(entry).values():
         held |= v
-    return [s for s in SEVERITIES if s in held]
+    return [s for s in TICKS if s in held]
 
 
 def with_ids(covered, files):
@@ -126,11 +152,11 @@ def with_ids(covered, files):
 
 
 def held_by_all(covered, keys):
-    """The severities every one of the files `keys` holds."""
+    """The ticks every one of the files `keys` holds."""
     keys = list(keys or [])
     if not keys:
         return []
-    return [s for s in SEVERITIES if all(s in (covered or {}).get(k, set()) for k in keys)]
+    return [s for s in TICKS if all(s in (covered or {}).get(k, set()) for k in keys)]
 
 
 def anything_to_add(covered, keys, sevs):
@@ -140,10 +166,11 @@ def anything_to_add(covered, keys, sevs):
     return any(want - covered.get(k, set()) for k in keys)
 
 
-def keep(severity, key, sevs, covered):
-    """Whether a finding of this severity, read from the file `key`, comes
-    into the version: one of the run's severities, not held already."""
-    s = normalise(severity) or "INFO"
+def keep(severity, key, sevs, covered, severity_source=""):
+    """Whether a finding of this severity (and source), read from the file
+    `key`, comes into the version: under one of the run's ticks, not held
+    already."""
+    s = category(severity, severity_source)
     return s in as_set(sevs) and s not in (covered or {}).get(key, set())
 
 
@@ -159,6 +186,16 @@ def from_cvss(score):
         return f"The report gives no severity; it is set from its CVSS score of {float(score):.1f}."
     except (TypeError, ValueError):
         return "The report gives no severity; it is set from its CVSS score."
+
+
+# A severity the report writes as a word for none: "None", "Nil" (the
+# owner's rule: listed under Others, Informational). Nessus's "None" is not
+# one -- it is the name of Nessus's Info level, which its parser reads as such.
+NONE_WORDS = ("none", "nil", "null")
+
+
+def none_given(value):
+    return f'The report gives no severity ("{str(value).strip()}"), so it is Informational by default.'
 
 
 def unknown_scale(value, score=None):

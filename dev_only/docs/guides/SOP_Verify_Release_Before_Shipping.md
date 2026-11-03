@@ -1,6 +1,6 @@
 # SOP — Verify a build before it goes to a customer
 
-**AICyberAuditBox · Dhiware Technologies**
+**AISecurityAuditOps · Dhiware Technologies**
 
 Every step below was executed on 2026-09-23/24 against a running stack, a real
 llama-server and a real audit. The "expected" column is what was actually

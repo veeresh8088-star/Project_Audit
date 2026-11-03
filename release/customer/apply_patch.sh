@@ -1,5 +1,5 @@
 #!/bin/sh
-# Applies an AICyberAuditBox code patch to an existing install.
+# Applies an AISecurityAuditOps code patch to an existing install.
 #
 # Rebuilds the app image on top of the one already installed, so the Python
 # packages and the ~1.6GB of OCR model caches are reused untouched -- nothing is
@@ -11,7 +11,7 @@ TO_VERSION="__TO__"
 COMPOSE="docker-compose.yml"
 
 echo "==========================================================="
-echo "  AICyberAuditBox patch  ${FROM_VERSION} -> ${TO_VERSION}"
+echo "  AISecurityAuditOps patch  ${FROM_VERSION} -> ${TO_VERSION}"
 echo "==========================================================="
 
 if ! docker info >/dev/null 2>&1; then

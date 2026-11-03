@@ -1,4 +1,4 @@
-# AICyberAuditBox -- applies an update at a customer site.
+# AISecurityAuditOps -- applies an update at a customer site.
 #
 # Handles whichever component was sent: the application, the LLM, or the
 # database. It works out which from the file it finds beside it, so there is
@@ -68,7 +68,7 @@ function Die ($m) {
 
 Write-Host ""
 Write-Host "==========================================================="
-Write-Host "  AICyberAuditBox - Update"
+Write-Host "  AISecurityAuditOps - Update"
 Write-Host "==========================================================="
 Write-Host ""
 

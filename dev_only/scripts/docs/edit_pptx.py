@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Edit AICyberAuditBox PPTX:
+Edit AISecurityAuditOps PPTX:
 1. Fix Asset Category visibility issue (OEM Readiness Matrix)
 2. Add new slides: Bundling explanation, Binary Protection in Docker
 3. Add a PQC Demo Workflow slide showing the screenshots

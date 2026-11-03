@@ -16,6 +16,7 @@ from .zap_parser import ZapParser
 from .openvas_parser import OpenVasParser
 from .nuclei_parser import NucleiParser
 from .tls_scan_parser import TlsScanParser
+from .appscan_parser import AppScanParser
 from .code_scan_parser import CodeScanParser
 from .pentest_report_parser import PentestReportParser, PDF_TABLES_MARKER
 from .generic_report_parser import GenericReportParser
@@ -35,6 +36,11 @@ ALL_PARSERS = [
     TrivyParser(),
     NucleiParser(),
     TlsScanParser(),
+    # HCL AppScan's PDF report: "Issue n of m" blocks with AppScan's own
+    # fields. Before the Kali console readers and the written-report reader,
+    # which read it as a tester's report and cut its request/response boxes
+    # out of the page as pictures.
+    AppScanParser(),
     # Kali console tools (nikto, sqlmap, gobuster, hydra, wpscan). Sits after the
     # structured-export parsers and before PQCParser: its signatures are specific
     # tool banners, so it will not steal a Nessus/Burp/Trivy export, but it must
@@ -360,6 +366,6 @@ __all__ = [
     "Finding", "BaseParser", "is_image_file", "map_finding_to_control", "map_findings_list",
     "NessusParser", "NmapParser", "BurpParser", "QualysParser", "TrivyParser", "KaliParser",
     "ZapParser", "OpenVasParser", "NucleiParser", "TlsScanParser", "CodeScanParser",
-    "PentestReportParser", "PQCParser", "GenericReportParser",
+    "PentestReportParser", "PQCParser", "GenericReportParser", "AppScanParser",
     "parse_tool_file", "pqc_extract_text",
 ]

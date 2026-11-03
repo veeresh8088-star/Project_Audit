@@ -7,7 +7,7 @@ class MigrationReportPDF(FPDF):
     def header(self):
         self.set_font('Helvetica', 'B', 9)
         self.set_text_color(100, 116, 139)
-        self.cell(0, 8, 'AICyberAuditBox - Migration & Token Architecture Report', align='R', new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self.cell(0, 8, 'AISecurityAuditOps - Migration & Token Architecture Report', align='R', new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.set_draw_color(226, 232, 240)
         self.line(15, 18, 195, 18)
         self.ln(6)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Offline installer -- AICyberAuditBox.
+# Offline installer -- AISecurityAuditOps.
 #
 # Loads every image from the single images tar beside this script, then starts
 # the stack. Nothing is downloaded: the machine never needs to reach a registry,
@@ -11,7 +11,7 @@ IMAGES="aicyberauditbox-images-${VERSION}.tar"
 COMPOSE="docker-compose.yml"
 
 echo "==========================================================="
-echo "  AICyberAuditBox ${VERSION} -- offline install"
+echo "  AISecurityAuditOps ${VERSION} -- offline install"
 echo "==========================================================="
 
 if ! docker info >/dev/null 2>&1; then

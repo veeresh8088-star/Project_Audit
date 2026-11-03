@@ -1,7 +1,7 @@
 @echo off
 title Pulling Offline AI Models (ISO 27001 Auditor)
 echo ==========================================
-echo    AICyberAuditBox - Offline Models Download
+echo    AISecurityAuditOps - Offline Models Download
 echo ==========================================
 echo.
 echo Downloading required models for private auditing.

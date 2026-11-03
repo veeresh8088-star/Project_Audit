@@ -95,12 +95,12 @@ def build():
     doc = SimpleDocTemplate(OUT, pagesize=A4,
                             leftMargin=16 * mm, rightMargin=16 * mm,
                             topMargin=15 * mm, bottomMargin=15 * mm,
-                            title="AICyberAuditBox - Repository Restructure Plan",
-                            author="AICyberAuditBox")
+                            title="AISecurityAuditOps - Repository Restructure Plan",
+                            author="AISecurityAuditOps")
     s = []
     W = 178 * mm / mm * 2.834  # usable width in points, approx 505
 
-    s.append(Paragraph("AICyberAuditBox &mdash; Repository Restructure Plan", TITLE))
+    s.append(Paragraph("AISecurityAuditOps &mdash; Repository Restructure Plan", TITLE))
     s.append(Paragraph(
         "Gap analysis of <b>AISecurityComplianceAuditOps/AICyber_Audit_Box</b> against the "
         "target release-engineering structure, and the order in which to adopt it. "

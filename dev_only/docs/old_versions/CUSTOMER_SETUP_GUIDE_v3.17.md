@@ -1,7 +1,7 @@
-# AICyberAuditBox v3.17 — Customer Setup & Operations Guide
+# AISecurityAuditOps v3.17 — Customer Setup & Operations Guide
 
 ## Overview
-This document provides simple, step-by-step instructions for installing, operating, and applying software updates for **AICyberAuditBox v3.17** on your local PC or server. The system operates **100% offline (air-gapped)** with zero internet dependency.
+This document provides simple, step-by-step instructions for installing, operating, and applying software updates for **AISecurityAuditOps v3.17** on your local PC or server. The system operates **100% offline (air-gapped)** with zero internet dependency.
 
 ---
 
@@ -21,7 +21,7 @@ This document provides simple, step-by-step instructions for installing, operati
 
 ## 2. Delivered Package Files
 
-You have received two files for **AICyberAuditBox v3.17**:
+You have received two files for **AISecurityAuditOps v3.17**:
 
 1. 📦 **`aicyberauditbox_bundle_v3.17.tar`** (~8.36 GB)
    - Contains all pre-built offline Docker container images (`app`, `shakthidb` PostgreSQL vector DB, Gemma 4B LLM server, Nomic embedding server, Redis cache).
@@ -113,4 +113,4 @@ bash apply_patch.sh
 ---
 
 ## 7. Technical Support
-For technical assistance, please contact your **AICyberAuditBox Deployment Support Team**.
+For technical assistance, please contact your **AISecurityAuditOps Deployment Support Team**.

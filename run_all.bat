@@ -334,7 +334,7 @@ set RUN_LOG=%~dp0logs\run_all_%RUN_TIMESTAMP%.log
 echo.
 echo [6/6] Launching AISecurityAudit Web Dashboard...
 echo ==================================================
-echo   AICyberAuditBox Local Web Dashboard Active
+echo   AISecurityAuditOps Local Web Dashboard Active
 echo   Local URL: http://localhost:8000/
 echo   Press Ctrl+C in this terminal to stop server.
 echo   Full output also saved to: %RUN_LOG%

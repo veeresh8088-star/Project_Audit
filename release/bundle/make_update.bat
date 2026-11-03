@@ -1,6 +1,6 @@
 @echo off
 REM ===========================================================================
-REM  AICyberAuditBox -- build an update to send to a customer.
+REM  AISecurityAuditOps -- build an update to send to a customer.
 REM
 REM  Double-click. Pick what changed. It builds the right thing, checksums it,
 REM  and drops the customer's one-click applier beside it.
@@ -11,7 +11,7 @@ REM  server starts is ten kilobytes.
 REM ===========================================================================
 setlocal enabledelayedexpansion
 chcp 65001 >nul
-title AICyberAuditBox - Build an Update
+title AISecurityAuditOps - Build an Update
 REM  This file is release\bundle\make_update.bat; everything below runs from
 REM  the repository root.
 cd /d "%~dp0..\.."
@@ -33,7 +33,7 @@ for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]
 if not defined BUILDS_ROOT set "BUILDS_ROOT=%USERPROFILE%\Desktop\AICyberAuditBox_Builds"
 
 echo ===========================================================================
-echo   AICyberAuditBox  --  Build an update
+echo   AISecurityAuditOps  --  Build an update
 echo ===========================================================================
 echo.
 

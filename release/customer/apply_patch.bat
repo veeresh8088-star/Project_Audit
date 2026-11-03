@@ -1,5 +1,5 @@
 @echo off
-REM Applies an AICyberAuditBox code patch to an existing install (Windows).
+REM Applies an AISecurityAuditOps code patch to an existing install (Windows).
 REM
 REM Rebuilds the app image on top of the one already installed, so the Python
 REM packages and the ~1.6GB of OCR model caches are reused untouched -- nothing
@@ -10,7 +10,7 @@ set TO_VERSION=__TO__
 set COMPOSE=docker-compose.yml
 
 echo ===========================================================
-echo   AICyberAuditBox patch  %FROM_VERSION% -^> %TO_VERSION%
+echo   AISecurityAuditOps patch  %FROM_VERSION% -^> %TO_VERSION%
 echo ===========================================================
 
 docker info >nul 2>&1

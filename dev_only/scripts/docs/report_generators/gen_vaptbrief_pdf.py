@@ -75,7 +75,7 @@ def generate_pdf():
         r4.cell("131 Findings (7 Critical, 99 High, 18 Medium, 7 Low) - 100% Parsed", style=body_style)
         r5 = table.row()
         r5.cell("Author / System", style=lbl_style)
-        r5.cell("AICyberAuditBox Automated Security Ingestion Engine", style=body_style)
+        r5.cell("AISecurityAuditOps Automated Security Ingestion Engine", style=body_style)
 
     pdf.ln(6)
     pdf.set_font("Helvetica", "B", 12)
@@ -86,7 +86,7 @@ def generate_pdf():
     pdf.set_font("Helvetica", "", 9)
     pdf.set_text_color(*BODY_TEXT)
     pdf.multi_cell(0, 4.5, clean(
-        "The AICyberAuditBox Security Engine features a deterministic, non-LLM multi-tool ingestion pipeline. "
+        "The AISecurityAuditOps Security Engine features a deterministic, non-LLM multi-tool ingestion pipeline. "
         "It parses raw vulnerability scan exports from Tenable Nessus, PortSwigger Burp Suite, Nmap, Qualys, and Trivy, "
         "normalizing raw outputs into unified Finding schemas, deduplicating cross-tool findings, and exporting presentation-ready PDF deliverables.\n\n"
         "This briefing documents the technical resolution of 9 key report generation items, details the dual-tier CVSS calculation engine, "

@@ -2,7 +2,7 @@
 # This file is dev_only/scripts/launchers/run_api.sh; run from the repository root.
 cd "$(dirname "$0")/../../.."
 echo "=========================================="
-echo "   AICyberAuditBox - Local Web Dashboard (macOS)"
+echo "   AISecurityAuditOps - Local Web Dashboard (macOS)"
 echo "=========================================="
 
 # 1. Check local LLM

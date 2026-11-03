@@ -406,6 +406,10 @@ class BurpParser(BaseParser):
         # was claimed as a Burp export, and its six real findings were replaced
         # by one invented "VAPT Finding" rated LOW. Only a Burp or ZAP export
         # itself carries these section markers; a report ABOUT a test does not.
+        # HCL AppScan's XML report holds "Issue Detail" in its dictionary of
+        # labels: claimed here, it read as Burp with nothing in it.
+        if "<xml-report" in sample[:2000] and "appscan report" in sample[:2000]:
+            return False
         if ("<issues" in sample
                 or "issue background" in sample
                 or "issue detail" in sample

@@ -626,6 +626,8 @@ def round_entry(round_no, files, file_ids, hosts, found, counts=None, date=None,
         # a run added to it brings in only the others.
         from src.backend.vapt.severities import covered_json, round_severities
         entry["covered"] = covered_json(covered)
+        # Recorded with the Others tick: OTHERS in "covered" is what it held.
+        entry["others_tick"] = True
         entry["severities"] = round_severities(entry)
     return entry
 

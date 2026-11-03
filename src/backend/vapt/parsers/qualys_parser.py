@@ -219,6 +219,10 @@ class QualysParser(BaseParser):
             except Exception:
                 return []
 
+        findings = self._parse_asset_data_xml(content)
+        if findings:
+            return findings
+
         findings = self._parse_qualys_detection_xml(soup)
         if findings:
             return findings
@@ -228,6 +232,66 @@ class QualysParser(BaseParser):
             return findings
 
         return self._parse_openvas_gmp_xml(soup)
+
+    @staticmethod
+    def _parse_asset_data_xml(content: str) -> List[Finding]:
+        """The Scan / Asset Data Report XML (asset_data_report.dtd):
+        <HOST_LIST><HOST><IP>/<DNS>/<VULN_INFO_LIST><VULN_INFO><QID id="qid_6">,
+        <TYPE> (Vuln, Practice = potential, Ig = information gathered), <PORT>,
+        <RESULT>; each QID's title, 1-5 severity, threat, impact, solution and
+        CVEs in <GLOSSARY><VULN_DETAILS_LIST><VULN_DETAILS id="qid_6">. Read as
+        the scan report of another layout, a real one of 301 results gave 1."""
+        if "<ASSET_DATA_REPORT" not in content[:3000]:
+            return []
+        from defusedxml import ElementTree as DET
+        try:
+            root = DET.fromstring(content.strip())
+        except Exception:
+            return []
+        details = {}
+        for d in root.iter("VULN_DETAILS"):
+            key = (d.get("id") or "").strip() or f"qid_{(d.findtext('QID') or '').strip()}"
+            details[key] = d
+
+        def txt(el, tag):
+            return " ".join((el.findtext(tag) or "").split()) if el is not None else ""
+
+        findings = []
+        for host in root.iter("HOST"):
+            ip, dns = txt(host, "IP"), txt(host, "DNS")
+            base_target = " / ".join(p for p in (ip, dns) if p) or "Unknown Host"
+            for vi in host.iter("VULN_INFO"):
+                q = vi.find("QID")
+                qid = (q.text or "").strip() if q is not None else ""
+                d = details.get((q.get("id") or "").strip() if q is not None else "") or details.get(f"qid_{qid}")
+                if not qid and d is None:
+                    continue
+                title = txt(d, "TITLE") or f"Qualys QID {qid}"
+                sev = re.sub(r"[^0-9]", "", txt(d, "SEVERITY"))
+                severity = QUALYS_SEVERITY_MAP.get(sev, "INFO")
+                if txt(vi, "TYPE").lower() in ("ig", "info"):
+                    severity = "INFO"          # information gathered: a fact, not a weakness
+                port = txt(vi, "PORT")
+                target = f"{base_target}:{port}" if port else base_target
+                result = (vi.findtext("RESULT") or "").strip()
+                cves = sorted({c.upper() for c in re.findall(r"CVE-\d{4}-\d{4,7}",
+                                                             " ".join(d.itertext()) if d is not None else "")})
+                score = None
+                for tag in ("CVSS3_SCORE/CVSS3_BASE", "CVSS_SCORE/CVSS_BASE", "CVSS3_BASE", "CVSS_BASE"):
+                    try:
+                        score = float((d.findtext(tag) or "").strip()) if d is not None else None
+                        break
+                    except ValueError:
+                        continue
+                threat, impact = txt(d, "THREAT"), txt(d, "IMPACT")
+                findings.append(Finding(
+                    title=title, severity=severity, severity_score=score, cve_list=cves, target=target,
+                    description="\n\n".join(p for p in (threat, f"Impact: {impact}" if impact and impact != "N/A" else "")
+                                            if p) or title,
+                    remediation=txt(d, "SOLUTION") or "Apply vendor patch per Qualys solution guidance.",
+                    evidence=full_poc(result) if result else f"QID {qid}",
+                    plugin_id=qid, source_tool="Qualys"))
+        return findings
 
     def _parse_qualys_detection_xml(self, soup) -> List[Finding]:
         """Qualys 'Host List Detection' XML (the real format Qualys's API/UI actually

@@ -1,9 +1,17 @@
-# AICyberAuditBox — guidance for Claude
+# AISecurityAuditOps — guidance for Claude
 
 Offline, air-gapped audit appliance built by **Dhiware Technologies Pvt Ltd**.
 Runs ISO 27001 / NIST CSF / SOC 2 / DPDP / BCMS / X-BOM / VAPT / PQC audits
 against uploaded evidence using a local LLM. Customers have no internet, so
 every model, library and data file ships inside the bundle.
+
+**Name.** Renamed from AICyberAuditBox on 2026-11-02, the visible name only (the
+owner's choice). Technical names keep the old one, because customer updates find
+an install by them: Docker images and containers (`aicyberauditbox-app` ...),
+image labels (`com.dhiware.aicyberauditbox.*`), `/opt/aicyberauditbox`, bundle
+files (`AICyberAuditBox-<v>-complete.tar`), `Desktop\AICyberAuditBox_Builds`, and
+file names of docs. The 2FA issuer is the new name; earlier sign-ups still show
+the old one in the authenticator app.
 
 The owner reads short answers best: lead with the result in one or two lines,
 details after.

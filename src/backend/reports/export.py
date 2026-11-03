@@ -3424,7 +3424,7 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
     _heading("9. Appendix", level=1)
     _heading("9.1 Assessment Methodology", level=2)
     _para(
-        "This assessment was conducted using the AICyberAuditBox PQC scanner — a fully deterministic, "
+        "This assessment was conducted using the AISecurityAuditOps PQC scanner — a fully deterministic, "
         "offline analysis engine. Evidence files (TLS configuration exports, SSH configuration files, "
         "IPSec/VPN policy exports, PKI certificate exports, database encryption configuration files) "
         "were scanned against a 30-rule algorithm lookup table. No live connections to target "
@@ -4401,7 +4401,7 @@ def highlight_markdown(text):
                    for frag, hit in highlight_spans(cleaned))
 
 
-_XML_ILLEGAL_RE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
+_XML_ILLEGAL_RE = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]')
 
 
 def xml_safe(text):
@@ -4414,6 +4414,21 @@ def xml_safe(text):
     carry them. Newlines and tabs are legal and kept.
     """
     return _XML_ILLEGAL_RE.sub("", str(text or ""))
+
+
+def xml_safe_all(value):
+    """xml_safe on every string in a finding, list or dict, whatever its depth.
+
+    Applied cell by cell, a field the cleaning missed still took the whole Word
+    report down: a real Burp export of 441 issues gave no report at all, one
+    issue's HTTP response holding a control character."""
+    if isinstance(value, str):
+        return xml_safe(value) if _XML_ILLEGAL_RE.search(value) else value
+    if isinstance(value, dict):
+        return {k: xml_safe_all(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(xml_safe_all(v) for v in value)
+    return value
 
 
 def add_highlighted_runs(paragraph, text, base_size=None):
@@ -5774,6 +5789,9 @@ def export_docx_report(session_title, findings, resolved_list, status, comments=
     to inferring from session_title / finding control_id text — kept only for callers that
     haven't been updated to pass it explicitly.
     """
+    # Nothing the report writes may hold a character Word refuses (xml_safe_all).
+    session_title, findings, resolved_list, comments, metadata = xml_safe_all(
+        [session_title, findings, resolved_list, comments, metadata])
     if audit_type is not None:
         _at = str(audit_type).strip().lower()
         is_vapt = _at == "vapt"

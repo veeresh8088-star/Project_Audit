@@ -12,7 +12,7 @@ class TokenAnalysisPDF(FPDF):
     def header(self):
         self.set_font('Helvetica', 'B', 8)
         self.set_text_color(100, 116, 139)
-        self.cell(0, 8, 'AICyberAuditBox - Technical Architecture: Token, RAM & Retrieval Analysis Report', align='R', new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self.cell(0, 8, 'AISecurityAuditOps - Technical Architecture: Token, RAM & Retrieval Analysis Report', align='R', new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.set_draw_color(226, 232, 240)
         self.line(15, 18, 195, 18)
         self.ln(4)
@@ -21,7 +21,7 @@ class TokenAnalysisPDF(FPDF):
         self.set_y(-15)
         self.set_font('Helvetica', '', 8)
         self.set_text_color(148, 163, 184)
-        self.cell(0, 8, f'Page {self.page_no()} | AICyberAuditBox Confidential', align='C', new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self.cell(0, 8, f'Page {self.page_no()} | AISecurityAuditOps Confidential', align='C', new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
 def clean(text):
     if not text:
@@ -55,7 +55,7 @@ def build_pdf():
         {
             "title": "1. Executive Technical Summary",
             "content": [
-                "Purpose: Comprehensive technical evaluation of token budgeting, KV cache utilization, hardware RAM allocation, and ShaktiDB vector retrieval within the AICyberAuditBox architecture.",
+                "Purpose: Comprehensive technical evaluation of token budgeting, KV cache utilization, hardware RAM allocation, and ShaktiDB vector retrieval within the AISecurityAuditOps architecture.",
                 "Key Insight: High-precision AI auditing requires balancing LLM Context Window limits, server RAM constraints, and retrieval precision.",
                 "Optimal Hardware/Software Baseline:",
                 "  * Recommended Machine: 16 GB to 32 GB RAM Server.",

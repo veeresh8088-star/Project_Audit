@@ -1,4 +1,4 @@
-# AICyberAuditBox application image.
+# AISecurityAuditOps application image.
 #
 # Kept as a separate file (Dockerfile.app) from the existing Dockerfile at the
 # repo root, which only builds the ShaktiDB Postgres image -- that one is

@@ -114,7 +114,7 @@ story = []
 
 # ── Cover block ──────────────────────────────────────────────────────────────
 cover = Table([[
-    Paragraph("AICyberAuditBox", ParagraphStyle("ct", fontSize=26, textColor=colors.white,
+    Paragraph("AISecurityAuditOps", ParagraphStyle("ct", fontSize=26, textColor=colors.white,
                fontName="Helvetica-Bold", leading=32)),
     ""],[
     Paragraph("Bundling &amp; Binary Protection Guide",
@@ -132,7 +132,7 @@ story += [cover, sp(14)]
 # ════════════════════════════════════════════════════════════════════════════
 # PART 1 — BUNDLING
 # ════════════════════════════════════════════════════════════════════════════
-story += [section_header("PART 1 — BUNDLING", "How we package and ship AICyberAuditBox to customers"), sp(10)]
+story += [section_header("PART 1 — BUNDLING", "How we package and ship AISecurityAuditOps to customers"), sp(10)]
 
 story += [h2("What is Bundling?"), hr()]
 story += [p("Bundling packages the entire application into Docker images and ships them as a single portable file. "
@@ -327,7 +327,7 @@ story += [
 ]
 
 # Recommendation
-story += [h2("Recommended Approach for AICyberAuditBox"), hr()]
+story += [h2("Recommended Approach for AISecurityAuditOps"), hr()]
 story += [
     p("Use a <b>multi-stage Docker build with Nuitka</b>:"),
     bullet("Stage 1 (builder): Has Python source + Nuitka → compiles everything"),
@@ -344,7 +344,7 @@ story += [
 
 # Footer
 story += [hr()]
-story += [Paragraph("AICyberAuditBox — Internal Technical Reference | Confidential",
+story += [Paragraph("AISecurityAuditOps — Internal Technical Reference | Confidential",
     ParagraphStyle("footer", fontSize=8, textColor=GREY, alignment=TA_CENTER))]
 
 # ── Build PDF ─────────────────────────────────────────────────────────────────

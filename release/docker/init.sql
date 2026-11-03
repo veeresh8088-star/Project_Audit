@@ -1,5 +1,5 @@
 -- ShakthiDB Initialization Script
--- This creates the schema required for the AICyberAuditBox application
+-- This creates the schema required for the AISecurityAuditOps application
 
 -- 1. Create audit_findings table with all fields matched to SQLAlchemy model in app.py
 CREATE TABLE IF NOT EXISTS audit_findings (

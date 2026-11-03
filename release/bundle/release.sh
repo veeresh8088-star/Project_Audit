@@ -1,5 +1,5 @@
 #!/bin/sh
-# AICyberAuditBox -- publish a release to Artifact Registry. Run on the build
+# AISecurityAuditOps -- publish a release to Artifact Registry. Run on the build
 # machine (Git Bash on Windows, or Linux), from anywhere in the repository:
 #
 #   sh release/bundle/release.sh 1.3.0 [options]
@@ -76,7 +76,7 @@ native()   { (cd "$1" && pwd -W) 2>/dev/null || printf '%s\n' "$1"; }
 label_of() { docker image inspect -f "{{ index .Config.Labels \"$2\" }}" "$1" 2>/dev/null; }
 
 printf '%s\n' "==========================================================================="
-printf '%s\n' "  AICyberAuditBox -- publish release $VERSION to $REGISTRY"
+printf '%s\n' "  AISecurityAuditOps -- publish release $VERSION to $REGISTRY"
 printf '%s\n' "==========================================================================="
 
 # ------------------------------------------------------------------ 1. source

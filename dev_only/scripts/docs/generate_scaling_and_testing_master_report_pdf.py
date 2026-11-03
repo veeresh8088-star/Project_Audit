@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Generate Master PDF Report:
-AICyberAuditBox - Vertical and Horizontal Scaling Blueprint & End-to-End TestSprite Verification
+AISecurityAuditOps - Vertical and Horizontal Scaling Blueprint & End-to-End TestSprite Verification
 """
 import os
 import sys
@@ -12,7 +12,7 @@ class ScalingMasterReportPDF(FPDF):
     def header(self):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(71, 85, 105) # Slate 600
-        self.cell(0, 5, "AICyberAuditBox - Enterprise Scaling Architecture & TestSprite Verification Master Plan", border=0, new_x=XPos.LMARGIN, new_y=YPos.TOP)
+        self.cell(0, 5, "AISecurityAuditOps - Enterprise Scaling Architecture & TestSprite Verification Master Plan", border=0, new_x=XPos.LMARGIN, new_y=YPos.TOP)
         self.set_font("Helvetica", "I", 8)
         self.cell(0, 5, "Confidential - System Architecture Specification", border=0, align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.ln(2)
@@ -176,7 +176,7 @@ def generate_pdf(output_filename="AICyberAuditBox_Scaling_and_End_to_End_Testing
     pdf.set_xy(14, 21)
     pdf.set_font("Helvetica", "B", 13.5)
     pdf.set_text_color(255, 255, 255)
-    pdf.cell(0, 7, "AICyberAuditBox: Enterprise Scaling & TestSprite E2E Master Plan", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 7, "AISecurityAuditOps: Enterprise Scaling & TestSprite E2E Master Plan", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_xy(14, 29)
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(148, 163, 184)
@@ -189,7 +189,7 @@ def generate_pdf(output_filename="AICyberAuditBox_Scaling_and_End_to_End_Testing
     # ==========================================
     draw_section_heading(pdf, "1. Executive Summary & Architectural Scaling Strategy")
     draw_paragraph(pdf, 
-        "AICyberAuditBox is an enterprise AI-powered auditing platform engineered for offline and hybrid cloud "
+        "AISecurityAuditOps is an enterprise AI-powered auditing platform engineered for offline and hybrid cloud "
         "compliance assessment (ISO 27001 Annex A) and automated VAPT log analysis. As organizations expand from "
         "single-auditor desktop deployments to multi-tenant, enterprise-wide compliance operations evaluating hundreds "
         "of controls and multi-gigabyte evidence files concurrently, the system must scale seamlessly across two distinct axes:"
@@ -226,7 +226,7 @@ def generate_pdf(output_filename="AICyberAuditBox_Scaling_and_End_to_End_Testing
     draw_sub_heading(pdf, "2.2 Memory Architecture & Dynamic KV-Cache Sizing")
     draw_paragraph(pdf,
         "The primary bottleneck in local LLM inference is RAM capacity consumed by the model weights and per-slot KV-caches. "
-        "Using Gemma-4-E4B (Q4_K_M) with a 32,768 context window, AICyberAuditBox dynamically scales parallel slots using "
+        "Using Gemma-4-E4B (Q4_K_M) with a 32,768 context window, AISecurityAuditOps dynamically scales parallel slots using "
         "the Resource Guard mathematical allocation model:"
     )
     
@@ -257,7 +257,7 @@ def generate_pdf(output_filename="AICyberAuditBox_Scaling_and_End_to_End_Testing
     draw_section_heading(pdf, "3. Horizontal Scaling (Scale-Out) Enterprise Architecture")
     draw_paragraph(pdf,
         "To support hundreds of enterprise auditors running massive compliance reviews across multiple legal entities simultaneously, "
-        "AICyberAuditBox transitions from a single-machine bundle to a distributed micro-service topology orchestrated via Kubernetes or Docker Swarm:"
+        "AISecurityAuditOps transitions from a single-machine bundle to a distributed micro-service topology orchestrated via Kubernetes or Docker Swarm:"
     )
 
     horiz_headers = ["Layer / Subsystem", "Technology Stack", "Horizontal Scaling Mechanism", "HA & Failover Behavior"]
@@ -284,7 +284,7 @@ def generate_pdf(output_filename="AICyberAuditBox_Scaling_and_End_to_End_Testing
 
     draw_sub_heading(pdf, "3.2 Distributed LLM Inference Farm & Port-Pool Load Balancing")
     draw_paragraph(pdf,
-        "AICyberAuditBox's LLMPortPoolManager (src/core/port_pool.py) is extended to support cluster-wide endpoint pools "
+        "AISecurityAuditOps's LLMPortPoolManager (src/core/port_pool.py) is extended to support cluster-wide endpoint pools "
         "(LLM_HOSTS='http://llm-node-1:11434,http://llm-node-2:11434,http://llm-node-3:11434'). Each inference node runs "
         "llama-server with multi-slot continuous batching. The API gateway leases slots across nodes using Redis distributed mutexes, "
         "dynamically adapting generation timeouts based on active cluster queue depth (_calculate_adaptive_timeout)."

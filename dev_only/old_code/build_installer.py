@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AICyberAuditBox Standalone Windows Executable Builder
+AISecurityAuditOps Standalone Windows Executable Builder
 Compiles FastAPI backend + Static Frontend + SQLite DB + Llama server into a single-click executable.
 """
 
@@ -10,7 +10,7 @@ import subprocess
 
 def build_standalone_installer():
     print("=" * 70)
-    print(" AICyberAuditBox - Single-Click Windows Executable Builder")
+    print(" AISecurityAuditOps - Single-Click Windows Executable Builder")
     print("=" * 70)
 
     # 1. Verify PyInstaller installation
@@ -65,7 +65,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='AICyberAuditBox',
+    name='AISecurityAuditOps',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -82,7 +82,7 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='AICyberAuditBox'
+    name='AISecurityAuditOps'
 )
 """
 
@@ -93,10 +93,10 @@ coll = COLLECT(
 
     # 3. Create portable launcher batch file
     launcher_content = """@echo off
-TITLE AICyberAuditBox Launcher
+TITLE AISecurityAuditOps Launcher
 COLOR 0A
 echo ===================================================
-echo   Starting AICyberAuditBox Standalone Engine...
+echo   Starting AISecurityAuditOps Standalone Engine...
 echo ===================================================
 echo.
 echo [1/2] Launching API Backend & Web Dashboard on http://localhost:8000 ...

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Concurrent-audit load test for a deployed AICyberAuditBox instance.
+Concurrent-audit load test for a deployed AISecurityAuditOps instance.
 
 Simulates N auditor accounts uploading evidence and starting real audits AT
 THE SAME TIME against a live deployment, then reports per-user timing and

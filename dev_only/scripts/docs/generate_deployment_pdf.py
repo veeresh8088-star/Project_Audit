@@ -160,7 +160,7 @@ def footer(canvas, doc):
     canvas.setFont("Helvetica", 7.5)
     canvas.setFillColor(colors.HexColor("#888888"))
     canvas.drawString(2*cm, 1.2*cm,
-        "AICyberAuditBox v3.8 — Confidential — Air-Gapped Deployment Guide")
+        "AISecurityAuditOps v3.8 — Confidential — Air-Gapped Deployment Guide")
     canvas.drawRightString(A4[0]-2*cm, 1.2*cm, f"Page {doc.page}")
     canvas.restoreState()
 

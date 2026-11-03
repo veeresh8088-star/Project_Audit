@@ -8,7 +8,7 @@ class ShaktiDBPDF(FPDF):
     def header(self):
         self.set_font('Helvetica', 'B', 8)
         self.set_text_color(100, 116, 139)
-        self.cell(0, 8, 'AICyberAuditBox - ShaktiDB (IITM Pravartak) Enterprise Report', align='R', new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        self.cell(0, 8, 'AISecurityAuditOps - ShaktiDB (IITM Pravartak) Enterprise Report', align='R', new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         self.set_draw_color(226, 232, 240)
         self.line(15, 18, 195, 18)
         self.ln(4)
@@ -39,7 +39,7 @@ def build_pdf():
     
     pdf.set_font('Helvetica', 'I', 9.5)
     pdf.set_text_color(71, 85, 105)
-    pdf.multi_cell(180, 5, clean("Sovereign Database Infrastructure, Regulatory Compliance & AICyberAuditBox Integration Analysis"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(180, 5, clean("Sovereign Database Infrastructure, Regulatory Compliance & AISecurityAuditOps Integration Analysis"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(3)
 
     # Divider Line
@@ -145,7 +145,7 @@ def build_pdf():
     # Section 4: Project Integration
     pdf.set_font('Helvetica', 'B', 11)
     pdf.set_text_color(30, 41, 59)
-    pdf.cell(0, 6, clean("4. How ShaktiDB Architecture Empowers AICyberAuditBox"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 6, clean("4. How ShaktiDB Architecture Empowers AISecurityAuditOps"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(1)
 
     pdf.set_font('Helvetica', '', 8.5)

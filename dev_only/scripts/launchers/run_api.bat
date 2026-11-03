@@ -53,7 +53,7 @@ goto :docker_done
 echo.
 
 :: 3. Launching FastAPI & browser
-echo [3/3] Launching AICyberAuditBox Dashboard...
+echo [3/3] Launching AISecurityAuditOps Dashboard...
 
 :: MAX_CONCURRENT_AUDITS is NOT set here: the app sizes it from the hardware
 :: (about 2 physical cores per audit, capped by the model's slots) -- see

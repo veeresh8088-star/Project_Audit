@@ -1,8 +1,8 @@
 @echo off
 cd /d "%~dp0"
-title AICyberAuditBox - Stop All Services
+title AISecurityAuditOps - Stop All Services
 echo ==================================================
-echo   AICyberAuditBox: Stopping All Local Services
+echo   AISecurityAuditOps: Stopping All Local Services
 echo ==================================================
 
 echo.
@@ -27,6 +27,6 @@ docker stop -t 30 shakthidb_service >nul 2>&1
 
 echo.
 echo ==================================================
-echo   ✅ All AICyberAuditBox services have been stopped.
+echo   ✅ All AISecurityAuditOps services have been stopped.
 echo ==================================================
 pause

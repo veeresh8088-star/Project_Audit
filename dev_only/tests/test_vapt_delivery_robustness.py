@@ -223,7 +223,10 @@ def test_a_terminal_screenshot_is_read_again_row_by_row(run, monkeypatch):
     import src.backend.shared.file_reader as dp
     monkeypatch.setattr(dp, "ocr_image_row_text", lambda b: rows)
     got = run([("nmap_console.png", b"\x89PNG\r\n\x1a\nfake")])
-    assert [(t, s) for t, s, _ in got] == [("Nmap: Cleartext Remote Login Service (Telnet) (23/tcp)", "HIGH")]
+    # The open FTP port is listed too, as Informational (the owner's choice:
+    # every open port is in the report, under Others).
+    assert sorted((t, s) for t, s, _ in got) == [("Nmap: Cleartext Remote Login Service (Telnet) (23/tcp)", "HIGH"),
+                                                 ("Nmap: Open port 21/tcp (ftp vsftpd 2.3.4)", "INFO")]
 
 
 # ── code and dependency scanners ─────────────────────────────────────────────

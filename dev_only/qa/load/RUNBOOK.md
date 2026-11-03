@@ -1,6 +1,6 @@
 # Load test: 10, 20 and 30 concurrent auditors
 
-How to measure **latency, CPU, RAM and file size** on a deployed AICyberAuditBox,
+How to measure **latency, CPU, RAM and file size** on a deployed AISecurityAuditOps,
 and what to write down.
 
 Two scripts do the work, and they run in **two different places at the same time**:

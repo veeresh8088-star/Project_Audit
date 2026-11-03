@@ -279,8 +279,14 @@ def test_a_spreadsheet_or_csv_findings_table_is_read(env):
     csv = ("Vulnerability,Severity,Host,Status\nWeak TLS ciphers,Medium,10.0.0.5:443,Open\n"
            "Old jQuery,,10.0.0.5,Open\nSelf-signed certificate,Low,10.0.0.5,False positive\n").encode()
     out = mr.read_report("t.csv", csv)
-    assert [f["title"] for f in out["findings"]] == ["Weak TLS ciphers"]
-    assert len(out["notes"]) == 2 and "no severity" in out["notes"][0] and "False positive" in out["notes"][1]
+    # A row with its severity cell empty is read, Informational, under Others
+    # (the owner's rule, 2026-10-28); it was dropped as "no severity".
+    assert [f["title"] for f in out["findings"]] == ["Weak TLS ciphers", "Old jQuery"]
+    jq = out["findings"][1]
+    assert (jq["severity"], jq["severity_text"]) == ("INFO", "Not stated")
+    from src.backend.vapt.severities import NO_SEVERITY
+    assert jq["severity_source"] == NO_SEVERITY
+    assert len(out["notes"]) == 1 and "False positive" in out["notes"][0]
 
 
 def test_bold_titles_bold_labels_and_a_proof_in_a_code_font():

@@ -1,6 +1,6 @@
 @echo off
 REM ===========================================================================
-REM  AICyberAuditBox -- one-click customer bundle builder.
+REM  AISecurityAuditOps -- one-click customer bundle builder.
 REM
 REM  Double-click this file. It asks for a version, builds the four product
 REM  images, and packages them into ONE tar the customer extracts and installs
@@ -16,7 +16,7 @@ REM  it is called with --skip-build.
 REM ===========================================================================
 setlocal enabledelayedexpansion
 chcp 65001 >nul
-title AICyberAuditBox - Build Customer Bundle
+title AISecurityAuditOps - Build Customer Bundle
 REM  This file is release\bundle\make_bundle.bat; everything below runs from
 REM  the repository root.
 cd /d "%~dp0..\.."
@@ -38,7 +38,7 @@ for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]
 if not defined BUILDS_ROOT set "BUILDS_ROOT=%USERPROFILE%\Desktop\AICyberAuditBox_Builds"
 
 echo ===========================================================================
-echo   AICyberAuditBox  --  Customer Bundle Builder
+echo   AISecurityAuditOps  --  Customer Bundle Builder
 echo ===========================================================================
 echo.
 

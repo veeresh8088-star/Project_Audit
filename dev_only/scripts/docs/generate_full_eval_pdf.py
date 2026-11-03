@@ -170,7 +170,7 @@ class FullEvalPDF(FPDF):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(*MID_GRAY)
         self.set_xy(10, 3)
-        self.cell(0, 5, "AICyberAuditBox  --  Full Project Evaluation (EVL) Report", align="L")
+        self.cell(0, 5, "AISecurityAuditOps  --  Full Project Evaluation (EVL) Report", align="L")
         self.set_xy(0, 3)
         self.cell(200, 5, f"Page {self.page_no()}", align="R")
         self.ln(10)
@@ -179,7 +179,7 @@ class FullEvalPDF(FPDF):
         self.set_y(-12)
         self.set_font("Helvetica", "", 7.5)
         self.set_text_color(*MID_GRAY)
-        self.cell(0, 6, "CONFIDENTIAL -- AICyberAuditBox Full Architectural Evaluation", align="C")
+        self.cell(0, 6, "CONFIDENTIAL -- AISecurityAuditOps Full Architectural Evaluation", align="C")
 
     def hline(self, color=MID_GRAY, thickness=0.3):
         self.set_draw_color(*color)
@@ -243,7 +243,7 @@ def build_pdf():
     # Metadata info
     pdf.set_font("Helvetica", "B", 9.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.cell(0, 5, "Project Name: AICyberAuditBox - Local Audit", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 5, "Project Name: AISecurityAuditOps - Local Audit", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.cell(0, 5, "Target Architecture: CPU-Only (8 Cores, 16GB RAM)", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.cell(0, 5, "Inference Backend: Optimized llama.cpp (llama-server.exe)", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.cell(0, 5, "Embedding Model: Nomic Embed Text v1.5 (nomic-embed-text-v1.5.f16.gguf)", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
@@ -255,7 +255,7 @@ def build_pdf():
 
     pdf.section_title("1. Executive Summary")
     exec_summary = (
-        "This report evaluates the AICyberAuditBox compliance auditing system. The system performs "
+        "This report evaluates the AISecurityAuditOps compliance auditing system. The system performs "
         "localized, secure, and offline ISO 27001 compliance audits using an Agentic Retrieval-Augmented "
         "Generation (RAG) pipeline.\n\n"
         "This evaluation reviews the complete project architecture, details the token system configuration, "
@@ -271,7 +271,7 @@ def build_pdf():
     pdf.add_page()
     pdf.section_title("2. Core Project Architecture")
     pdf.body(
-        "The AICyberAuditBox is designed for offline deployment with high data privacy. "
+        "The AISecurityAuditOps is designed for offline deployment with high data privacy. "
         "It operates on a modular C++/Python/SQL architecture:"
     )
     pdf.ln(2)

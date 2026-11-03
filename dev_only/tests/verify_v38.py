@@ -2,7 +2,7 @@ import sys, os
 sys.path.append('.')
 
 print("=" * 60)
-print("VERIFICATION SUITE - AICyberAuditBox v3.8")
+print("VERIFICATION SUITE - AISecurityAuditOps v3.8")
 print("=" * 60)
 
 # 1. get_num_ctx fix

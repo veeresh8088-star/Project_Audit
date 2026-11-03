@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Golden Dataset Validation Harness for AICyberAuditBox (RAG accuracy overhaul, Phase 8)
+Golden Dataset Validation Harness for AISecurityAuditOps (RAG accuracy overhaul, Phase 8)
 
 Distinct from dev_only/tests/run_evals.py, which stays as a fast 4-scenario regression smoke
 test. This harness runs the full labeled dataset in dev_only/qa/eval/golden_dataset.json

@@ -182,7 +182,9 @@ def _save_all(S, rid):
 
 def test_a_run_is_every_severity_unless_some_are_ticked():
     assert sv.chosen(None) is None
-    assert sv.chosen(["Critical", "High", "Medium", "Low", "Informational"]) is None   # all = as before
+    assert sv.chosen(["Critical", "High", "Medium", "Low", "Informational", "Others"]) is None   # all = as before
+    # Without Others, the tool-rated findings are left out.
+    assert sv.chosen(["Critical", "High", "Medium", "Low", "Informational"]) == sv.SEVERITIES
     assert sv.chosen(["informational", "HIGH"]) == ("HIGH", "INFO")                    # report order
     with pytest.raises(ValueError, match="Tick at least one severity"):
         sv.chosen([])
@@ -192,9 +194,9 @@ def test_a_run_is_every_severity_unless_some_are_ticked():
 
 def test_a_version_holds_what_it_scanned():
     legacy = {"round": 1, "files": ["a.nessus"], "file_ids": [7], "found": 3}
-    assert sv.covered_of(legacy) == {"7": set(sv.SEVERITIES)}, "a version from before held every severity"
+    assert sv.covered_of(legacy) == {"7": set(sv.TICKS)}, "a version from before held every severity"
     by_name = {"round": 1, "files": ["a.nessus"], "file_ids": [], "found": 3}
-    assert sv.with_ids(sv.covered_of(by_name), [(7, "a.nessus")])["7"] == set(sv.SEVERITIES)
+    assert sv.with_ids(sv.covered_of(by_name), [(7, "a.nessus")])["7"] == set(sv.TICKS)
     cov = sv.merge_covered({}, ["7"], ("CRITICAL", "HIGH"))
     assert sv.keep("High", "7", None, cov) is False                  # held already
     assert sv.keep("MEDIUM", "7", ("MEDIUM",), cov) is True
@@ -292,7 +294,7 @@ def test_an_added_run_brings_in_the_rest_and_keeps_what_v1_holds(env):
     assert len(_rows(S, rid)) == 4, "nothing is brought in twice"
     (v1,) = _rounds(S, rid)
     assert v1["round"] == 1 and v1["found"] == 4
-    assert v1["severities"] == list(sv.SEVERITIES)
+    assert v1["severities"] == list(sv.TICKS)
     assert all(r.retest_status is None and r.first_round is None for r in _rows(S, rid))
 
 
@@ -439,6 +441,70 @@ def test_a_saved_version_takes_no_added_run(env, started):
     assert info["unsaved"] == 0 and info["held"] == ["CRITICAL", "HIGH"]
 
 
+def test_others_is_its_own_tick(env):
+    """Unticked, the findings whose severity the tool set stay out whatever
+    level they were given; added later, they come in."""
+    assert sv.category("HIGH", "") == "HIGH" and sv.category("HIGH", sv.tool_rated("Nmap")) == sv.OTHERS
+    S = env["S"]
+    rid = _session(S, "sev-others")
+    f1 = _evidence(env, rid, "v1.nessus", V1)
+    f2 = _evidence(env, rid, "web03_nmap.txt", NMAP.encode())
+    _scan("sev-others", [f1, f2], severities=sv.SEVERITIES)                 # every level, not Others
+    rows = _rows(S, rid)
+    assert rows and not any(r.severity_source for r in rows), "no tool-rated finding without the Others tick"
+    assert {r.control_name for r in rows} >= {CRIT, HIGH, MED, LOW}
+    _scan("sev-others", [f1, f2], severities=(sv.OTHERS,), add_round=1)
+    rows = _rows(S, rid)
+    tool_rated = [r for r in rows if r.severity_source]
+    assert tool_rated and all(r.source_files == "web03_nmap.txt" for r in tool_rated)    # nmap's, under Others
+    assert len(rows) == len(tool_rated) + len([r for r in rows if not r.severity_source])
+    (v1,) = _rounds(S, rid)
+    assert v1["severities"] == list(sv.TICKS) and v1["others_tick"] is True
+
+
+def test_a_version_from_before_the_others_tick_holds_it_with_all_five():
+    old = {"round": 1, "covered": {"7": list(sv.SEVERITIES), "8": ["CRITICAL"]}}
+    assert sv.covered_of(old) == {"7": set(sv.TICKS), "8": {"CRITICAL"}}
+    new = dict(old, others_tick=True)
+    assert sv.covered_of(new)["7"] == set(sv.SEVERITIES), "recorded with the tick: Others not held"
+
+
+@pytest.mark.parametrize("value", ["None", "Nil", "nil", "NULL"])
+def test_none_or_nil_is_informational_under_others(value):
+    f = ParsedFinding(title="Open port", severity=value)
+    assert (f.severity, f.severity_source) == ("INFO", sv.none_given(value))
+    from src.backend.vapt.parsers import parse_tool_file
+    a, i = parse_tool_file("r.json", '{"results": [{"name": "Weak password policy", "rating": "%s", '
+                                     '"host": "10.0.0.1", "solution": "Enforce length."}]}' % value, framework="vapt")
+    (g,) = list(a) + list(i or [])
+    assert (g.severity, g.severity_source) == ("INFO", sv.none_given(value))
+
+
+def test_a_written_report_row_rated_nil_is_kept_under_others():
+    from src.backend.vapt import manual_report as mr
+    csv = ("Vulnerability,Severity,Host\nWeak TLS ciphers,Medium,10.0.0.5:443\n"
+           "Banner disclosure,Nil,10.0.0.5\nOld jQuery,,10.0.0.5\n").encode()
+    got = {f["title"]: f for f in mr.read_report("t.csv", csv)["findings"]}
+    assert got["Banner disclosure"]["severity_source"] == sv.none_given("Nil")
+    assert got["Old jQuery"]["severity_source"] == sv.NO_SEVERITY
+    assert got["Weak TLS ciphers"]["severity_source"] == ""
+
+
+def test_nessus_none_stays_its_informational_level():
+    """The owner's choice: Nessus's 'Risk Factor: None' is its Info level, not Others."""
+    from src.backend.vapt.parsers import parse_tool_file
+    a, i = parse_tool_file("s.nessus", V1.decode(), framework="vapt")
+    syn = [f for f in list(a) + list(i or []) if f.title == INFO]
+    assert syn and syn[0].severity == "INFO" and syn[0].severity_source == ""
+
+
+def test_the_pop_up_selects_and_deselects_all():
+    assert 'id="vapt-severity-select-all" onclick="setAllVaptSeverities(true)"' in HTML
+    assert 'id="vapt-severity-deselect-all" onclick="setAllVaptSeverities(false)"' in HTML
+    fn = _fn("setAllVaptSeverities")
+    assert "cb.checked = !!on" in fn and "_syncVaptSeverityModal()" in fn      # Run follows the ticks
+
+
 def test_the_page_offers_add_only_until_saved():
     box = _fn("refreshVaptRetestChoice")
     assert "const canAddSeverity = unsaved > 0 &&" in box
@@ -520,7 +586,7 @@ def test_run_asks_for_the_severities_all_ticked():
     modal = _fn("openVaptSeverityModal")
     assert 'name="vapt-severity" value="${v}" checked' in modal
     assert [t[0] for t in re.findall(r'\["(\w+)", "(\w+)"\]', JS[JS.index("const VAPT_SEVERITY_TICKS"):][:200])] \
-        == ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+        == ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO", "OTHERS"]
     assert 'id="vapt-severity-modal"' in HTML and 'id="vapt-severity-confirm"' in HTML
 
 
@@ -536,8 +602,19 @@ def test_others_is_an_extra_box_after_total():
     row = row[:row.index('id="count-vapt-others"')]
     labels = re.findall(r'<span class="kpi-label">([^<]+)</span>', row)
     assert labels == ["Critical", "High", "Medium", "Low", "Informational", "Closed", "Total", "Others"]
-    assert 'list = list.filter(isSeverityByTool);' in _fn("renderFindingsList")
+    assert 'list = list.filter(f => isSeverityByTool(f) && !isFindingClosed(f));' in _fn("renderFindingsList")
     assert '"count-vapt-others": othersCount' in JS
+
+
+def test_an_others_finding_is_counted_and_shown_under_others_only():
+    """Not also under Informational or the level the tool gave it (the owner's rule, 2026-10-29)."""
+    stats = _fn("calculateSeverityStats")
+    assert stats.count("if (isSeverityByTool(f)) { othersCount++; return; }") == 2
+    assert stats.index("isFindingClosed(f)") < stats.index("isSeverityByTool(f)") < stats.index("isFindingInformational(f)")
+    rows = _fn("renderFindingsList")
+    assert "isFindingInformational(f) && !isFindingClosed(f) && !isSeverityByTool(f)" in rows
+    assert "severityBand(f.severity) === wanted && !isFindingClosed(f) && !isSeverityByTool(f)" in rows
+    assert 'class="badge vapt-severity-by-tool"' in rows and ">Others</span>" in rows
 
 
 def test_v1_shows_as_a_version_once_saved():

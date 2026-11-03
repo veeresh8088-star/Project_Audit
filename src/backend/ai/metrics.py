@@ -1,7 +1,7 @@
 """
 redis_metrics.py
 ─────────────────────────────────────────────────────────────────────────────
-Redis Live Metrics Helper for AICyberAuditBox Admin Dashboard.
+Redis Live Metrics Helper for AISecurityAuditOps Admin Dashboard.
 
 Stores per-session and global telemetry in Redis so the
 "Live Server Metrics (Redis Stream)" KPI panel is truly real-time.

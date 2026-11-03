@@ -92,11 +92,11 @@ def build():
     doc = SimpleDocTemplate(OUT, pagesize=A4,
                             leftMargin=17 * mm, rightMargin=17 * mm,
                             topMargin=15 * mm, bottomMargin=15 * mm,
-                            title="AICyberAuditBox - Standing Operating Procedure",
+                            title="AISecurityAuditOps - Standing Operating Procedure",
                             author="Dhiware Technologies Pvt Ltd")
     s = []
 
-    s.append(Paragraph("AICyberAuditBox &mdash; Standing Operating Procedure", TITLE))
+    s.append(Paragraph("AISecurityAuditOps &mdash; Standing Operating Procedure", TITLE))
     s.append(Paragraph(
         "How the product is put together, and the order things are done in. "
         "Follow it rather than remember it.", SUB))

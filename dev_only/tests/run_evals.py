@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Automated Evaluation Suite for AICyberAuditBox
+Automated Evaluation Suite for AISecurityAuditOps
 Validates system performance under various scenarios including:
 1. Fully Compliant
 2. Partially Compliant
@@ -496,7 +496,7 @@ def run_eval_test_suite(test_ids=None):
 
 def write_markdown_report(summary):
     md = []
-    md.append("# 📊 AICyberAuditBox - Evaluation Test Suite Report")
+    md.append("# 📊 AISecurityAuditOps - Evaluation Test Suite Report")
     md.append(f"**Date:** {time.strftime('%Y-%m-%d %H:%M:%S')}")
     md.append(f"**Target Model:** `gemma4:e4b` (via local `llama-server.exe`) ")
     md.append("")

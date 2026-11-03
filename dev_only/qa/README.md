@@ -1,4 +1,4 @@
-# dev_only/qa/ — AICyberAuditBox test & pipeline tooling
+# dev_only/qa/ — AISecurityAuditOps test & pipeline tooling
 
 Everything in this folder is **additive**: it tests or scans the running app from the outside.
 Nothing here is imported by `src/`, and nothing here needs to change for the app to keep working.

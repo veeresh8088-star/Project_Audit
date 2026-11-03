@@ -16,7 +16,7 @@ class MarkdownPDF(FPDF):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(148, 163, 184)  # MID_GRAY
         # Left header
-        self.cell(0, 5, "AICyberAuditBox  --  Safety & Controls Evaluation", align="L")
+        self.cell(0, 5, "AISecurityAuditOps  --  Safety & Controls Evaluation", align="L")
         # Right page number
         self.set_x(10)
         self.cell(0, 5, f"Page {self.page_no()}", align="R")
@@ -30,7 +30,7 @@ class MarkdownPDF(FPDF):
         self.set_y(-12)
         self.set_font("Helvetica", "", 7.5)
         self.set_text_color(148, 163, 184)  # MID_GRAY
-        self.cell(0, 6, "CONFIDENTIAL -- AICyberAuditBox Internal Safety Evaluation  |  Page " + str(self.page_no()), align="C")
+        self.cell(0, 6, "CONFIDENTIAL -- AISecurityAuditOps Internal Safety Evaluation  |  Page " + str(self.page_no()), align="C")
 
 def compile_md_to_pdf(md_path, pdf_path):
     if not os.path.exists(md_path):

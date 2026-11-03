@@ -1,4 +1,4 @@
-# PowerShell script to register AICyberAuditBox as a startup task on Windows logon
+# PowerShell script to register AISecurityAuditOps as a startup task on Windows logon
 # This ensures that when you boot the VM and log in (via RDP), the application starts automatically.
 
 $projectDir = $PSScriptRoot

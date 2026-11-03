@@ -14,7 +14,7 @@ class ArchitectureProposalPDF(FPDF):
         self.set_font("Helvetica", "B", 8)
         self.set_text_color(148, 163, 184)
         self.set_xy(10, 3)
-        self.cell(0, 6, "AICyberAuditBox -- Azure High-Core Multi-Instance Architecture", align="L")
+        self.cell(0, 6, "AISecurityAuditOps -- Azure High-Core Multi-Instance Architecture", align="L")
         self.set_xy(0, 3)
         self.cell(200, 6, f"Page {self.page_no()}", align="R")
         self.ln(12)
