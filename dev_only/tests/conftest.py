@@ -66,3 +66,40 @@ _NEEDS_STACK = (
 
 if not os.environ.get("AUDITBOX_STACK_TESTS"):
     collect_ignore.extend(_NEEDS_STACK)
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _vapt_report_template(request, monkeypatch):
+    """The VAPT Word / PDF report is built on the owner's report template
+    (src/backend/reports/vapt_template.py) when "VAPT report Sample.docx" is
+    beside the app -- on the owner's machines and in the image, not in git.
+    The programmatic report it falls back to keeps its own tests: they get no
+    template. A test of the template report asks for it with
+    @pytest.mark.vapt_template."""
+    if request.node.get_closest_marker("vapt_template"):
+        return
+    try:
+        from src.backend.reports import vapt_template
+    except Exception:
+        return
+    monkeypatch.setattr(vapt_template, "template_path", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_libreoffice(request, monkeypatch):
+    """No test starts LibreOffice: the reports' PDF is the built-in layout, as
+    on a machine without it. Since export._soffice_path also looks where the
+    Windows installer puts LibreOffice, a development machine that has it would
+    otherwise render every ISO / VAPT PDF in a test through it -- slower, and a
+    different PDF from the one the tests were written against. Tests that render
+    their PDF from the Word report fake the converter; a test of the lookup
+    itself asks for it with @pytest.mark.soffice_lookup."""
+    if request.node.get_closest_marker("soffice_lookup"):
+        return
+    try:
+        from src.backend.reports import export
+    except Exception:
+        return
+    monkeypatch.setattr(export, "_soffice_path", lambda: None)

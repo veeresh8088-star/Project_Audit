@@ -8432,6 +8432,12 @@ function renderFindingsList() {
                         <label style="font-weight:700; font-size:0.78rem; color:#818cf8; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">🛡️ OWASP Top 10 (2021) Category</label>
                         <span style="font-size:0.78rem; padding:3px 9px; border-radius:6px; background:rgba(99,102,241,0.15); color:#818cf8; border:1px solid rgba(99,102,241,0.3); font-weight:700;">${escapeHtml(owaspCat)}</span>
                     </div>
+                    ${f.owasp_2025 ? `
+                    <div class="finding-detail-row vapt-generic-description" style="margin-bottom: 10px;">
+                        <label style="font-weight:700; font-size:0.78rem; color:#818cf8; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">📘 Generic Description (OWASP Top 10:2025)</label>
+                        <span style="font-size:0.78rem; padding:3px 9px; border-radius:6px; background:rgba(99,102,241,0.15); color:#818cf8; border:1px solid rgba(99,102,241,0.3); font-weight:700;">${escapeHtml(f.owasp_2025)}</span>
+                        <p style="margin:6px 0 0; font-size:0.85rem; line-height:1.45; color:var(--text-main);">${escapeHtml(f.owasp_2025_definition || "")}</p>
+                    </div>` : ""}
 
                     ${_riskCategory ? `
                     <div class="finding-detail-row" style="margin-bottom: 10px;">

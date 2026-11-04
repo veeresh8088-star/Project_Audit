@@ -26,7 +26,7 @@ def test_the_page_the_logo_and_the_knowledge_are_where_they_are_named():
     assert os.path.isfile(os.path.join(paths.LOGO_DIR, "shield_logo.png"))
     for name in ("cisa_kev.json", "cwe_mitigations.json", "pqc_oem_readiness.json", "pqc_x509_oids.json",
                  "iana_tls_ciphersuites.json", "liboqs_algorithms.json", "cwe_nist_mappings.json",
-                 "nist_knowledge.json", "iso27001_knowledge.json", "pqc_knowledge.json"):
+                 "nist_knowledge.json", "iso27001_knowledge.json", "pqc_knowledge.json", "owasp_top10_2025.json"):
         assert os.path.isfile(os.path.join(paths.KNOWLEDGE_DIR, name)), name
 
 

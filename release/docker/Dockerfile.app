@@ -169,6 +169,11 @@ COPY config/ /app/config/
 # already-excluded directory); the file is byte-identical either way and the
 # code's own fallback loop already tries this path second.
 COPY ["Sample report.docx", "/app/Sample report.docx"]
+# The VAPT report's template (src/backend/reports/vapt_template.py): every VAPT
+# Word / PDF report is this document from page 2 on. Like the ISO template it
+# is not in git; it must be beside this Dockerfile's context when the image is
+# built, or the build stops here rather than ship the plainer report unseen.
+COPY ["VAPT report Sample.docx", "/app/VAPT report Sample.docx"]
 COPY release/docker/wait_for_postgres.py /app/docker/wait_for_postgres.py
 COPY release/docker/generate_secrets.sh /app/docker/generate_secrets.sh
 RUN chmod +x /app/docker/generate_secrets.sh

@@ -144,6 +144,14 @@ src/backend/security/licence_check.py  Ed25519 licence verify; frameworks + seat
                                 unless AUDITBOX_ENFORCE_ENTITLEMENTS=1
 src/backend/ai/sizing.py        cores/RAM -> -np, shared KV pool, concurrency
 src/backend/reports/export.py   PDF / DOCX / CSV exports
+src/backend/reports/vapt_template.py  VAPT Word/PDF = "VAPT report Sample.docx" (repo root, gitignored,
+                                COPYd by Dockerfile.app) from page 2 on, page 1 the app's cover; PDF via
+                                LibreOffice (found under Program Files on Windows too: export._soffice_path).
+                                Tests get the programmatic report unless marked vapt_template, and never
+                                start LibreOffice unless marked soffice_lookup (conftest.py fixtures)
+src/backend/vapt/owasp2025.py   a finding's OWASP Top 10:2025 category + OWASP's first sentence for it
+                                (knowledge/owasp_top10_2025.json, CC BY-SA 4.0: the report credits OWASP
+                                once, at its end); none when nothing names the class -- never a guess
 src/backend/shared/paths.py     every folder the app reads data from, named once
 src/database/db.py              ShaktiDB; every URL built by _shakthidb_url()
 config/licence_public.pem       licence verifying key (ships; cannot mint)

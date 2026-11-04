@@ -683,8 +683,11 @@ def _vapt_overview_sentence(open_cnt, info_cnt, closed_cnt, retest=False):
     if closed_cnt:
         rest.append(f"{closed_cnt} closed finding(s)" if retest
                     else f"{closed_cnt} finding(s) the report records as closed")
-    return (f"Based on the assessment, {open_cnt} open vulnerabilities have been found in the target scope "
-            f"which are categorized as follows" + (", with " + " and ".join(rest) if rest else "") + ":")
+    # "1 open vulnerabilities have been found ... which are" -- one is singular.
+    found = ("1 open vulnerability has been found in the target scope which is" if open_cnt == 1 else
+             f"{open_cnt} open vulnerabilities have been found in the target scope which are")
+    return (f"Based on the assessment, {found} categorized as follows"
+            + (", with " + " and ".join(rest) if rest else "") + ":")
 
 
 def _known_exploited_line(cves):
@@ -3528,6 +3531,88 @@ def _docx_update_fields_on_open(doc):
         settings.append(el)
 
 
+def _vapt_docx_cover(doc, doc_title, target_client, auditor_firm, auditor_address, auditor_email, logo_path):
+    """The VAPT report's cover page, added at the end of `doc` and ended by a
+    page break: the report's title, its client, the logo and the date, and the
+    firm's offices along the foot of the page. The Word report built here and
+    the one built on the VAPT report template (vapt_template.py) share it."""
+    from docx.shared import Pt, RGBColor, Cm
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from datetime import datetime
+
+    hdr_table = doc.add_table(rows=1, cols=3)
+    hdr_table.autofit = False
+    col_widths = [Cm(5.5), Cm(5.5), Cm(5)]
+    for row in hdr_table.rows:
+        for idx, width in enumerate(col_widths):
+            row.cells[idx].width = width
+    c1, c2, c3 = hdr_table.rows[0].cells
+    c1.paragraphs[0].add_run(f"Registered Office:\n{auditor_firm}\n{auditor_address}").font.size = Pt(7.5)
+    c2.paragraphs[0].add_run(f"Corporate Office:\n{auditor_firm}\n{auditor_address}").font.size = Pt(7.5)
+    c3.paragraphs[0].add_run(
+        f"Report Submitted by:\n{auditor_firm}\n{auditor_address}\nEmail: {auditor_email}").font.size = Pt(7.5)
+    for cell in (c1, c2, c3):
+        cell.paragraphs[0].paragraph_format.space_before = Pt(4)
+
+    # The offices stand along the foot of the page under a light rule, as on
+    # the PDF cover; they were the first lines of the page. The table floats at
+    # the bottom of the text area (Word: Table Properties > Positioning,
+    # vertical "Bottom" relative to "Margin"), so a longer title or a taller
+    # logo does not move it.
+    tbl_pr = hdr_table._tbl.tblPr
+    place = OxmlElement("w:tblpPr")
+    for key, val in (("leftFromText", "0"), ("rightFromText", "0"), ("topFromText", "0"),
+                     ("bottomFromText", "0"), ("vertAnchor", "margin"), ("horzAnchor", "margin"),
+                     ("tblpXSpec", "center"), ("tblpYSpec", "bottom")):
+        place.set(qn(f"w:{key}"), val)
+    tbl_pr.insert_element_before(place, "w:tblOverlap", "w:bidiVisual", "w:tblStyleRowBandSize",
+                                 "w:tblStyleColBandSize", "w:tblW", "w:jc", "w:tblCellSpacing", "w:tblInd",
+                                 "w:tblBorders", "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook",
+                                 "w:tblCaption", "w:tblDescription")
+    borders = OxmlElement("w:tblBorders")
+    rule = OxmlElement("w:top")
+    for key, val in (("val", "single"), ("sz", "6"), ("space", "0"), ("color", "C8C8C8")):
+        rule.set(qn(f"w:{key}"), val)
+    borders.append(rule)
+    tbl_pr.insert_element_before(borders, "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook",
+                                 "w:tblCaption", "w:tblDescription")
+
+    title_p = doc.add_paragraph()
+    title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    # Where the title stood below the offices, so only the offices move.
+    title_p.paragraph_format.space_before = Pt(160)
+    title_run = title_p.add_run(doc_title)
+    title_run.bold = True
+    title_run.font.name = "Arial"
+    title_run.font.size = Pt(20)
+    title_run.font.color.rgb = RGBColor(15, 23, 42)
+
+    client_p = doc.add_paragraph()
+    client_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    client_p.paragraph_format.space_after = Pt(40)
+    client_run = client_p.add_run(f"For: {target_client}")
+    client_run.bold = True
+    client_run.font.name = "Arial"
+    client_run.font.size = Pt(13)
+    client_run.font.color.rgb = RGBColor(71, 85, 105)
+
+    if logo_path and os.path.exists(logo_path):
+        logo_p = doc.add_paragraph()
+        logo_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        logo_p.add_run().add_picture(logo_path, width=Cm(4))
+
+    doc.add_paragraph().paragraph_format.space_before = Pt(40)
+    date_p = doc.add_paragraph()
+    date_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    date_run = date_p.add_run(f"Submitted on: {datetime.now().strftime('%d-%B-%Y')}")
+    date_run.font.size = Pt(9.5)
+    date_run.font.color.rgb = RGBColor(100, 116, 139)
+
+    doc.add_page_break()
+
+
 def _export_vapt_docx(session_title, findings, resolved_list, status, comments="", custom_logo=None, metadata=None):
     from docx import Document
     from docx.shared import Pt, RGBColor, Cm
@@ -3594,61 +3679,7 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
     scope_type, doc_title = _vapt_scope(findings, session_title)
 
     # 1. COVER PAGE (Page 1)
-    # Header Information Table
-    hdr_table = doc.add_table(rows=1, cols=3)
-    hdr_table.autofit = False
-    
-    col_widths = [Cm(5.5), Cm(5.5), Cm(5)]
-    for row in hdr_table.rows:
-        for idx, width in enumerate(col_widths):
-            row.cells[idx].width = width
-            
-    c1, c2, c3 = hdr_table.rows[0].cells
-    
-    p1 = c1.paragraphs[0]
-    p1.add_run(f"Registered Office:\n{auditor_firm}\n{auditor_address}").font.size = Pt(7.5)
-    
-    p2 = c2.paragraphs[0]
-    p2.add_run(f"Corporate Office:\n{auditor_firm}\n{auditor_address}").font.size = Pt(7.5)
-    
-    p3 = c3.paragraphs[0]
-    p3.add_run(f"Report Submitted by:\n{auditor_firm}\n{auditor_address}\nEmail: {auditor_email}").font.size = Pt(7.5)
-    
-    doc.add_paragraph().add_run("\n" + "_" * 60 + "\n").font.color.rgb = _rgb(200, 200, 200)
-    
-    # Validation Title
-    title_p = doc.add_paragraph()
-    title_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    title_p.paragraph_format.space_before = Pt(60)
-    title_run = title_p.add_run(doc_title)
-    title_run.bold = True
-    title_run.font.name = "Arial"
-    title_run.font.size = Pt(20)
-    title_run.font.color.rgb = _rgb(15, 23, 42)
-    
-    client_p = doc.add_paragraph()
-    client_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    client_p.paragraph_format.space_after = Pt(40)
-    client_run = client_p.add_run(f"For: {target_client}")
-    client_run.bold = True
-    client_run.font.name = "Arial"
-    client_run.font.size = Pt(13)
-    client_run.font.color.rgb = _rgb(71, 85, 105)
-    
-    # Logo
-    if logo_path and os.path.exists(logo_path):
-        logo_p = doc.add_paragraph()
-        logo_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        logo_p.add_run().add_picture(logo_path, width=Cm(4))
-        
-    doc.add_paragraph().paragraph_format.space_before = Pt(40)
-    date_p = doc.add_paragraph()
-    date_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    date_run = date_p.add_run(f"Submitted on: {datetime.now().strftime('%d-%B-%Y')}")
-    date_run.font.size = Pt(9.5)
-    date_run.font.color.rgb = _rgb(100, 116, 139)
-    
-    doc.add_page_break()
+    _vapt_docx_cover(doc, doc_title, target_client, auditor_firm, auditor_address, auditor_email, logo_path)
 
     # 2. DOCUMENT CONTROL & SUBMISSION DETAILS (Page 2)
     p = doc.add_paragraph()
@@ -5819,6 +5850,18 @@ def export_docx_report(session_title, findings, resolved_list, status, comments=
         return _export_pqc_docx(session_title, findings, resolved_list, status, comments, custom_logo=custom_logo, metadata=metadata)
 
     if is_vapt:
+        # The owner's VAPT report template (vapt_template.py), page 1 the app's
+        # cover; the programmatic report when the template is not here.
+        try:
+            from src.backend.reports import vapt_template as _vt
+            _on_template = _vt.build(session_title, findings, resolved_list, status, comments,
+                                     custom_logo=custom_logo, metadata=metadata)
+        except Exception as _vt_err:
+            print(f"[REPORT EXPORT] VAPT report template failed ({type(_vt_err).__name__}: {_vt_err}); "
+                  f"the standard report is used.", flush=True)
+            _on_template = None
+        if _on_template:
+            return _on_template
         return _export_vapt_docx(session_title, findings, resolved_list, status, comments, custom_logo=custom_logo, metadata=metadata)
 
     # ── ISO: Use Sample report.docx template ──────────────────────────────────
@@ -6360,6 +6403,22 @@ def export_docx_report(session_title, findings, resolved_list, status, comments=
     return buf.read()
 
 
+def _soffice_path():
+    """LibreOffice's command: on the PATH (the image), else where its Windows
+    installer puts it -- which is not on the PATH, so a Windows machine with
+    LibreOffice installed still got the plainer PDF."""
+    import shutil as _shutil
+    found = _shutil.which("soffice") or _shutil.which("libreoffice")
+    if found or os.name != "nt":
+        return found
+    for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):
+        base = os.environ.get(var)
+        cand = os.path.join(base, "LibreOffice", "program", "soffice.exe") if base else ""
+        if cand and os.path.isfile(cand):
+            return cand
+    return None
+
+
 def _docx_bytes_to_pdf(docx_bytes, timeout=180):
     """Renders a DOCX to PDF with LibreOffice. Returns bytes, or None.
 
@@ -6382,7 +6441,7 @@ def _docx_bytes_to_pdf(docx_bytes, timeout=180):
     import subprocess as _subprocess
     import tempfile as _tempfile
 
-    soffice = _shutil.which("soffice") or _shutil.which("libreoffice")
+    soffice = _soffice_path()
     if not soffice:
         return None
 
@@ -6476,6 +6535,18 @@ def _export_pdf_report(session_title, findings, resolved_list, status, comments=
                     break
 
     if is_vapt:
+        # The Word report on the owner's template, rendered: one document in
+        # both formats. Without the template or LibreOffice, the PDF layout.
+        try:
+            from src.backend.reports import vapt_template as _vt
+            _on_template = _vt.build(session_title, findings, resolved_list, status, comments,
+                                     custom_logo=custom_logo, metadata=metadata, pdf=True)
+        except Exception as _vt_err:
+            print(f"[REPORT EXPORT] VAPT report template failed ({type(_vt_err).__name__}: {_vt_err}); "
+                  f"the standard PDF is used.", flush=True)
+            _on_template = None
+        if _on_template:
+            return _on_template
         return _export_vapt_pdf(session_title, findings, resolved_list, status, comments, custom_logo=custom_logo, metadata=metadata)
 
     # ── ISO: render the same branded template the DOCX uses ──────────────────
