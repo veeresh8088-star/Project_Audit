@@ -107,6 +107,10 @@ def test_vapt_export_draws_a_logo_with_nothing_uploaded(tmp_path, monkeypatch):
     """End to end: the export that 500'd now renders, and renders branded."""
     empty = str(tmp_path / "assets")
     os.makedirs(empty)
+    # The data volume itself is empty too: a logo uploaded on this machine
+    # (data/assets/custom_company_logo.png) is used before the default, so the
+    # default was never asked for and this failed wherever someone had uploaded one.
+    monkeypatch.setattr(rx._paths, "ASSETS_DIR", empty)
     drawn = []
 
     _real = rx._default_auditor_logo

@@ -179,16 +179,57 @@ def test_iso_pdf_falls_back_when_no_converter(monkeypatch):
     assert bytes(out[:4]) == b"%PDF", "fallback did not produce a PDF"
 
 
-def test_docx_to_pdf_returns_none_without_soffice(monkeypatch):
-    """No converter on PATH is a None, not an exception.
+def _no_program_files(monkeypatch, tmp_path):
+    """Where the Windows installer would put LibreOffice: an empty folder."""
+    for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):
+        monkeypatch.setenv(var, str(tmp_path))
 
-    _docx_bytes_to_pdf imports shutil inside the function, which binds the same
+
+@pytest.mark.soffice_lookup
+def test_docx_to_pdf_returns_none_without_soffice(monkeypatch, tmp_path):
+    """No converter on PATH, nor where Windows installs it, is a None, not an
+    exception.
+
+    _soffice_path imports shutil inside the function, which binds the same
     module object -- so patching shutil.which here reaches it.
     """
     import shutil
 
     monkeypatch.setattr(shutil, "which", lambda _name: None)
+    _no_program_files(monkeypatch, tmp_path)
+    assert rx._soffice_path() is None
     assert rx._docx_bytes_to_pdf(b"PK\x03\x04 not really a docx") is None
+
+
+@pytest.mark.soffice_lookup
+def test_soffice_on_the_path_is_used(monkeypatch):
+    import shutil
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/soffice" if name == "soffice" else None)
+    assert rx._soffice_path() == "/usr/bin/soffice"
+
+
+@pytest.mark.soffice_lookup
+def test_soffice_is_found_where_the_windows_installer_puts_it(monkeypatch, tmp_path):
+    """LibreOffice's Windows installer does not add it to the PATH: a machine
+    with it installed still printed the plainer PDF until the lookup also
+    looked under Program Files."""
+    import shutil
+
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.setattr(rx.os, "name", "nt")
+    _no_program_files(monkeypatch, tmp_path / "empty")
+    exe = tmp_path / "pf" / "LibreOffice" / "program" / "soffice.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "pf"))
+    assert rx._soffice_path() == str(exe)
+
+
+def test_tests_do_not_start_libreoffice():
+    """conftest's _no_libreoffice: without the soffice_lookup mark there is no
+    converter, so no test renders a PDF through a LibreOffice it happens to find."""
+    assert rx._soffice_path() is None
 
 
 def _template_on_disk():

@@ -128,6 +128,14 @@ def test_the_overview_sentence_reads_right_with_any_counts(info, closed, tail):
     assert _vapt_overview_sentence(4, info, closed).endswith(tail)
 
 
+def test_one_open_vulnerability_is_singular():
+    """It read "1 open vulnerabilities have been found ... which are"."""
+    from src.backend.reports.export import _vapt_overview_sentence
+    assert _vapt_overview_sentence(1, 0, 0) == ("Based on the assessment, 1 open vulnerability has been found in "
+                                                "the target scope which is categorized as follows:")
+    assert _vapt_overview_sentence(0, 0, 0).startswith("Based on the assessment, 0 open vulnerabilities have")
+
+
 # -- the page -----------------------------------------------------------------
 
 def _src():

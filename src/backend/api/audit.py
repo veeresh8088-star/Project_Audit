@@ -2879,6 +2879,13 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                     result[-1]["owasp_category"] = _vapt_owasp(
                         {"cve_list": _sf["cve_list"], "category": f.category or ""},
                         f.control_name or "", f.description or "")
+                    # Its OWASP Top 10:2025 category and OWASP's sentence for
+                    # it, as the report's Vulnerability Name cell shows them;
+                    # none where nothing names its class (vapt/owasp2025.py).
+                    from src.backend.vapt import owasp2025
+                    _gen = owasp2025.classify(_sf["cve_list"], f.control_name or "")
+                    result[-1]["owasp_2025"] = _gen["label"] if _gen else ""
+                    result[-1]["owasp_2025_definition"] = _gen["definition"] if _gen else ""
                     result[-1]["confidence"] = _sf["confidence"]
                     # The scanner fields as stored, for the card and the Modify
                     # dialog. Raw: no file-name fallback for the target (the card
@@ -6052,14 +6059,30 @@ def api_export_pdf(
                     )
                 else:
                     from src.backend.reports.export import _export_vapt_pdf
-                    pdf_bytes = _export_vapt_pdf(
-                        session_title=report.framework or "VAPT Audit Report",
-                        findings=findings_mapped,
-                        resolved_list=resolved_list,
-                        status=report.status or "Completed",
-                        comments="Lead auditor generated report",
-                        metadata=meta_dict
-                    )
+                    # The Word report on the owner's VAPT template, rendered, with
+                    # the Word report's own title: one document in both formats
+                    # (reports/vapt_template.py). The PDF layout below when the
+                    # template or LibreOffice is not here.
+                    pdf_bytes = None
+                    try:
+                        from src.backend.reports import vapt_template as _vt
+                        pdf_bytes = _vt.build(
+                            session_title=(report.session_title or report.framework or "Audit Report"),
+                            findings=findings_mapped, resolved_list=resolved_list,
+                            status=report.status or "Completed", comments="Lead auditor generated report",
+                            metadata=meta_dict, pdf=True)
+                    except Exception as _vt_err:
+                        print(f"[REPORT EXPORT] VAPT report template failed ({type(_vt_err).__name__}: "
+                              f"{_vt_err}); the standard PDF is used.", flush=True)
+                    if not pdf_bytes:
+                        pdf_bytes = _export_vapt_pdf(
+                            session_title=report.framework or "VAPT Audit Report",
+                            findings=findings_mapped,
+                            resolved_list=resolved_list,
+                            status=report.status or "Completed",
+                            comments="Lead auditor generated report",
+                            metadata=meta_dict
+                        )
             else:
                 from src.backend.reports.export import export_pdf_report
                 # Same as the DOCX above: the session's own name heads the report,
