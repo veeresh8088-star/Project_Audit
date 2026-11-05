@@ -152,6 +152,17 @@ src/backend/reports/vapt_template.py  VAPT Word/PDF = "VAPT report Sample.docx" 
 src/backend/vapt/owasp2025.py   a finding's OWASP Top 10:2025 category + OWASP's first sentence for it
                                 (knowledge/owasp_top10_2025.json, CC BY-SA 4.0: the report credits OWASP
                                 once, at its end); none when nothing names the class -- never a guess
+src/backend/vapt/parsers/pqc_parser.py  the PQC scan, deterministic: each algorithm's role (key exchange,
+                                signature ...), whether the evidence turns it off ("!MD5", "-TLSv1",
+                                disabledAlgorithms), severity by role + exposure (only key exchange is
+                                harvest-now-decrypt-later), one finding per algorithm per asset, one
+                                "PQC Readiness Gap" per TLS service. Golden pack: dev_only/tests/fixtures/pqc
+                                (13 configs + expected_findings.json, test_pqc_lead_auditor.py)
+src/backend/vapt/pqc_fixes.py   a PQC finding's recommendation + developer steps, by role and platform;
+                                states only versions/settings that were checked (dated in its docstring)
+src/backend/vapt/pqc_refs.py    PQC knowledge in one place: CWE + standards per finding
+                                (cwe_nist_mappings.json), control coverage (pqc_knowledge.json's questions
+                                answered from the findings), OEM table, OWASP A02:2021 / A04:2025
 src/backend/shared/paths.py     every folder the app reads data from, named once
 src/database/db.py              ShaktiDB; every URL built by _shakthidb_url()
 config/licence_public.pem       licence verifying key (ships; cannot mint)

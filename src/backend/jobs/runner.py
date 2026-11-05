@@ -3176,13 +3176,20 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 _existing_report = (None if (_retest or _add_compare) else
                                     _db_seed.query(AuditReport).filter(AuditReport.session_id == bg_key).first())
                 if _existing_report:
-                    _existing_keys = _db_seed.query(Finding.dedup_key).filter(
+                    _existing_keys = _db_seed.query(Finding.dedup_key, Finding.source_tool, Finding.control_name,
+                                                    Finding.target).filter(
                         Finding.report_id == _existing_report.id,
                         Finding.dedup_key.isnot(None)
                     ).all()
-                    for (_ek,) in _existing_keys:
+                    for (_ek, _etool, _ename, _etarget) in _existing_keys:
                         if _ek:
                             _seen_dedup_keys.add(_ek)
+                        # A PQC finding saved before its key became the
+                        # algorithm (finding_schema.Finding.dedup_key): the key
+                        # it has now, so a re-scan does not add it again.
+                        if (_etool or "") == "PQC-Scan" and _ename:
+                            _seen_dedup_keys.add(f"pqc:{_ename.strip().lower()}|target:"
+                                                 f"{(_etarget or '').strip().lower()}"[:480])
                 _db_seed.close()
         except Exception as _seed_err:
             print(f"[VAPT DEDUP] Failed to pre-seed existing dedup keys: {_seed_err}", flush=True)
@@ -3757,13 +3764,18 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 # Not a closed finding: it is fixed, needs no fix text, and what
                 # the model wrote would be saved as the report's own advice.
                 # (The dicts are shared, so the open ones are enriched in place.)
-                # VAPT: the recommendation and developer steps as points. PQC
-                # keeps the prose it had. Not a finding read from a written
-                # report: its recommendation is the tester's, kept as written.
-                enrich_remediations([f for f in all_findings if f.get("status") != "Closed" and not f.get("as_written")],
+                # VAPT and PQC: the recommendation and developer steps as
+                # points. PQC with its own prompt, given what the scanner
+                # verified (role, replacement standard, platform) and the
+                # control's guidance (pqc_knowledge.json). Quantum-safe
+                # findings need no fix and are not sent. Not a finding read
+                # from a written report: its recommendation is the tester's.
+                _is_pqc_run = _dispatch_framework == "pqc"
+                enrich_remediations([f for f in all_findings if f.get("status") != "Closed" and not f.get("as_written")
+                                     and not (_is_pqc_run and str(f.get("quantum_status") or "").upper() == "SAFE")],
                                     model=_model, session_id=bg_key,
                                     progress_cb=_enrich_progress,
-                                    pointwise=(_dispatch_framework == "vapt"))
+                                    pointwise=(_dispatch_framework in ("vapt", "pqc")), pqc=_is_pqc_run)
 
                 # Report a partial or total enrichment failure. Without this the
                 # auditor ticks "AI recommendations", waits, and receives the

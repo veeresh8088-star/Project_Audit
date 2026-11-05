@@ -5564,6 +5564,9 @@ function isSeverityByTool(f) {
 // on. Every other session has no versions and none of this shows.
 let vaptRounds = [];
 let vaptRoundsSession = null;
+// A PQC session's control coverage: each control PQC-1 to PQC-12 with the
+// knowledge file's two questions answered from the findings (findings API).
+let pqcCoverage = [];
 let vaptViewRound = null;
 let vaptRetestFilter = "";
 let vaptAllFindings = [];
@@ -5583,6 +5586,7 @@ function setSessionFindings(data, sessionId) {
         vaptRoundsSession = sessionId;
     }
     vaptRounds = (isVaptOnlySession() && Array.isArray(data.vapt_rounds)) ? data.vapt_rounds : [];
+    pqcCoverage = Array.isArray(data.pqc_coverage) ? data.pqc_coverage : [];
     if (before >= 0 && vaptRounds.length > before) { vaptViewRound = null; vaptRetestFilter = ""; }
     vaptAllFindings = findingsList;
     if (!vaptRetestActive()) { vaptViewRound = null; vaptRetestFilter = ""; }
@@ -7876,6 +7880,36 @@ function renderPqcSummaryPanel(allFindings) {
             </div>
         </div>`;
 
+    // Control coverage: the knowledge file's two questions per control,
+    // answered from this session's findings (pqcCoverage, from the API).
+    if (Array.isArray(pqcCoverage) && pqcCoverage.length) {
+        const _stColor = st => st === "Assessed" ? "#2563eb" : (st === "Manual review" ? "#7c3aed" : "#b45309");
+        const covRows = pqcCoverage.map(r => {
+            const qa = (r.questions || []).map(q => `<li style="margin:2px 0;"><span style="color:var(--text-muted);">${escapeHtml(q.question || "")}</span><br><b>${escapeHtml(q.answer || "")}</b></li>`).join("");
+            return `<tr class="pqc-coverage-row" style="border-bottom:1px solid var(--border-color, rgba(148,163,184,0.15));vertical-align:top;">
+                <td style="padding:6px 10px;font-size:0.80rem;font-weight:700;white-space:nowrap;">${escapeHtml(r.control || "")}</td>
+                <td style="padding:6px 10px;font-size:0.80rem;">${escapeHtml(r.label || "")}<ul style="margin:4px 0 0 16px;padding:0;font-size:0.76rem;">${qa}</ul>${r.guidance ? `<p style="margin:4px 0 0;font-size:0.74rem;color:var(--text-muted);"><b>Guidance:</b> ${escapeHtml(r.guidance)}</p>` : ""}</td>
+                <td style="padding:6px 10px;font-size:0.78rem;font-weight:800;color:${_stColor(r.status)};white-space:nowrap;">${escapeHtml(r.status || "")}</td>
+                <td style="padding:6px 10px;font-size:0.78rem;color:var(--text-muted);">${escapeHtml(r.result || "")}</td>
+            </tr>`;
+        }).join("");
+        const cov = document.createElement("div");
+        cov.id = "pqc-coverage";
+        cov.style.cssText = "grid-column:1 / -1;padding:14px 16px;border-top:1px solid var(--border-color, rgba(148,163,184,0.2));";
+        cov.innerHTML = `<p style="margin:0 0 10px 0;font-size:0.80rem;font-weight:800;color:var(--primary, #2563eb);text-transform:uppercase;letter-spacing:0.6px;">Control Coverage (PQC-1 to PQC-12)</p>
+            <table style="width:100%;border-collapse:collapse;">
+                <thead><tr style="background:rgba(37,99,235,0.07);">
+                    <th style="padding:6px 10px;font-size:0.76rem;text-align:left;">Control</th>
+                    <th style="padding:6px 10px;font-size:0.76rem;text-align:left;">What the auditor asks, answered from the evidence</th>
+                    <th style="padding:6px 10px;font-size:0.76rem;text-align:left;">Status</th>
+                    <th style="padding:6px 10px;font-size:0.76rem;text-align:left;">Result</th>
+                </tr></thead>
+                <tbody>${covRows}</tbody>
+            </table>`;
+        const body = panel.querySelector("#pqc-panel-body");
+        if (body) body.appendChild(cov);
+    }
+
     // Insert panel before the findings container
     const container2 = document.getElementById("findings-container");
     if (container2 && container2.parentNode) {
@@ -8321,7 +8355,7 @@ function renderFindingsList() {
                            border:1px solid rgba(239,68,68,0.3); font-weight:700;
                            text-decoration:none; margin-right:4px;" title="View on NVD">${escapeHtml(cve)} ↗</a>`
                     + kevBadgeHtml(_kevByCve[String(cve).toUpperCase()])).join("")
-                : `<span style="font-size:0.74rem; padding:2px 8px; border-radius:4px; background:rgba(148,163,184,0.12); color:var(--text-muted); border:1px solid rgba(148,163,184,0.25); font-weight:600;">No CVE — application-specific finding</span>`;
+                : `<span style="font-size:0.74rem; padding:2px 8px; border-radius:4px; background:rgba(148,163,184,0.12); color:var(--text-muted); border:1px solid rgba(148,163,184,0.25); font-weight:600;">${isPqcFinding(f) ? "No CVE assigned (none is published for this weakness)" : "No CVE — application-specific finding"}</span>`;
 
             let vectorHint = "";
             if (_cvssVec) {
@@ -8504,6 +8538,7 @@ function renderFindingsList() {
                         ${(_riskScore !== null && !isNaN(_riskScore)) ? `<p style="margin:6px 0 0 0; font-size:0.78rem;"><span style="font-weight:700; color:${_riskColor};">Risk Score: ${escapeHtml(String(_riskScore))}/100${_riskBand ? ` (${escapeHtml(_riskBand)})` : ""}</span></p>` : ""}
                         ${_businessPriority ? `<p style="margin:4px 0 0 0; font-size:0.78rem;"><span style="font-weight:700; color:${_bpColor};">Business Priority: ${escapeHtml(_businessPriority)}</span></p>` : ""}
                         ${_oemProduct ? `<p style="margin:4px 0 0 0; font-size:0.78rem; color:var(--text-primary);"><span style="font-weight:700;">OEM Product / Readiness:</span> ${escapeHtml(_oemProduct)}${_oemReadiness ? `: ${escapeHtml(_oemReadiness)}` : ""}</p>` : ""}
+                        ${(Array.isArray(f.pqc_standards) && f.pqc_standards.length) ? `<div class="pqc-standards" style="margin:6px 0 0 0; font-size:0.76rem; color:var(--text-main);"><span style="font-weight:700;">References:</span><ul style="margin:2px 0 0 16px; padding:0;">${f.pqc_standards.map(r => `<li>${escapeHtml(r)}</li>`).join("")}</ul></div>` : ""}
                         ${_migrationDepFlag ? `<p style="margin:6px 0 0 0; font-size:0.78rem; color:#ef4444; font-weight:700;">⚠ Migration Dependency: downstream system also quantum-vulnerable</p>${_dependencyChain ? `<p style="margin:2px 0 0 0; font-size:0.76rem; color:var(--text-muted);">${escapeHtml(_dependencyChain)}</p>` : ""}` : ""}
                     </div>`;
                 })() : ""}
@@ -8549,7 +8584,7 @@ function renderFindingsList() {
                             <label style="font-weight:700; font-size:0.78rem; color:#3b82f6; text-transform:uppercase; letter-spacing:0.5px;">🔧 Recommended Remediation & Action</label>
                             <button type="button" onclick="navigator.clipboard.writeText(${_vRem ? vaptCopyArg(_remed) : `'${safeRemedForClick}'`}); showToastBanner('Remediation script copied to clipboard!');" style="padding:2px 8px; font-size:0.72rem; border-radius:4px; border:1px solid rgba(59,130,246,0.4); background:rgba(59,130,246,0.1); color:#3b82f6; font-weight:700; cursor:pointer;">📋 Copy Fix Command</button>
                         </div>
-                        <div style="margin:0;">${_vRem ? formatVaptRecommendation(_remed, '#2563eb') : formatRemediationSteps(_remed, '#2563eb')}</div>
+                        <div style="margin:0;">${(_vRem || (isPqc && /^\s*-\s/m.test(_remed))) ? formatVaptRecommendation(_remed, '#2563eb') : formatRemediationSteps(_remed, '#2563eb')}</div>
                     </div>`}
 
                     ${(_remedActionable && _remedActionable !== _remed) ? `

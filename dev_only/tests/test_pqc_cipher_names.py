@@ -4,8 +4,10 @@
 Found checking the PQC scan end to end:
   * an IANA suite name ("TLS_RSA_WITH_AES_128_CBC_SHA") gave no finding at all:
     "_" is a word character, so "\\bRSA\\b" and the rest never matched inside it;
-  * the OpenSSL names' HMAC-SHA1 and CBC mode ("DHE-RSA-AES128-SHA",
-    "AES256-SHA") were not flagged, though both are in the parser's WEAK list;
+  * the OpenSSL names' CBC mode ("DHE-RSA-AES128-SHA", "AES256-SHA") was not
+    flagged. (Their "-SHA" is the suite's HMAC-SHA1 MAC, not the SHA-1 hash:
+    the CBC finding says so rather than a SHA-1 finding of its own; and a
+    suite with no key-exchange prefix is static RSA key exchange.)
   * a certificate's "RSA Public-Key: (2048 bit)" (OpenSSL 1.1) was "RSA
     (unspecified key size)", and OpenSSL 3's "rsaEncryption" / "Public-Key:
     (4096 bit)" gave nothing;
@@ -27,10 +29,10 @@ def _names(text):
 
 
 @pytest.mark.parametrize("line, expected", [
-    ("ssl_ciphers TLS_RSA_WITH_AES_128_CBC_SHA;", {"RSA", "AES-128", "CBC-mode cipher", "SHA-1"}),
+    ("ssl_ciphers TLS_RSA_WITH_AES_128_CBC_SHA;", {"Static RSA key exchange", "AES-128", "CBC-mode cipher"}),
     ("ssl_ciphers TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384;", {"ECDHE", "RSA", "AES-256-GCM", "SHA-384"}),
-    ("ssl_ciphers DHE-RSA-AES128-SHA;", {"DHE", "RSA", "AES-128", "CBC-mode cipher", "SHA-1"}),
-    ("ssl_ciphers AES256-SHA;", {"AES-256", "CBC-mode cipher", "SHA-1"}),
+    ("ssl_ciphers DHE-RSA-AES128-SHA;", {"DHE", "RSA", "AES-128", "CBC-mode cipher"}),
+    ("ssl_ciphers AES256-SHA;", {"Static RSA key exchange", "AES-256", "CBC-mode cipher"}),
     ("ssl_ciphers ECDHE-RSA-AES256-SHA384;", {"ECDHE", "RSA", "AES-256", "SHA-384", "CBC-mode cipher"}),
 ])
 def test_cipher_suite_names_are_read_in_full(line, expected):

@@ -13,7 +13,7 @@ from pypdf import PdfReader
 
 from src.backend.reports import export as rx
 
-STANDARD = "Assets using these algorithms are exposed to the 'Harvest Now, Decrypt Later' (HNDL) threat"
+STANDARD = "Their key exchanges are exposed to 'Harvest Now, Decrypt Later' (HNDL)"
 NARR = {"overview": "The posture is mixed: two quantum-safe implementations and RSA2048 on portal_cert.txt.",
         "recommendations": "Replace RSA2048 with ML-DSA-65 (FIPS 204). Migrate X25519 to ML-KEM (FIPS 203)."}
 FINDINGS = [dict(control_id="PQC-1", control_name="Quantum-Vulnerable Algorithm Detected: RSA2048", severity="CRITICAL",

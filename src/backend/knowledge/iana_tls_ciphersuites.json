@@ -9,7 +9,8 @@
     "recommended": "N",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "0001": {
     "name": "TLS_RSA_WITH_NULL_MD5",
@@ -21,7 +22,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "0002": {
     "name": "TLS_RSA_WITH_NULL_SHA",
@@ -33,7 +35,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "0003": {
     "name": "TLS_RSA_EXPORT_WITH_RC4_40_MD5",
@@ -45,7 +48,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0004": {
     "name": "TLS_RSA_WITH_RC4_128_MD5",
@@ -57,7 +61,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0005": {
     "name": "TLS_RSA_WITH_RC4_128_SHA",
@@ -69,7 +74,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0006": {
     "name": "TLS_RSA_EXPORT_WITH_RC2_CBC_40_MD5",
@@ -81,7 +87,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0007": {
     "name": "TLS_RSA_WITH_IDEA_CBC_SHA",
@@ -92,8 +99,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0008": {
     "name": "TLS_RSA_EXPORT_WITH_DES40_CBC_SHA",
@@ -105,7 +113,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0009": {
     "name": "TLS_RSA_WITH_DES_CBC_SHA",
@@ -117,7 +126,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "000A": {
     "name": "TLS_RSA_WITH_3DES_EDE_CBC_SHA",
@@ -128,8 +138,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "000B": {
     "name": "TLS_DH_DSS_EXPORT_WITH_DES40_CBC_SHA",
@@ -141,7 +152,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "000C": {
     "name": "TLS_DH_DSS_WITH_DES_CBC_SHA",
@@ -153,7 +165,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "000D": {
     "name": "TLS_DH_DSS_WITH_3DES_EDE_CBC_SHA",
@@ -164,8 +177,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "000E": {
     "name": "TLS_DH_RSA_EXPORT_WITH_DES40_CBC_SHA",
@@ -177,7 +191,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "000F": {
     "name": "TLS_DH_RSA_WITH_DES_CBC_SHA",
@@ -189,7 +204,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0010": {
     "name": "TLS_DH_RSA_WITH_3DES_EDE_CBC_SHA",
@@ -200,8 +216,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0011": {
     "name": "TLS_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA",
@@ -213,7 +230,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0012": {
     "name": "TLS_DHE_DSS_WITH_DES_CBC_SHA",
@@ -225,7 +243,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0013": {
     "name": "TLS_DHE_DSS_WITH_3DES_EDE_CBC_SHA",
@@ -236,8 +255,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0014": {
     "name": "TLS_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA",
@@ -249,7 +269,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0015": {
     "name": "TLS_DHE_RSA_WITH_DES_CBC_SHA",
@@ -261,7 +282,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0016": {
     "name": "TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA",
@@ -272,8 +294,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0017": {
     "name": "TLS_DH_anon_EXPORT_WITH_RC4_40_MD5",
@@ -285,7 +308,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0018": {
     "name": "TLS_DH_anon_WITH_RC4_128_MD5",
@@ -297,7 +321,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0019": {
     "name": "TLS_DH_anon_EXPORT_WITH_DES40_CBC_SHA",
@@ -309,7 +334,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "001A": {
     "name": "TLS_DH_anon_WITH_DES_CBC_SHA",
@@ -321,7 +347,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "001B": {
     "name": "TLS_DH_anon_WITH_3DES_EDE_CBC_SHA",
@@ -333,7 +360,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "001E": {
     "name": "TLS_KRB5_WITH_DES_CBC_SHA",
@@ -345,7 +373,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "001F": {
     "name": "TLS_KRB5_WITH_3DES_EDE_CBC_SHA",
@@ -356,8 +385,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0020": {
     "name": "TLS_KRB5_WITH_RC4_128_SHA",
@@ -369,7 +399,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0021": {
     "name": "TLS_KRB5_WITH_IDEA_CBC_SHA",
@@ -380,8 +411,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0022": {
     "name": "TLS_KRB5_WITH_DES_CBC_MD5",
@@ -393,7 +425,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0023": {
     "name": "TLS_KRB5_WITH_3DES_EDE_CBC_MD5",
@@ -404,8 +437,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0024": {
     "name": "TLS_KRB5_WITH_RC4_128_MD5",
@@ -417,7 +451,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0025": {
     "name": "TLS_KRB5_WITH_IDEA_CBC_MD5",
@@ -428,8 +463,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0026": {
     "name": "TLS_KRB5_EXPORT_WITH_DES_CBC_40_SHA",
@@ -441,7 +477,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0027": {
     "name": "TLS_KRB5_EXPORT_WITH_RC2_CBC_40_SHA",
@@ -453,7 +490,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0028": {
     "name": "TLS_KRB5_EXPORT_WITH_RC4_40_SHA",
@@ -465,7 +503,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0029": {
     "name": "TLS_KRB5_EXPORT_WITH_DES_CBC_40_MD5",
@@ -477,7 +516,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "002A": {
     "name": "TLS_KRB5_EXPORT_WITH_RC2_CBC_40_MD5",
@@ -489,7 +529,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "002B": {
     "name": "TLS_KRB5_EXPORT_WITH_RC4_40_MD5",
@@ -501,7 +542,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "002C": {
     "name": "TLS_PSK_WITH_NULL_SHA",
@@ -513,7 +555,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "002D": {
     "name": "TLS_DHE_PSK_WITH_NULL_SHA",
@@ -525,7 +568,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "002E": {
     "name": "TLS_RSA_PSK_WITH_NULL_SHA",
@@ -537,7 +581,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "002F": {
     "name": "TLS_RSA_WITH_AES_128_CBC_SHA",
@@ -547,9 +592,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0030": {
     "name": "TLS_DH_DSS_WITH_AES_128_CBC_SHA",
@@ -559,9 +605,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0031": {
     "name": "TLS_DH_RSA_WITH_AES_128_CBC_SHA",
@@ -571,9 +618,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0032": {
     "name": "TLS_DHE_DSS_WITH_AES_128_CBC_SHA",
@@ -583,9 +631,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0033": {
     "name": "TLS_DHE_RSA_WITH_AES_128_CBC_SHA",
@@ -595,9 +644,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0034": {
     "name": "TLS_DH_anon_WITH_AES_128_CBC_SHA",
@@ -609,7 +659,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0035": {
     "name": "TLS_RSA_WITH_AES_256_CBC_SHA",
@@ -619,9 +670,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0036": {
     "name": "TLS_DH_DSS_WITH_AES_256_CBC_SHA",
@@ -631,9 +683,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0037": {
     "name": "TLS_DH_RSA_WITH_AES_256_CBC_SHA",
@@ -643,9 +696,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0038": {
     "name": "TLS_DHE_DSS_WITH_AES_256_CBC_SHA",
@@ -655,9 +709,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0039": {
     "name": "TLS_DHE_RSA_WITH_AES_256_CBC_SHA",
@@ -667,9 +722,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "003A": {
     "name": "TLS_DH_anon_WITH_AES_256_CBC_SHA",
@@ -681,7 +737,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "003B": {
     "name": "TLS_RSA_WITH_NULL_SHA256",
@@ -693,7 +750,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "003C": {
     "name": "TLS_RSA_WITH_AES_128_CBC_SHA256",
@@ -703,9 +761,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "003D": {
     "name": "TLS_RSA_WITH_AES_256_CBC_SHA256",
@@ -715,9 +774,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "003E": {
     "name": "TLS_DH_DSS_WITH_AES_128_CBC_SHA256",
@@ -727,9 +787,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "003F": {
     "name": "TLS_DH_RSA_WITH_AES_128_CBC_SHA256",
@@ -739,9 +800,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0040": {
     "name": "TLS_DHE_DSS_WITH_AES_128_CBC_SHA256",
@@ -751,9 +813,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0041": {
     "name": "TLS_RSA_WITH_CAMELLIA_128_CBC_SHA",
@@ -763,9 +826,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0042": {
     "name": "TLS_DH_DSS_WITH_CAMELLIA_128_CBC_SHA",
@@ -775,9 +839,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0043": {
     "name": "TLS_DH_RSA_WITH_CAMELLIA_128_CBC_SHA",
@@ -787,9 +852,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0044": {
     "name": "TLS_DHE_DSS_WITH_CAMELLIA_128_CBC_SHA",
@@ -799,9 +865,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0045": {
     "name": "TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA",
@@ -811,9 +878,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0046": {
     "name": "TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA",
@@ -825,7 +893,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0067": {
     "name": "TLS_DHE_RSA_WITH_AES_128_CBC_SHA256",
@@ -835,9 +904,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0068": {
     "name": "TLS_DH_DSS_WITH_AES_256_CBC_SHA256",
@@ -847,9 +917,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0069": {
     "name": "TLS_DH_RSA_WITH_AES_256_CBC_SHA256",
@@ -859,9 +930,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "006A": {
     "name": "TLS_DHE_DSS_WITH_AES_256_CBC_SHA256",
@@ -871,9 +943,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "006B": {
     "name": "TLS_DHE_RSA_WITH_AES_256_CBC_SHA256",
@@ -883,9 +956,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "006C": {
     "name": "TLS_DH_anon_WITH_AES_128_CBC_SHA256",
@@ -897,7 +971,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "006D": {
     "name": "TLS_DH_anon_WITH_AES_256_CBC_SHA256",
@@ -909,7 +984,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "006E": {
     "name": "TLS_ASCONAEAD128_ASCONHASH256",
@@ -919,9 +995,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "006F": {
     "name": "TLS_ASCONAEAD128_SHA256",
@@ -931,9 +1008,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "0070": {
     "name": "TLS_AES_128_GCM_ASCONHASH256",
@@ -943,9 +1021,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "0071": {
     "name": "TLS_AES_128_CCM_ASCONHASH256",
@@ -955,9 +1034,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "0084": {
     "name": "TLS_RSA_WITH_CAMELLIA_256_CBC_SHA",
@@ -967,9 +1047,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0085": {
     "name": "TLS_DH_DSS_WITH_CAMELLIA_256_CBC_SHA",
@@ -979,9 +1060,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0086": {
     "name": "TLS_DH_RSA_WITH_CAMELLIA_256_CBC_SHA",
@@ -991,9 +1073,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0087": {
     "name": "TLS_DHE_DSS_WITH_CAMELLIA_256_CBC_SHA",
@@ -1003,9 +1086,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0088": {
     "name": "TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA",
@@ -1015,9 +1099,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0089": {
     "name": "TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA",
@@ -1029,7 +1114,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "008A": {
     "name": "TLS_PSK_WITH_RC4_128_SHA",
@@ -1041,7 +1127,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "008B": {
     "name": "TLS_PSK_WITH_3DES_EDE_CBC_SHA",
@@ -1052,8 +1139,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "008C": {
     "name": "TLS_PSK_WITH_AES_128_CBC_SHA",
@@ -1063,9 +1151,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "quantum_status": "WEAK",
+    "severity": "LOW",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "008D": {
     "name": "TLS_PSK_WITH_AES_256_CBC_SHA",
@@ -1075,9 +1164,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "quantum_status": "WEAK",
+    "severity": "LOW",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "008E": {
     "name": "TLS_DHE_PSK_WITH_RC4_128_SHA",
@@ -1089,7 +1179,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "008F": {
     "name": "TLS_DHE_PSK_WITH_3DES_EDE_CBC_SHA",
@@ -1100,8 +1191,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0090": {
     "name": "TLS_DHE_PSK_WITH_AES_128_CBC_SHA",
@@ -1111,9 +1203,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0091": {
     "name": "TLS_DHE_PSK_WITH_AES_256_CBC_SHA",
@@ -1123,9 +1216,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0092": {
     "name": "TLS_RSA_PSK_WITH_RC4_128_SHA",
@@ -1137,7 +1231,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0093": {
     "name": "TLS_RSA_PSK_WITH_3DES_EDE_CBC_SHA",
@@ -1148,8 +1243,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0094": {
     "name": "TLS_RSA_PSK_WITH_AES_128_CBC_SHA",
@@ -1159,9 +1255,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0095": {
     "name": "TLS_RSA_PSK_WITH_AES_256_CBC_SHA",
@@ -1171,9 +1268,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0096": {
     "name": "TLS_RSA_WITH_SEED_CBC_SHA",
@@ -1183,9 +1281,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0097": {
     "name": "TLS_DH_DSS_WITH_SEED_CBC_SHA",
@@ -1195,9 +1294,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0098": {
     "name": "TLS_DH_RSA_WITH_SEED_CBC_SHA",
@@ -1207,9 +1307,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "0099": {
     "name": "TLS_DHE_DSS_WITH_SEED_CBC_SHA",
@@ -1219,9 +1320,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "009A": {
     "name": "TLS_DHE_RSA_WITH_SEED_CBC_SHA",
@@ -1231,9 +1333,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "009B": {
     "name": "TLS_DH_anon_WITH_SEED_CBC_SHA",
@@ -1245,7 +1348,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "009C": {
     "name": "TLS_RSA_WITH_AES_128_GCM_SHA256",
@@ -1255,9 +1359,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "009D": {
     "name": "TLS_RSA_WITH_AES_256_GCM_SHA384",
@@ -1267,9 +1372,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "009E": {
     "name": "TLS_DHE_RSA_WITH_AES_128_GCM_SHA256",
@@ -1279,9 +1385,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "009F": {
     "name": "TLS_DHE_RSA_WITH_AES_256_GCM_SHA384",
@@ -1291,9 +1398,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A0": {
     "name": "TLS_DH_RSA_WITH_AES_128_GCM_SHA256",
@@ -1303,9 +1411,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A1": {
     "name": "TLS_DH_RSA_WITH_AES_256_GCM_SHA384",
@@ -1315,9 +1424,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A2": {
     "name": "TLS_DHE_DSS_WITH_AES_128_GCM_SHA256",
@@ -1327,9 +1437,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A3": {
     "name": "TLS_DHE_DSS_WITH_AES_256_GCM_SHA384",
@@ -1339,9 +1450,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A4": {
     "name": "TLS_DH_DSS_WITH_AES_128_GCM_SHA256",
@@ -1351,9 +1463,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A5": {
     "name": "TLS_DH_DSS_WITH_AES_256_GCM_SHA384",
@@ -1363,9 +1476,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A6": {
     "name": "TLS_DH_anon_WITH_AES_128_GCM_SHA256",
@@ -1377,7 +1491,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A7": {
     "name": "TLS_DH_anon_WITH_AES_256_GCM_SHA384",
@@ -1389,7 +1504,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00A8": {
     "name": "TLS_PSK_WITH_AES_128_GCM_SHA256",
@@ -1399,9 +1515,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "00A9": {
     "name": "TLS_PSK_WITH_AES_256_GCM_SHA384",
@@ -1411,9 +1528,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "00AA": {
     "name": "TLS_DHE_PSK_WITH_AES_128_GCM_SHA256",
@@ -1423,9 +1541,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00AB": {
     "name": "TLS_DHE_PSK_WITH_AES_256_GCM_SHA384",
@@ -1435,9 +1554,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00AC": {
     "name": "TLS_RSA_PSK_WITH_AES_128_GCM_SHA256",
@@ -1447,9 +1567,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00AD": {
     "name": "TLS_RSA_PSK_WITH_AES_256_GCM_SHA384",
@@ -1459,9 +1580,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00AE": {
     "name": "TLS_PSK_WITH_AES_128_CBC_SHA256",
@@ -1471,9 +1593,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "WEAK",
+    "severity": "LOW",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00AF": {
     "name": "TLS_PSK_WITH_AES_256_CBC_SHA384",
@@ -1483,9 +1606,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "WEAK",
+    "severity": "LOW",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00B0": {
     "name": "TLS_PSK_WITH_NULL_SHA256",
@@ -1497,7 +1621,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "00B1": {
     "name": "TLS_PSK_WITH_NULL_SHA384",
@@ -1509,7 +1634,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "00B2": {
     "name": "TLS_DHE_PSK_WITH_AES_128_CBC_SHA256",
@@ -1519,9 +1645,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00B3": {
     "name": "TLS_DHE_PSK_WITH_AES_256_CBC_SHA384",
@@ -1531,9 +1658,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00B4": {
     "name": "TLS_DHE_PSK_WITH_NULL_SHA256",
@@ -1545,7 +1673,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "00B5": {
     "name": "TLS_DHE_PSK_WITH_NULL_SHA384",
@@ -1557,7 +1686,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "00B6": {
     "name": "TLS_RSA_PSK_WITH_AES_128_CBC_SHA256",
@@ -1567,9 +1697,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00B7": {
     "name": "TLS_RSA_PSK_WITH_AES_256_CBC_SHA384",
@@ -1579,9 +1710,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00B8": {
     "name": "TLS_RSA_PSK_WITH_NULL_SHA256",
@@ -1593,7 +1725,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "00B9": {
     "name": "TLS_RSA_PSK_WITH_NULL_SHA384",
@@ -1605,7 +1738,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "00BA": {
     "name": "TLS_RSA_WITH_CAMELLIA_128_CBC_SHA256",
@@ -1615,9 +1749,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00BB": {
     "name": "TLS_DH_DSS_WITH_CAMELLIA_128_CBC_SHA256",
@@ -1627,9 +1762,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00BC": {
     "name": "TLS_DH_RSA_WITH_CAMELLIA_128_CBC_SHA256",
@@ -1639,9 +1775,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00BD": {
     "name": "TLS_DHE_DSS_WITH_CAMELLIA_128_CBC_SHA256",
@@ -1651,9 +1788,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00BE": {
     "name": "TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA256",
@@ -1663,9 +1801,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00BF": {
     "name": "TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA256",
@@ -1677,7 +1816,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00C0": {
     "name": "TLS_RSA_WITH_CAMELLIA_256_CBC_SHA256",
@@ -1687,9 +1827,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00C1": {
     "name": "TLS_DH_DSS_WITH_CAMELLIA_256_CBC_SHA256",
@@ -1699,9 +1840,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00C2": {
     "name": "TLS_DH_RSA_WITH_CAMELLIA_256_CBC_SHA256",
@@ -1711,9 +1853,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00C3": {
     "name": "TLS_DHE_DSS_WITH_CAMELLIA_256_CBC_SHA256",
@@ -1723,9 +1866,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00C4": {
     "name": "TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA256",
@@ -1735,9 +1879,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00C5": {
     "name": "TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA256",
@@ -1749,7 +1894,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "00C6": {
     "name": "TLS_SM4_GCM_SM3",
@@ -1759,9 +1905,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "00C7": {
     "name": "TLS_SM4_CCM_SM3",
@@ -1771,9 +1918,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "00FF": {
     "name": "TLS_EMPTY_RENEGOTIATION_INFO_SCSV",
@@ -1783,69 +1931,75 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "1301": {
     "name": "TLS_AES_128_GCM_SHA256",
-    "kex": "UNKNOWN",
+    "kex": "negotiated by the TLS 1.3 groups",
     "auth": "UNKNOWN",
     "bulk": "AES-128-GCM",
     "mac": "SHA-256",
     "tls_version": "TLS1.3",
     "recommended": "Y",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "1302": {
     "name": "TLS_AES_256_GCM_SHA384",
-    "kex": "UNKNOWN",
+    "kex": "negotiated by the TLS 1.3 groups",
     "auth": "UNKNOWN",
     "bulk": "AES-256-GCM",
     "mac": "SHA-384",
     "tls_version": "TLS1.3",
     "recommended": "Y",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "1303": {
     "name": "TLS_CHACHA20_POLY1305_SHA256",
-    "kex": "UNKNOWN",
+    "kex": "negotiated by the TLS 1.3 groups",
     "auth": "UNKNOWN",
     "bulk": "ChaCha20-Poly1305",
     "mac": "SHA-256",
     "tls_version": "TLS1.3",
     "recommended": "Y",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "1304": {
     "name": "TLS_AES_128_CCM_SHA256",
-    "kex": "UNKNOWN",
+    "kex": "negotiated by the TLS 1.3 groups",
     "auth": "UNKNOWN",
     "bulk": "AES-128-CCM",
     "mac": "SHA-256",
     "tls_version": "TLS1.3",
     "recommended": "Y",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "1305": {
     "name": "TLS_AES_128_CCM_8_SHA256",
-    "kex": "UNKNOWN",
+    "kex": "negotiated by the TLS 1.3 groups",
     "auth": "UNKNOWN",
     "bulk": "AES-128-CCM-8",
     "mac": "SHA-256",
     "tls_version": "TLS1.3",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "1306": {
     "name": "TLS_AEGIS_256_SHA512",
@@ -1855,9 +2009,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "1307": {
     "name": "TLS_AEGIS_128L_SHA256",
@@ -1867,9 +2022,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "5600": {
     "name": "TLS_FALLBACK_SCSV",
@@ -1879,9 +2035,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C001": {
     "name": "TLS_ECDH_ECDSA_WITH_NULL_SHA",
@@ -1893,7 +2050,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "C002": {
     "name": "TLS_ECDH_ECDSA_WITH_RC4_128_SHA",
@@ -1905,7 +2063,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C003": {
     "name": "TLS_ECDH_ECDSA_WITH_3DES_EDE_CBC_SHA",
@@ -1916,8 +2075,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C004": {
     "name": "TLS_ECDH_ECDSA_WITH_AES_128_CBC_SHA",
@@ -1927,9 +2087,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C005": {
     "name": "TLS_ECDH_ECDSA_WITH_AES_256_CBC_SHA",
@@ -1939,9 +2100,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C006": {
     "name": "TLS_ECDHE_ECDSA_WITH_NULL_SHA",
@@ -1953,7 +2115,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "C007": {
     "name": "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA",
@@ -1965,7 +2128,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C008": {
     "name": "TLS_ECDHE_ECDSA_WITH_3DES_EDE_CBC_SHA",
@@ -1976,8 +2140,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C009": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
@@ -1988,8 +2153,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C00A": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
@@ -2000,8 +2166,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C00B": {
     "name": "TLS_ECDH_RSA_WITH_NULL_SHA",
@@ -2013,7 +2180,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "C00C": {
     "name": "TLS_ECDH_RSA_WITH_RC4_128_SHA",
@@ -2025,7 +2193,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C00D": {
     "name": "TLS_ECDH_RSA_WITH_3DES_EDE_CBC_SHA",
@@ -2036,8 +2205,9 @@
     "tls_version": "TLS1.2",
     "recommended": "D",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C00E": {
     "name": "TLS_ECDH_RSA_WITH_AES_128_CBC_SHA",
@@ -2047,9 +2217,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C00F": {
     "name": "TLS_ECDH_RSA_WITH_AES_256_CBC_SHA",
@@ -2059,9 +2230,10 @@
     "mac": "SHA-1",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C010": {
     "name": "TLS_ECDHE_RSA_WITH_NULL_SHA",
@@ -2073,7 +2245,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "C011": {
     "name": "TLS_ECDHE_RSA_WITH_RC4_128_SHA",
@@ -2085,7 +2258,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C012": {
     "name": "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA",
@@ -2096,8 +2270,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C013": {
     "name": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
@@ -2108,8 +2283,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C014": {
     "name": "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
@@ -2120,8 +2296,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C015": {
     "name": "TLS_ECDH_anon_WITH_NULL_SHA",
@@ -2133,7 +2310,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "C016": {
     "name": "TLS_ECDH_anon_WITH_RC4_128_SHA",
@@ -2145,7 +2323,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C017": {
     "name": "TLS_ECDH_anon_WITH_3DES_EDE_CBC_SHA",
@@ -2157,7 +2336,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C018": {
     "name": "TLS_ECDH_anon_WITH_AES_128_CBC_SHA",
@@ -2169,7 +2349,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C019": {
     "name": "TLS_ECDH_anon_WITH_AES_256_CBC_SHA",
@@ -2181,7 +2362,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C01A": {
     "name": "TLS_SRP_SHA_WITH_3DES_EDE_CBC_SHA",
@@ -2192,8 +2374,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C01B": {
     "name": "TLS_SRP_SHA_RSA_WITH_3DES_EDE_CBC_SHA",
@@ -2204,8 +2387,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C01C": {
     "name": "TLS_SRP_SHA_DSS_WITH_3DES_EDE_CBC_SHA",
@@ -2216,8 +2400,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C01D": {
     "name": "TLS_SRP_SHA_WITH_AES_128_CBC_SHA",
@@ -2228,8 +2413,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C01E": {
     "name": "TLS_SRP_SHA_RSA_WITH_AES_128_CBC_SHA",
@@ -2240,8 +2426,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C01F": {
     "name": "TLS_SRP_SHA_DSS_WITH_AES_128_CBC_SHA",
@@ -2252,8 +2439,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C020": {
     "name": "TLS_SRP_SHA_WITH_AES_256_CBC_SHA",
@@ -2264,8 +2452,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C021": {
     "name": "TLS_SRP_SHA_RSA_WITH_AES_256_CBC_SHA",
@@ -2276,8 +2465,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C022": {
     "name": "TLS_SRP_SHA_DSS_WITH_AES_256_CBC_SHA",
@@ -2288,8 +2478,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C023": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
@@ -2301,7 +2492,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C024": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384",
@@ -2313,7 +2505,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C025": {
     "name": "TLS_ECDH_ECDSA_WITH_AES_128_CBC_SHA256",
@@ -2323,9 +2516,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C026": {
     "name": "TLS_ECDH_ECDSA_WITH_AES_256_CBC_SHA384",
@@ -2335,9 +2529,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C027": {
     "name": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
@@ -2349,7 +2544,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C028": {
     "name": "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384",
@@ -2361,7 +2557,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C029": {
     "name": "TLS_ECDH_RSA_WITH_AES_128_CBC_SHA256",
@@ -2371,9 +2568,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C02A": {
     "name": "TLS_ECDH_RSA_WITH_AES_256_CBC_SHA384",
@@ -2383,9 +2581,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C02B": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
@@ -2397,7 +2596,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C02C": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
@@ -2409,7 +2609,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C02D": {
     "name": "TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256",
@@ -2419,9 +2620,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C02E": {
     "name": "TLS_ECDH_ECDSA_WITH_AES_256_GCM_SHA384",
@@ -2431,9 +2633,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C02F": {
     "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
@@ -2445,7 +2648,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C030": {
     "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
@@ -2457,7 +2661,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C031": {
     "name": "TLS_ECDH_RSA_WITH_AES_128_GCM_SHA256",
@@ -2467,9 +2672,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C032": {
     "name": "TLS_ECDH_RSA_WITH_AES_256_GCM_SHA384",
@@ -2479,9 +2685,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C033": {
     "name": "TLS_ECDHE_PSK_WITH_RC4_128_SHA",
@@ -2493,7 +2700,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C034": {
     "name": "TLS_ECDHE_PSK_WITH_3DES_EDE_CBC_SHA",
@@ -2504,8 +2712,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C035": {
     "name": "TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA",
@@ -2516,8 +2725,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C036": {
     "name": "TLS_ECDHE_PSK_WITH_AES_256_CBC_SHA",
@@ -2528,8 +2738,9 @@
     "tls_version": "TLS1.2",
     "recommended": "N",
     "quantum_status": "VULNERABLE",
-    "severity": "CRITICAL",
-    "cwe": "CWE-1240"
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C037": {
     "name": "TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256",
@@ -2541,7 +2752,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C038": {
     "name": "TLS_ECDHE_PSK_WITH_AES_256_CBC_SHA384",
@@ -2553,7 +2765,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C039": {
     "name": "TLS_ECDHE_PSK_WITH_NULL_SHA",
@@ -2565,7 +2778,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "C03A": {
     "name": "TLS_ECDHE_PSK_WITH_NULL_SHA256",
@@ -2577,7 +2791,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "C03B": {
     "name": "TLS_ECDHE_PSK_WITH_NULL_SHA384",
@@ -2589,7 +2804,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-319",
+    "role": "kex"
   },
   "C03C": {
     "name": "TLS_RSA_WITH_ARIA_128_CBC_SHA256",
@@ -2599,9 +2815,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C03D": {
     "name": "TLS_RSA_WITH_ARIA_256_CBC_SHA384",
@@ -2611,9 +2828,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C03E": {
     "name": "TLS_DH_DSS_WITH_ARIA_128_CBC_SHA256",
@@ -2623,9 +2841,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C03F": {
     "name": "TLS_DH_DSS_WITH_ARIA_256_CBC_SHA384",
@@ -2635,9 +2854,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C040": {
     "name": "TLS_DH_RSA_WITH_ARIA_128_CBC_SHA256",
@@ -2647,9 +2867,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C041": {
     "name": "TLS_DH_RSA_WITH_ARIA_256_CBC_SHA384",
@@ -2659,9 +2880,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C042": {
     "name": "TLS_DHE_DSS_WITH_ARIA_128_CBC_SHA256",
@@ -2671,9 +2893,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C043": {
     "name": "TLS_DHE_DSS_WITH_ARIA_256_CBC_SHA384",
@@ -2683,9 +2906,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C044": {
     "name": "TLS_DHE_RSA_WITH_ARIA_128_CBC_SHA256",
@@ -2695,9 +2919,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C045": {
     "name": "TLS_DHE_RSA_WITH_ARIA_256_CBC_SHA384",
@@ -2707,9 +2932,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C046": {
     "name": "TLS_DH_anon_WITH_ARIA_128_CBC_SHA256",
@@ -2721,7 +2947,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C047": {
     "name": "TLS_DH_anon_WITH_ARIA_256_CBC_SHA384",
@@ -2733,7 +2960,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C048": {
     "name": "TLS_ECDHE_ECDSA_WITH_ARIA_128_CBC_SHA256",
@@ -2745,7 +2973,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C049": {
     "name": "TLS_ECDHE_ECDSA_WITH_ARIA_256_CBC_SHA384",
@@ -2757,7 +2986,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C04A": {
     "name": "TLS_ECDH_ECDSA_WITH_ARIA_128_CBC_SHA256",
@@ -2767,9 +2997,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C04B": {
     "name": "TLS_ECDH_ECDSA_WITH_ARIA_256_CBC_SHA384",
@@ -2779,9 +3010,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C04C": {
     "name": "TLS_ECDHE_RSA_WITH_ARIA_128_CBC_SHA256",
@@ -2793,7 +3025,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C04D": {
     "name": "TLS_ECDHE_RSA_WITH_ARIA_256_CBC_SHA384",
@@ -2805,7 +3038,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C04E": {
     "name": "TLS_ECDH_RSA_WITH_ARIA_128_CBC_SHA256",
@@ -2815,9 +3049,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C04F": {
     "name": "TLS_ECDH_RSA_WITH_ARIA_256_CBC_SHA384",
@@ -2827,9 +3062,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C050": {
     "name": "TLS_RSA_WITH_ARIA_128_GCM_SHA256",
@@ -2839,9 +3075,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C051": {
     "name": "TLS_RSA_WITH_ARIA_256_GCM_SHA384",
@@ -2851,9 +3088,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C052": {
     "name": "TLS_DHE_RSA_WITH_ARIA_128_GCM_SHA256",
@@ -2863,9 +3101,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C053": {
     "name": "TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384",
@@ -2875,9 +3114,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C054": {
     "name": "TLS_DH_RSA_WITH_ARIA_128_GCM_SHA256",
@@ -2887,9 +3127,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C055": {
     "name": "TLS_DH_RSA_WITH_ARIA_256_GCM_SHA384",
@@ -2899,9 +3140,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C056": {
     "name": "TLS_DHE_DSS_WITH_ARIA_128_GCM_SHA256",
@@ -2911,9 +3153,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C057": {
     "name": "TLS_DHE_DSS_WITH_ARIA_256_GCM_SHA384",
@@ -2923,9 +3166,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C058": {
     "name": "TLS_DH_DSS_WITH_ARIA_128_GCM_SHA256",
@@ -2935,9 +3179,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C059": {
     "name": "TLS_DH_DSS_WITH_ARIA_256_GCM_SHA384",
@@ -2947,9 +3192,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C05A": {
     "name": "TLS_DH_anon_WITH_ARIA_128_GCM_SHA256",
@@ -2961,7 +3207,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C05B": {
     "name": "TLS_DH_anon_WITH_ARIA_256_GCM_SHA384",
@@ -2973,7 +3220,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C05C": {
     "name": "TLS_ECDHE_ECDSA_WITH_ARIA_128_GCM_SHA256",
@@ -2985,7 +3233,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C05D": {
     "name": "TLS_ECDHE_ECDSA_WITH_ARIA_256_GCM_SHA384",
@@ -2997,7 +3246,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C05E": {
     "name": "TLS_ECDH_ECDSA_WITH_ARIA_128_GCM_SHA256",
@@ -3007,9 +3257,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C05F": {
     "name": "TLS_ECDH_ECDSA_WITH_ARIA_256_GCM_SHA384",
@@ -3019,9 +3270,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C060": {
     "name": "TLS_ECDHE_RSA_WITH_ARIA_128_GCM_SHA256",
@@ -3033,7 +3285,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C061": {
     "name": "TLS_ECDHE_RSA_WITH_ARIA_256_GCM_SHA384",
@@ -3045,7 +3298,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C062": {
     "name": "TLS_ECDH_RSA_WITH_ARIA_128_GCM_SHA256",
@@ -3055,9 +3309,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C063": {
     "name": "TLS_ECDH_RSA_WITH_ARIA_256_GCM_SHA384",
@@ -3067,9 +3322,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C064": {
     "name": "TLS_PSK_WITH_ARIA_128_CBC_SHA256",
@@ -3079,9 +3335,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "WEAK",
+    "severity": "LOW",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C065": {
     "name": "TLS_PSK_WITH_ARIA_256_CBC_SHA384",
@@ -3091,9 +3348,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "WEAK",
+    "severity": "LOW",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C066": {
     "name": "TLS_DHE_PSK_WITH_ARIA_128_CBC_SHA256",
@@ -3103,9 +3361,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C067": {
     "name": "TLS_DHE_PSK_WITH_ARIA_256_CBC_SHA384",
@@ -3115,9 +3374,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C068": {
     "name": "TLS_RSA_PSK_WITH_ARIA_128_CBC_SHA256",
@@ -3127,9 +3387,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C069": {
     "name": "TLS_RSA_PSK_WITH_ARIA_256_CBC_SHA384",
@@ -3139,9 +3400,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C06A": {
     "name": "TLS_PSK_WITH_ARIA_128_GCM_SHA256",
@@ -3151,9 +3413,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C06B": {
     "name": "TLS_PSK_WITH_ARIA_256_GCM_SHA384",
@@ -3163,9 +3426,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C06C": {
     "name": "TLS_DHE_PSK_WITH_ARIA_128_GCM_SHA256",
@@ -3175,9 +3439,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C06D": {
     "name": "TLS_DHE_PSK_WITH_ARIA_256_GCM_SHA384",
@@ -3187,9 +3452,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C06E": {
     "name": "TLS_RSA_PSK_WITH_ARIA_128_GCM_SHA256",
@@ -3199,9 +3465,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C06F": {
     "name": "TLS_RSA_PSK_WITH_ARIA_256_GCM_SHA384",
@@ -3211,9 +3478,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C070": {
     "name": "TLS_ECDHE_PSK_WITH_ARIA_128_CBC_SHA256",
@@ -3225,7 +3493,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C071": {
     "name": "TLS_ECDHE_PSK_WITH_ARIA_256_CBC_SHA384",
@@ -3237,7 +3506,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C072": {
     "name": "TLS_ECDHE_ECDSA_WITH_CAMELLIA_128_CBC_SHA256",
@@ -3249,7 +3519,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C073": {
     "name": "TLS_ECDHE_ECDSA_WITH_CAMELLIA_256_CBC_SHA384",
@@ -3261,7 +3532,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C074": {
     "name": "TLS_ECDH_ECDSA_WITH_CAMELLIA_128_CBC_SHA256",
@@ -3271,9 +3543,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C075": {
     "name": "TLS_ECDH_ECDSA_WITH_CAMELLIA_256_CBC_SHA384",
@@ -3283,9 +3556,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C076": {
     "name": "TLS_ECDHE_RSA_WITH_CAMELLIA_128_CBC_SHA256",
@@ -3297,7 +3571,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C077": {
     "name": "TLS_ECDHE_RSA_WITH_CAMELLIA_256_CBC_SHA384",
@@ -3309,7 +3584,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C078": {
     "name": "TLS_ECDH_RSA_WITH_CAMELLIA_128_CBC_SHA256",
@@ -3319,9 +3595,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C079": {
     "name": "TLS_ECDH_RSA_WITH_CAMELLIA_256_CBC_SHA384",
@@ -3331,9 +3608,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C07A": {
     "name": "TLS_RSA_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3343,9 +3621,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C07B": {
     "name": "TLS_RSA_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3355,9 +3634,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C07C": {
     "name": "TLS_DHE_RSA_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3367,9 +3647,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C07D": {
     "name": "TLS_DHE_RSA_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3379,9 +3660,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C07E": {
     "name": "TLS_DH_RSA_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3391,9 +3673,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C07F": {
     "name": "TLS_DH_RSA_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3403,9 +3686,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C080": {
     "name": "TLS_DHE_DSS_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3415,9 +3699,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C081": {
     "name": "TLS_DHE_DSS_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3427,9 +3712,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C082": {
     "name": "TLS_DH_DSS_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3439,9 +3725,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C083": {
     "name": "TLS_DH_DSS_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3451,9 +3738,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C084": {
     "name": "TLS_DH_anon_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3465,7 +3753,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C085": {
     "name": "TLS_DH_anon_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3477,7 +3766,8 @@
     "recommended": "D",
     "quantum_status": "WEAK",
     "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C086": {
     "name": "TLS_ECDHE_ECDSA_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3489,7 +3779,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C087": {
     "name": "TLS_ECDHE_ECDSA_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3501,7 +3792,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C088": {
     "name": "TLS_ECDH_ECDSA_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3511,9 +3803,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C089": {
     "name": "TLS_ECDH_ECDSA_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3523,9 +3816,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C08A": {
     "name": "TLS_ECDHE_RSA_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3537,7 +3831,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C08B": {
     "name": "TLS_ECDHE_RSA_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3549,7 +3844,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C08C": {
     "name": "TLS_ECDH_RSA_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3559,9 +3855,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C08D": {
     "name": "TLS_ECDH_RSA_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3571,9 +3868,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C08E": {
     "name": "TLS_PSK_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3583,9 +3881,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C08F": {
     "name": "TLS_PSK_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3595,9 +3894,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C090": {
     "name": "TLS_DHE_PSK_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3607,9 +3907,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C091": {
     "name": "TLS_DHE_PSK_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3619,9 +3920,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C092": {
     "name": "TLS_RSA_PSK_WITH_CAMELLIA_128_GCM_SHA256",
@@ -3631,9 +3933,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C093": {
     "name": "TLS_RSA_PSK_WITH_CAMELLIA_256_GCM_SHA384",
@@ -3643,9 +3946,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C094": {
     "name": "TLS_PSK_WITH_CAMELLIA_128_CBC_SHA256",
@@ -3655,9 +3959,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "WEAK",
+    "severity": "LOW",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C095": {
     "name": "TLS_PSK_WITH_CAMELLIA_256_CBC_SHA384",
@@ -3667,9 +3972,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "WEAK",
+    "severity": "LOW",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C096": {
     "name": "TLS_DHE_PSK_WITH_CAMELLIA_128_CBC_SHA256",
@@ -3679,9 +3985,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C097": {
     "name": "TLS_DHE_PSK_WITH_CAMELLIA_256_CBC_SHA384",
@@ -3691,9 +3998,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C098": {
     "name": "TLS_RSA_PSK_WITH_CAMELLIA_128_CBC_SHA256",
@@ -3703,9 +4011,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C099": {
     "name": "TLS_RSA_PSK_WITH_CAMELLIA_256_CBC_SHA384",
@@ -3715,9 +4024,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C09A": {
     "name": "TLS_ECDHE_PSK_WITH_CAMELLIA_128_CBC_SHA256",
@@ -3729,7 +4039,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C09B": {
     "name": "TLS_ECDHE_PSK_WITH_CAMELLIA_256_CBC_SHA384",
@@ -3741,7 +4052,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C09C": {
     "name": "TLS_RSA_WITH_AES_128_CCM",
@@ -3751,9 +4063,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C09D": {
     "name": "TLS_RSA_WITH_AES_256_CCM",
@@ -3763,9 +4076,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C09E": {
     "name": "TLS_DHE_RSA_WITH_AES_128_CCM",
@@ -3775,9 +4089,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C09F": {
     "name": "TLS_DHE_RSA_WITH_AES_256_CCM",
@@ -3787,9 +4102,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0A0": {
     "name": "TLS_RSA_WITH_AES_128_CCM_8",
@@ -3799,9 +4115,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0A1": {
     "name": "TLS_RSA_WITH_AES_256_CCM_8",
@@ -3811,9 +4128,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0A2": {
     "name": "TLS_DHE_RSA_WITH_AES_128_CCM_8",
@@ -3823,9 +4141,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0A3": {
     "name": "TLS_DHE_RSA_WITH_AES_256_CCM_8",
@@ -3835,9 +4154,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0A4": {
     "name": "TLS_PSK_WITH_AES_128_CCM",
@@ -3847,9 +4167,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C0A5": {
     "name": "TLS_PSK_WITH_AES_256_CCM",
@@ -3859,9 +4180,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C0A6": {
     "name": "TLS_DHE_PSK_WITH_AES_128_CCM",
@@ -3871,9 +4193,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0A7": {
     "name": "TLS_DHE_PSK_WITH_AES_256_CCM",
@@ -3883,9 +4206,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0A8": {
     "name": "TLS_PSK_WITH_AES_128_CCM_8",
@@ -3895,9 +4219,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C0A9": {
     "name": "TLS_PSK_WITH_AES_256_CCM_8",
@@ -3907,9 +4232,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C0AA": {
     "name": "TLS_PSK_DHE_WITH_AES_128_CCM_8",
@@ -3919,9 +4245,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0AB": {
     "name": "TLS_PSK_DHE_WITH_AES_256_CCM_8",
@@ -3931,9 +4258,10 @@
     "mac": "UNKNOWN",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0AC": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_128_CCM",
@@ -3945,7 +4273,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0AD": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_256_CCM",
@@ -3957,7 +4286,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0AE": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8",
@@ -3969,7 +4299,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0AF": {
     "name": "TLS_ECDHE_ECDSA_WITH_AES_256_CCM_8",
@@ -3981,7 +4312,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0B0": {
     "name": "TLS_ECCPWD_WITH_AES_128_GCM_SHA256",
@@ -3993,7 +4325,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0B1": {
     "name": "TLS_ECCPWD_WITH_AES_256_GCM_SHA384",
@@ -4005,7 +4338,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0B2": {
     "name": "TLS_ECCPWD_WITH_AES_128_CCM_SHA256",
@@ -4017,7 +4351,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0B3": {
     "name": "TLS_ECCPWD_WITH_AES_256_CCM_SHA384",
@@ -4029,7 +4364,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C0B4": {
     "name": "TLS_SHA256_SHA256",
@@ -4039,9 +4375,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C0B5": {
     "name": "TLS_SHA384_SHA384",
@@ -4051,9 +4388,10 @@
     "mac": "SHA-384",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "C100": {
     "name": "TLS_GOSTR341112_256_WITH_KUZNYECHIK_CTR_OMAC",
@@ -4065,7 +4403,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C101": {
     "name": "TLS_GOSTR341112_256_WITH_MAGMA_CTR_OMAC",
@@ -4077,7 +4416,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C102": {
     "name": "TLS_GOSTR341112_256_WITH_28147_CNT_IMIT",
@@ -4089,7 +4429,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C103": {
     "name": "TLS_GOSTR341112_256_WITH_KUZNYECHIK_MGM_L",
@@ -4101,7 +4442,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C104": {
     "name": "TLS_GOSTR341112_256_WITH_MAGMA_MGM_L",
@@ -4113,7 +4455,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C105": {
     "name": "TLS_GOSTR341112_256_WITH_KUZNYECHIK_MGM_S",
@@ -4125,7 +4468,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "C106": {
     "name": "TLS_GOSTR341112_256_WITH_MAGMA_MGM_S",
@@ -4137,7 +4481,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "CCA8": {
     "name": "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
@@ -4149,7 +4494,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "CCA9": {
     "name": "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
@@ -4161,7 +4507,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "CCAA": {
     "name": "TLS_DHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
@@ -4171,9 +4518,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "CCAB": {
     "name": "TLS_PSK_WITH_CHACHA20_POLY1305_SHA256",
@@ -4183,9 +4531,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "N",
-    "quantum_status": "VULNERABLE",
-    "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "quantum_status": "SAFE",
+    "severity": "INFO",
+    "cwe": null,
+    "role": "kex"
   },
   "CCAC": {
     "name": "TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256",
@@ -4197,7 +4546,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "CCAD": {
     "name": "TLS_DHE_PSK_WITH_CHACHA20_POLY1305_SHA256",
@@ -4207,9 +4557,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "CCAE": {
     "name": "TLS_RSA_PSK_WITH_CHACHA20_POLY1305_SHA256",
@@ -4219,9 +4570,10 @@
     "mac": "SHA-256",
     "tls_version": "TLS1.2",
     "recommended": "D",
-    "quantum_status": "WEAK",
-    "severity": "CRITICAL",
-    "cwe": "CWE-327"
+    "quantum_status": "VULNERABLE",
+    "severity": "HIGH",
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "D001": {
     "name": "TLS_ECDHE_PSK_WITH_AES_128_GCM_SHA256",
@@ -4233,7 +4585,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "D002": {
     "name": "TLS_ECDHE_PSK_WITH_AES_256_GCM_SHA384",
@@ -4245,7 +4598,8 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "D003": {
     "name": "TLS_ECDHE_PSK_WITH_AES_128_CCM_8_SHA256",
@@ -4257,7 +4611,8 @@
     "recommended": "N",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   },
   "D005": {
     "name": "TLS_ECDHE_PSK_WITH_AES_128_CCM_SHA256",
@@ -4269,6 +4624,7 @@
     "recommended": "Y",
     "quantum_status": "VULNERABLE",
     "severity": "HIGH",
-    "cwe": "CWE-1240"
+    "cwe": "CWE-327",
+    "role": "kex"
   }
 }

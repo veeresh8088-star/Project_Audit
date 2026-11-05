@@ -700,13 +700,16 @@ def test_vapt_asks_two_findings_per_call():
     assert sorted(counts) == [1, 2, 2]
 
 
-def test_the_worker_asks_for_points_for_vapt_only():
+def test_the_worker_asks_for_points_for_vapt_and_pqc():
+    """VAPT and PQC both get points (2026-11-04: "follow VAPT type" for PQC);
+    PQC with its own prompt (pqc=True), and its quantum-safe findings unsent."""
     import inspect
     from src.backend.jobs import runner as bg_worker
     src = inspect.getsource(bg_worker._run_fast_technical_vapt_bg)
     block = src[src.index("if ai_recommendations and all_findings:"):]
     block = block[:block.index("# Update database")]
-    assert 'pointwise=(_dispatch_framework == "vapt")' in block
+    assert 'pointwise=(_dispatch_framework in ("vapt", "pqc")), pqc=_is_pqc_run' in block
+    assert '_is_pqc_run = _dispatch_framework == "pqc"' in block
     assert '_dispatch_framework = "pqc" if "PQC" in _fw_upper else "vapt"' in src
 
 
@@ -755,7 +758,8 @@ def test_the_vapt_card_lists_the_stored_points():
     js = _app_js()
     assert "function formatVaptRecommendation(text, color)" in js
     assert 'lines.every(l => l.startsWith("- "))' in js
-    assert "${_vRem ? formatVaptRecommendation(_remed, '#2563eb') : formatRemediationSteps(_remed, '#2563eb')}" in js
+    assert ("${(_vRem || (isPqc && /^\\s*-\\s/m.test(_remed))) ? formatVaptRecommendation(_remed, '#2563eb') "
+            ": formatRemediationSteps(_remed, '#2563eb')}") in js
     for raw in (SQLI_POINTS, ["Redis on port 6379 needs no password", "Enable `requirepass`"]):
         stored = _as_points(raw)
         assert _card_points(stored) == [ln[2:] for ln in stored.splitlines()], stored

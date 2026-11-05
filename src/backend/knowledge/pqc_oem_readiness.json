@@ -1,25 +1,149 @@
 {
-  "Palo Alto PAN-OS": {"vendor": "Palo Alto Networks", "status": "PQC Roadmap Available", "notes": "Published post-quantum VPN/IPSec roadmap; hybrid key exchange in progress."},
-  "Fortinet FortiOS": {"vendor": "Fortinet", "status": "PQC Roadmap Available", "notes": "Published PQC strategy for FortiGate/FortiVPN lines."},
-  "Cisco Firepower / AnyConnect": {"vendor": "Cisco", "status": "PQC Roadmap Available", "notes": "Cisco has published a post-quantum cryptography strategy across security product lines."},
-  "Check Point": {"vendor": "Check Point", "status": "Evaluation Stage", "notes": "PQC evaluation in progress; no committed roadmap date published."},
-  "Microsoft ADCS / Windows Server CA": {"vendor": "Microsoft", "status": "Hybrid Ready", "notes": "Windows/Schannel has experimental hybrid post-quantum TLS group support."},
-  "AWS KMS": {"vendor": "AWS", "status": "PQC Roadmap Available", "notes": "AWS supports hybrid post-quantum key exchange (ML-KEM) in select services (S3, KMS, ACM)."},
-  "Azure Key Vault": {"vendor": "Microsoft Azure", "status": "Hybrid Ready", "notes": "Hybrid PQC TLS piloted in some Azure services; not yet default."},
-  "Google Cloud KMS": {"vendor": "Google Cloud", "status": "PQC Roadmap Available", "notes": "Google has been an early driver of ML-KEM hybrid TLS (Chrome, BoringSSL, Cloud services)."},
-  "Oracle TDE": {"vendor": "Oracle", "status": "Upgrade Required", "notes": "No native PQC support in Oracle TDE as of current releases; relies on underlying OS/TLS stack."},
-  "MS SQL Server TDE": {"vendor": "Microsoft", "status": "Upgrade Required", "notes": "No native PQC algorithm support yet; depends on OS-level TLS stack for transport."},
-  "PostgreSQL": {"vendor": "PostgreSQL Global Development Group", "status": "Upgrade Required", "notes": "PQC support depends entirely on the linked OpenSSL version/build for TLS; no native DB-layer PQC."},
-  "MongoDB": {"vendor": "MongoDB Inc.", "status": "Upgrade Required", "notes": "No native PQC support; TLS layer PQC readiness depends on the deployed OpenSSL version."},
-  "MySQL": {"vendor": "Oracle (MySQL)", "status": "Upgrade Required", "notes": "No native PQC support; depends on linked TLS library version."},
-  "Entrust PKI": {"vendor": "Entrust", "status": "PQC Ready", "notes": "Entrust offers PQC-ready certificate issuance and crypto-agility tooling."},
-  "DigiCert CertCentral": {"vendor": "DigiCert", "status": "PQC Ready", "notes": "DigiCert offers PQC certificate trials and crypto-agility platform support."},
-  "Venafi": {"vendor": "Venafi (CyberArk)", "status": "PQC Roadmap Available", "notes": "Crypto-agility platform actively adding PQC certificate lifecycle support."},
-  "Thales Luna HSM": {"vendor": "Thales", "status": "PQC Ready", "notes": "Luna HSMs support NIST-selected PQC algorithms (ML-KEM/ML-DSA) in recent firmware."},
-  "SafeNet HSM": {"vendor": "Thales (SafeNet)", "status": "PQC Roadmap Available", "notes": "PQC algorithm support being rolled out across the SafeNet/Luna HSM line."},
-  "F5 BIG-IP": {"vendor": "F5", "status": "Hybrid TLS Support", "notes": "F5 has added hybrid post-quantum TLS group support in recent BIG-IP versions."},
-  "Citrix ADC": {"vendor": "Citrix", "status": "Evaluation Stage", "notes": "PQC evaluation in progress; no committed public roadmap date."},
-  "NGINX": {"vendor": "F5 (NGINX)", "status": "Upgrade Required", "notes": "PQC support depends entirely on the linked OpenSSL/BoringSSL build; not default in most deployments."},
-  "VMware": {"vendor": "Broadcom (VMware)", "status": "Evaluation Stage", "notes": "PQC evaluation in progress across virtualization/NSX product lines."},
-  "IBM (Cloud / LinuxONE)": {"vendor": "IBM", "status": "PQC Ready", "notes": "IBM has strong PQC/quantum-safe crypto offerings across LinuxONE and IBM Cloud HSM/KMS."}
+  "_about": {
+    "purpose": "Vendors' stated post-quantum readiness, matched to products named in the evidence (pqc_parser.py) and listed in the PQC report's OEM matrix for the products found.",
+    "note": "Each row is the vendor's public position on its 'as_of' date. Rows dated 2026-09-04 are as first recorded and were not re-checked on 2026-11-04. Confirm with the vendor before planning a migration.",
+    "reviewed": "2026-11-04"
+  },
+  "Palo Alto PAN-OS": {
+    "vendor": "Palo Alto Networks",
+    "status": "PQC Roadmap Available",
+    "notes": "Published post-quantum VPN/IPSec roadmap; hybrid key exchange in progress.",
+    "as_of": "2026-09-04"
+  },
+  "Fortinet FortiOS": {
+    "vendor": "Fortinet",
+    "status": "PQC Roadmap Available",
+    "notes": "Published PQC strategy for FortiGate/FortiVPN lines.",
+    "as_of": "2026-09-04"
+  },
+  "Cisco Firepower / AnyConnect": {
+    "vendor": "Cisco",
+    "status": "PQC Roadmap Available",
+    "notes": "Cisco has published a post-quantum cryptography strategy across security product lines.",
+    "as_of": "2026-09-04"
+  },
+  "Check Point": {
+    "vendor": "Check Point",
+    "status": "Evaluation Stage",
+    "notes": "PQC evaluation in progress; no committed roadmap date published.",
+    "as_of": "2026-09-04"
+  },
+  "Microsoft ADCS / Windows Server CA": {
+    "vendor": "Microsoft",
+    "status": "Hybrid Ready",
+    "notes": "Windows/Schannel has experimental hybrid post-quantum TLS group support.",
+    "as_of": "2026-09-04"
+  },
+  "AWS KMS": {
+    "vendor": "AWS",
+    "status": "PQC signatures available (ML-DSA)",
+    "notes": "AWS KMS offers ML-DSA-44/65/87 signing keys, generally available since June 2025.",
+    "as_of": "2026-11-04",
+    "source": "https://aws.amazon.com/about-aws/whats-new/2025/06/aws-kms-post-quantum-ml-dsa-digital-signatures"
+  },
+  "Azure Key Vault": {
+    "vendor": "Microsoft Azure",
+    "status": "Hybrid Ready",
+    "notes": "Hybrid PQC TLS piloted in some Azure services; not yet default.",
+    "as_of": "2026-09-04"
+  },
+  "Google Cloud KMS": {
+    "vendor": "Google Cloud",
+    "status": "PQC available (ML-DSA, SLH-DSA, ML-KEM)",
+    "notes": "Cloud KMS offers ML-DSA and SLH-DSA signatures and ML-KEM key encapsulation (preview from February 2025, now generally available).",
+    "as_of": "2026-11-04",
+    "source": "https://cloud.google.com/blog/products/identity-security/future-proofing-data-integrity-quantum-safe-digital-signatures-in-cloud-kms"
+  },
+  "Oracle TDE": {
+    "vendor": "Oracle",
+    "status": "Data at rest: AES (quantum-resistant)",
+    "notes": "TDE encrypts data with a symmetric cipher; with AES (AES-256 preferred) the data at rest is not exposed to quantum attack. Review separately how the master key is protected (keystore or HSM key wrapping) and the TLS that clients use.",
+    "as_of": "2026-11-04"
+  },
+  "MS SQL Server TDE": {
+    "vendor": "Microsoft",
+    "status": "Data at rest: AES (quantum-resistant)",
+    "notes": "TDE encrypts data with AES (AES-256 preferred), which a quantum computer does not break. Review separately how the database encryption key is protected (certificate or EKM key wrapping) and the TLS that clients use.",
+    "as_of": "2026-11-04"
+  },
+  "PostgreSQL": {
+    "vendor": "PostgreSQL Global Development Group",
+    "status": "Hybrid TLS in PostgreSQL 18 with OpenSSL 3.5+",
+    "notes": "PostgreSQL 18 accepts a list of TLS groups (ssl_groups), so X25519MLKEM768 can be offered when built with OpenSSL 3.5 or later; earlier versions take a single curve (ssl_ecdh_curve).",
+    "as_of": "2026-11-04",
+    "source": "https://www.postgresql.org/message-id/fd4v5ekt6y2ohih4bd3cxymj2pwcsnvc3ivne2yu6tncbhlnoy%40eemwsabkkueb"
+  },
+  "MongoDB": {
+    "vendor": "MongoDB Inc.",
+    "status": "Verify: depends on the TLS library",
+    "notes": "TLS comes from the linked library. Post-quantum key exchange needs a library that offers it (for example OpenSSL 3.5 or later); confirm the negotiated group with a handshake test.",
+    "as_of": "2026-11-04"
+  },
+  "MySQL": {
+    "vendor": "Oracle (MySQL)",
+    "status": "Verify: depends on the TLS library",
+    "notes": "TLS comes from the linked library. Post-quantum key exchange needs a library that offers it (for example OpenSSL 3.5 or later); confirm the negotiated group with a handshake test.",
+    "as_of": "2026-11-04"
+  },
+  "Entrust PKI": {
+    "vendor": "Entrust",
+    "status": "PQC Ready",
+    "notes": "Entrust offers PQC-ready certificate issuance and crypto-agility tooling.",
+    "as_of": "2026-09-04"
+  },
+  "DigiCert CertCentral": {
+    "vendor": "DigiCert",
+    "status": "PQC Ready",
+    "notes": "DigiCert offers PQC certificate trials and crypto-agility platform support.",
+    "as_of": "2026-09-04"
+  },
+  "Venafi": {
+    "vendor": "Venafi (CyberArk)",
+    "status": "PQC Roadmap Available",
+    "notes": "Crypto-agility platform actively adding PQC certificate lifecycle support.",
+    "as_of": "2026-09-04"
+  },
+  "Thales Luna HSM": {
+    "vendor": "Thales",
+    "status": "PQC Ready",
+    "notes": "Luna HSMs support NIST-selected PQC algorithms (ML-KEM/ML-DSA) in recent firmware.",
+    "as_of": "2026-09-04"
+  },
+  "SafeNet HSM": {
+    "vendor": "Thales (SafeNet)",
+    "status": "PQC Roadmap Available",
+    "notes": "PQC algorithm support being rolled out across the SafeNet/Luna HSM line.",
+    "as_of": "2026-09-04"
+  },
+  "F5 BIG-IP": {
+    "vendor": "F5",
+    "status": "Hybrid TLS Support",
+    "notes": "F5 has added hybrid post-quantum TLS group support in recent BIG-IP versions.",
+    "as_of": "2026-09-04"
+  },
+  "Citrix ADC": {
+    "vendor": "Citrix",
+    "status": "Evaluation Stage",
+    "notes": "PQC evaluation in progress; no committed public roadmap date.",
+    "as_of": "2026-09-04"
+  },
+  "NGINX": {
+    "vendor": "F5 (NGINX)",
+    "status": "Hybrid TLS with OpenSSL 3.5+",
+    "notes": "nginx uses the linked TLS library. Built with OpenSSL 3.5 or later, ssl_ecdh_curve can list X25519MLKEM768, and OpenSSL 3.5's default groups already offer it.",
+    "as_of": "2026-11-04",
+    "source": "https://helpnetsecurity.com/2025/04/09/openssl-3-5-0-released"
+  },
+  "VMware": {
+    "vendor": "Broadcom (VMware)",
+    "status": "Evaluation Stage",
+    "notes": "PQC evaluation in progress across virtualization/NSX product lines.",
+    "as_of": "2026-09-04"
+  },
+  "IBM (Cloud / LinuxONE)": {
+    "vendor": "IBM",
+    "status": "PQC Ready",
+    "notes": "IBM has strong PQC/quantum-safe crypto offerings across LinuxONE and IBM Cloud HSM/KMS.",
+    "as_of": "2026-09-04"
+  }
 }

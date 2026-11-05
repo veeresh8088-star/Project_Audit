@@ -1,0 +1,356 @@
+# -*- coding: utf-8 -*-
+"""What a PQC finding tells the client to do: its recommendation (one to three
+sentences) and its developer steps (numbered), by what the algorithm does in
+the evidence and the platform the evidence configures.
+
+Without the AI recommendations ticked these are the report's text; with it
+ticked they are the starting point the model is given (vapt/fixes.py).
+
+The role decides the advice, not the algorithm's name alone:
+  kex       key exchange: the "harvest now, decrypt later" target. Fixed by a
+            hybrid ML-KEM group (FIPS 203), which needs TLS 1.3.
+  sig       signatures / authentication: forgery after a quantum computer
+            exists, nothing recorded today is exposed. Fixed by ML-DSA (FIPS
+            204) when the CA and clients accept it -- not by swapping one
+            quantum-vulnerable algorithm for another.
+  pk        a public key whose use the evidence does not show: both.
+  fallback  a classical group offered after a hybrid one, for older clients.
+Classically weak algorithms (SSLv3, RC4, 3DES, SHA-1, CBC ...) get the
+classical fix: no PQC standard replaces a hash or a cipher mode.
+
+Only facts checked for this module are stated (2026-11-04): OpenSSL 3.5 adds
+X25519MLKEM768 and offers it by default; OpenSSH has sntrup761x25519 (default
+from 9.0) and mlkem768x25519-sha256 (9.9, default from 10.0); strongSwan 6.0
+adds RFC 9370 additional key exchanges (ke1_mlkem768); PostgreSQL 18 takes a
+TLS group list (ssl_groups); AWS KMS offers ML-DSA keys; CNSA 2.0 signing
+dates; NIST IR 8547 (final, October 2026) dates. A version is named only
+where it was checked.
+"""
+import re
+
+# ── Platform: what the evidence configures ────────────────────────────────────
+_PLATFORMS = [
+    ("openssh", re.compile(r"\b(?:sshd_config|ssh_config|KexAlgorithms|HostKeyAlgorithms|PubkeyAcceptedAlgorithms|"
+                           r"openssh|HostKey\s)", re.I)),
+    ("strongswan", re.compile(r"\b(?:strongswan|swanctl|ipsec\.conf|libreswan|conn\s+\S+|ike\s*=|esp\s*=|"
+                              r"proposals\s*=|keyexchange\s*=)", re.I)),
+    ("postgresql", re.compile(r"\b(?:postgresql|postgres|pg_hba|ssl_groups|password_encryption)\b", re.I)),
+    ("mysql", re.compile(r"\b(?:mysqld|mysql|mariadb|my\.cnf|require_secure_transport)\b", re.I)),
+    ("k8s", re.compile(r"\b(?:kind:\s*(?:Ingress|ConfigMap|Secret)|kubernetes\.io/tls|ingress-nginx|"
+                       r"networking\.k8s\.io)", re.I)),
+    ("haproxy", re.compile(r"\b(?:haproxy|ssl-default-bind|tune\.ssl\.)", re.I)),
+    ("apache", re.compile(r"(?:\bSSLEngine\b|\bSSLProtocol\b|\bSSLCipherSuite\b|<VirtualHost|\bhttpd\b|"
+                          r"\bSSLOpenSSLConfCmd\b)", re.I)),
+    ("nginx", re.compile(r"\b(?:nginx|ssl_protocols|ssl_ciphers|ssl_ecdh_curve|ssl_certificate|server_name)\b", re.I)),
+    ("kafka", re.compile(r"\b(?:kafka|ssl\.keystore\.location|ssl\.enabled\.protocols)\b", re.I)),
+    ("java", re.compile(r"(?:server\.ssl\.|jdk\.tls\.|-Djavax\.net\.ssl|-Dhttps\.protocols|\bkeytool\b|"
+                        r"\bspring\b|\.properties\b)", re.I)),
+    ("windows", re.compile(r"\b(?:SCHANNEL|HKEY_LOCAL_MACHINE|HKLM|certutil)\b", re.I)),
+    ("aws-kms", re.compile(r"\b(?:KeySpec|aws[_\s-]?kms|KeyUsage)\b", re.I)),
+    ("codesign", re.compile(r"\b(?:signtool|authenticode|jarsigner|code[\s_-]?signing|codesign)\b", re.I)),
+    ("cert", re.compile(r"(?:Signature Algorithm|Subject Public Key Info|-----BEGIN CERTIFICATE|"
+                        r"Public Key Algorithm)", re.I)),
+]
+
+
+def platform_of(text: str, filename: str = "") -> str:
+    """The platform the evidence configures, or "" when none is recognised."""
+    hay = f"{filename or ''}\n{text or ''}"
+    for name, rx in _PLATFORMS:
+        if rx.search(hay):
+            return name
+    return ""
+
+
+_HYBRID_GROUP = "X25519MLKEM768"
+_VERIFY_TLS = ("Confirm from a client with OpenSSL 3.5 or later: `openssl s_client -connect <host>:<port> "
+               "-groups X25519MLKEM768{starttls}` succeeds only when the server accepts the hybrid group.")
+
+
+def _verify(platform):
+    st = {"mysql": " -starttls mysql", "postgresql": " -starttls postgres"}.get(platform, "")
+    return _VERIFY_TLS.format(starttls=st)
+
+
+# ── Key exchange ──────────────────────────────────────────────────────────────
+_KEX_STEPS = {
+    "nginx": ["Build or install nginx against OpenSSL 3.5 or later (it provides X25519MLKEM768).",
+              "Set `ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;` (hybrid first, classical groups after it "
+              "for older clients) and keep TLSv1.3 in `ssl_protocols`."],
+    "apache": ["Run httpd's mod_ssl against OpenSSL 3.5 or later.",
+               "Add `SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp384r1` and keep TLSv1.3 in `SSLProtocol`."],
+    "haproxy": ["Run HAProxy against OpenSSL 3.5 or later.",
+                "List the hybrid group first on the TLS bind line, e.g. `curves X25519MLKEM768:X25519:P-256`, "
+                "and do not cap the version below TLS 1.3 (`ssl-max-ver`)."],
+    "openssh": ["Upgrade OpenSSH to 9.9 or later (mlkem768x25519-sha256; it is the default key exchange from 10.0).",
+                "Set `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256` "
+                "and remove the finite-field `diffie-hellman-group*` methods.",
+                "Restart sshd and check with `ssh -vv <host>`: the line `kex: algorithm:` names the method used."],
+    "strongswan": ["Upgrade to strongSwan 6.0 or later, which adds RFC 9370 additional key exchanges.",
+                   "Add ML-KEM to the IKE proposal, e.g. in swanctl.conf `proposals = "
+                   "aes256gcm16-prfsha384-ecp384-ke1_mlkem768`, on both gateways.",
+                   "Re-establish the tunnel and confirm the IKE SA lists the ML-KEM key exchange "
+                   "(`swanctl --list-sas`)."],
+    "postgresql": ["PostgreSQL 18 takes a TLS group list: set `ssl_groups = 'X25519MLKEM768:X25519'` with a server "
+                   "built on OpenSSL 3.5 or later (earlier versions accept a single curve only).",
+                   "Keep TLS 1.3 allowed (`ssl_min_protocol_version` no higher than TLSv1.3)."],
+    "mysql": ["Find the TLS library MySQL is linked against (MySQL 8.0.30 or later: `SHOW GLOBAL STATUS LIKE "
+              "'Tls_library_version'`) and move to one that offers X25519MLKEM768, such as OpenSSL 3.5 or later.",
+              "Keep TLSv1.3 in `tls_version`."],
+    "k8s": ["Use an ingress controller image built with OpenSSL 3.5 or later.",
+            "For ingress-nginx set the ConfigMap key `ssl-ecdh-curve: \"X25519MLKEM768:X25519\"` and keep TLSv1.3 "
+            "in `ssl-protocols`."],
+    "java": ["Use a JDK whose TLS implementation offers X25519MLKEM768, or terminate TLS on a proxy that does.",
+             "List the hybrid group first in `jdk.tls.namedGroups` and keep TLSv1.3 enabled."],
+    "kafka": ["Brokers use the JVM's TLS: run them on a JDK that offers X25519MLKEM768 and list it first in "
+              "`-Djdk.tls.namedGroups`.",
+              "Keep TLSv1.3 in `ssl.enabled.protocols`."],
+    "windows": ["Keep TLS 1.3 enabled in Schannel (Windows Server 2022 or later).",
+                "Track Microsoft's release of hybrid ML-KEM groups for Schannel; until then terminate external TLS "
+                "on a proxy that offers X25519MLKEM768."],
+}
+_KEX_GENERIC = ["Find the TLS library or VPN/SSH software the service uses and its version.",
+                "Move to a release that offers a hybrid ML-KEM key exchange (X25519MLKEM768 for TLS 1.3) and "
+                "list it first, keeping a classical group after it for older clients."]
+
+
+def _kex(platform, name, facts):
+    steps = list(_KEX_STEPS.get(platform, _KEX_GENERIC))
+    if facts.get("tls13") is False and platform not in ("openssh", "strongswan"):
+        steps.insert(0, "Enable TLS 1.3: a hybrid post-quantum group can only be negotiated in TLS 1.3.")
+    if platform not in ("openssh", "strongswan"):
+        steps.append(_verify(platform))
+    rec = (f"Protect this key exchange against 'harvest now, decrypt later' by adding a hybrid post-quantum group "
+           f"(ML-KEM, FIPS 203; for TLS {_HYBRID_GROUP}) in front of {name}. Keep a classical group after it "
+           f"only for clients that cannot negotiate the hybrid yet.")
+    if platform == "openssh":
+        rec = (f"Make the SSH key exchange hybrid post-quantum (mlkem768x25519-sha256, ML-KEM per FIPS 203) "
+               f"instead of {name}.")
+    elif platform == "strongswan":
+        rec = (f"Add an ML-KEM (FIPS 203) additional key exchange to the IKE proposal (RFC 9370) so the tunnel "
+               f"keys no longer rest on {name} alone.")
+    return rec, steps
+
+
+# ── Signatures ────────────────────────────────────────────────────────────────
+def _sig(platform, name, facts):
+    if facts.get("codesign"):
+        return (f"Plan post-quantum code signing: CNSA 2.0 expects software and firmware signing to prefer "
+                f"post-quantum signatures from 2025 and use them exclusively by 2030. Keep {name} for verifying "
+                f"what is already signed.",
+                ["List what this key signs and how long those signatures must stay valid.",
+                 "Choose the post-quantum scheme: LMS/XMSS (NIST SP 800-208) for firmware, ML-DSA (FIPS 204) "
+                 "otherwise; check that your HSM, KMS or signing service supports it.",
+                 "Sign new releases with the post-quantum key alongside the current one until every verifier "
+                 "accepts it."])
+    if facts.get("ca"):
+        return (f"Plan the CA's move to ML-DSA (FIPS 204): a CA key signs for years, so its replacement has to "
+                f"start before the 2030 deprecation of {name} (NIST IR 8547).",
+                ["Record the CA certificates (subject, key, expiry) in the cryptographic inventory.",
+                 "Ask your CA software or vendor for its ML-DSA or composite (ML-DSA + classical) certificate "
+                 "support and build a test hierarchy.",
+                 "Issue post-quantum certificates once the relying clients accept them; keep the classical chain "
+                 "until then."])
+    if platform == "openssh":
+        return (f"No change is needed on the {name} host key alone: protect sessions through the key exchange "
+                f"first, and add an ML-DSA (FIPS 204) host key when your SSH software offers one.",
+                ["Prefer `ssh-ed25519` host keys over RSA and ECDSA.",
+                 "Make the key exchange hybrid (`mlkem768x25519-sha256`); that is what protects recorded sessions.",
+                 "Add an ML-DSA host key when your SSH implementation supports it."])
+    if platform == "aws-kms":
+        return (f"Create ML-DSA keys for new signatures and keep {name} only to verify existing ones.",
+                ["Create an AWS KMS key with key spec `ML_DSA_65` (signing algorithm `ML_DSA_SHAKE_256`).",
+                 "Move new signing to it; keep the current key enabled for verification until its signatures "
+                 "expire.",
+                 "Give relying parties the new public key before switching."])
+    return (f"Keep the {name} certificate for now (most clients do not yet accept ML-DSA certificates) and plan "
+            f"its replacement with ML-DSA (FIPS 204) or a composite certificate before the 2030 deprecation "
+            f"(NIST IR 8547).",
+            ["Record this certificate (subject, issuer, key, expiry) in the cryptographic inventory.",
+             "Ask the issuing CA when it offers ML-DSA or composite certificates and which clients accept them.",
+             "Fix the key exchange first (hybrid ML-KEM): it protects recorded traffic, which a signature "
+             "change does not."])
+
+
+# ── Classically weak ──────────────────────────────────────────────────────────
+_PROTO_STEPS = {
+    "nginx": "Set `ssl_protocols TLSv1.2 TLSv1.3;`.",
+    "apache": "Set `SSLProtocol -all +TLSv1.2 +TLSv1.3`.",
+    "haproxy": "Set `ssl-min-ver TLSv1.2` on the bind lines (or `ssl-default-bind-options ssl-min-ver TLSv1.2`).",
+    "java": "Add the old versions to `jdk.tls.disabledAlgorithms` (e.g. `SSLv3, TLSv1, TLSv1.1`).",
+    "kafka": "Set `ssl.enabled.protocols=TLSv1.2,TLSv1.3`.",
+    "mysql": "Set `tls_version=TLSv1.2,TLSv1.3`.",
+    "postgresql": "Set `ssl_min_protocol_version = 'TLSv1.2'`.",
+    "windows": "Set `Enabled` to 0 (and `DisabledByDefault` to 1) under the SCHANNEL Protocols key of each old version.",
+}
+_CIPHER_STEPS = {
+    "nginx": "Use AEAD suites only, e.g. `ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:"
+             "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;`.",
+    "apache": "Use AEAD suites only in `SSLCipherSuite` (AES-GCM, CHACHA20-POLY1305).",
+    "haproxy": "Use AEAD suites only in `ssl-default-bind-ciphers` (AES-GCM, CHACHA20-POLY1305).",
+    "openssh": "Set `Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,"
+               "aes256-ctr,aes192-ctr,aes128-ctr`.",
+    "strongswan": "Use AES-GCM in the ESP and IKE proposals, e.g. `aes256gcm16`.",
+    "java": "Add the cipher to `jdk.tls.disabledAlgorithms`.",
+}
+
+
+def _weak(rule, role, platform, name, facts):
+    p = platform
+    if rule in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10"):
+        step = _PROTO_STEPS.get(p, "Disable the protocol version in the service's TLS settings.")
+        return (f"Disable {name}; allow TLS 1.2 and TLS 1.3 only (NIST SP 800-52 Rev. 2).",
+                [step, "Test old clients that still need it before the change, and retest after it."])
+    if rule in ("rc4", "des", "3des"):
+        step = _CIPHER_STEPS.get(p, "Remove the cipher from the service's cipher list; use AES-GCM or "
+                                    "ChaCha20-Poly1305.")
+        return (f"Remove {name} from the enabled ciphers and use AES-GCM or ChaCha20-Poly1305.",
+                [step, "Retest the service after the change."])
+    if rule == "cbc-mode":
+        if p == "openssh":
+            return ("Remove the CBC ciphers from SSH and use the CTR or GCM ciphers.",
+                    [_CIPHER_STEPS["openssh"], "Restart sshd and confirm with `sshd -T | grep ciphers`."])
+        return ("Prefer AEAD suites (AES-GCM, ChaCha20-Poly1305) and remove the CBC suites where clients allow; "
+                "every TLS 1.3 suite is AEAD.",
+                [_CIPHER_STEPS.get(p, "Remove the CBC suites from the TLS cipher list."),
+                 "Keep TLS 1.3 enabled; retest the service after the change."])
+    if rule == "hmac-sha1":
+        if p == "openssh":
+            return ("Replace HMAC-SHA1 with an HMAC-SHA2 MAC.",
+                    ["Set `MACs hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,umac-128-etm@openssh.com`.",
+                     "Restart sshd and confirm with `sshd -T | grep macs`."])
+        if p == "strongswan":
+            return ("Use SHA-2 integrity and PRF in the IPsec proposals (or an AES-GCM proposal, which needs no "
+                    "separate integrity algorithm).",
+                    ["Replace `sha1` with `sha256` or `sha384` (and `prfsha1` with `prfsha256`) in the IKE and ESP "
+                     "proposals, or use `aes256gcm16`.",
+                     "Apply on both gateways and re-establish the tunnel."])
+        return ("Replace HMAC-SHA1 with HMAC-SHA256 or stronger.",
+                ["Change the MAC setting to an HMAC-SHA2 algorithm.", "Retest the service after the change."])
+    if rule == "ssh-rsa":
+        return ("Stop accepting `ssh-rsa` (RSA with SHA-1); use `ssh-ed25519` or `rsa-sha2-512`/`rsa-sha2-256`.",
+                ["Set `HostKeyAlgorithms ssh-ed25519,rsa-sha2-512,rsa-sha2-256` and the same list in "
+                 "`PubkeyAcceptedAlgorithms`.",
+                 "Restart sshd; clients older than OpenSSH 7.2 cannot use RSA keys afterwards."])
+    if rule in ("md5", "sha1"):
+        if role == "password":
+            if p == "postgresql":
+                return ("Move password authentication from MD5 to SCRAM-SHA-256.",
+                        ["Set `password_encryption = scram-sha-256` and reload.",
+                         "Have each user set their password again so it is stored as SCRAM.",
+                         "Change `md5` to `scram-sha-256` in pg_hba.conf and reload."])
+            return (f"Stop using {name} for passwords; use a password hash such as scrypt, Argon2 or PBKDF2.",
+                    ["Change the password hashing setting.", "Re-hash passwords at the users' next sign-in."])
+        if role == "sig" and facts.get("codesign"):
+            return (f"Sign with SHA-256 or stronger; {name} code signatures are no longer trusted.",
+                    ["Re-sign the files with a SHA-256 (or stronger) digest, e.g. `signtool sign /fd SHA256 ...`.",
+                     "Use a timestamp server with a SHA-256 timestamp."])
+        if role == "sig":
+            return (f"Re-issue the certificate with a SHA-256 (or stronger) signature; {name} signatures can be forged.",
+                    ["Request a new certificate signed with SHA-256 or stronger from the CA.",
+                     "Replace the certificate on every host that serves it."])
+        return (f"Replace {name} with SHA-256 or stronger.",
+                ["Change the hash setting to SHA-256 or SHA-384.", "Retest after the change."])
+    return ("Replace the deprecated algorithm with a current one (AES-GCM, SHA-256 or stronger, TLS 1.2+).",
+            ["Change the setting named in the evidence.", "Retest after the change."])
+
+
+# ── Short keys and DH parameters ─────────────────────────────────────────────
+def _short(platform, name, facts):
+    bits = facts.get("bits")
+    if platform == "strongswan":
+        steps = ["Replace the 1024/1536-bit `modp` group with `ecp384` or `modp3072` now, on both gateways.",
+                 "Then add ML-KEM as an additional key exchange (`ke1_mlkem768`, strongSwan 6.0 or later)."]
+    elif platform == "openssh":
+        steps = ["Remove `diffie-hellman-group1-sha1` (1024-bit) from `KexAlgorithms`.",
+                 "Use `mlkem768x25519-sha256` (OpenSSH 9.9 or later) with `curve25519-sha256` as fallback."]
+    elif platform == "haproxy":
+        steps = ["Raise `tune.ssl.default-dh-param` to 2048 or more, or remove the DHE suites altogether.",
+                 "Prefer a hybrid ML-KEM group for TLS 1.3 (OpenSSL 3.5 or later)."]
+    else:
+        steps = ["Replace the key or group now with at least 2048 bits (RSA) or a 2048-bit+ / elliptic-curve "
+                 "group (DH).",
+                 "Plan the post-quantum replacement at the same time: ML-KEM for key exchange, ML-DSA for "
+                 "signatures."]
+    return (f"{name} is below 2048 bits and breakable today, before any quantum computer: replace it now "
+            f"(NIST SP 800-131A Rev. 2 disallows it).", steps)
+
+
+# ── TLS readiness gaps ────────────────────────────────────────────────────────
+_TLS13_STEPS = {
+    "nginx": "Set `ssl_protocols TLSv1.2 TLSv1.3;`.",
+    "apache": "Set `SSLProtocol -all +TLSv1.2 +TLSv1.3`.",
+    "java": "Set `server.ssl.enabled-protocols=TLSv1.2,TLSv1.3` (or add TLSv1.3 to `-Dhttps.protocols`).",
+    "kafka": "Set `ssl.enabled.protocols=TLSv1.2,TLSv1.3`.",
+    "mysql": "Set `tls_version=TLSv1.2,TLSv1.3`.",
+    "postgresql": "Leave `ssl_max_protocol_version` empty or set it to TLSv1.3.",
+    "haproxy": "Remove `ssl-max-ver TLSv1.2` (or set it to TLSv1.3).",
+    "windows": "Enable TLS 1.3 under the SCHANNEL Protocols key (Windows Server 2022 or later).",
+}
+
+
+def _gap(kind, platform, name, facts):
+    if kind == "tls13-off":
+        return ("Enable TLS 1.3: until it is on, this service cannot negotiate a post-quantum key exchange, so "
+                "every session relies on classical key exchange.",
+                [_TLS13_STEPS.get(platform, "Enable TLS 1.3 in the service's TLS settings."),
+                 ("Then offer the hybrid group X25519MLKEM768 from a JDK whose TLS supports it (or terminate TLS "
+                  "on a proxy that does)." if platform in ("java", "kafka") else
+                  "Then offer the hybrid group X25519MLKEM768 (a TLS library with ML-KEM, e.g. OpenSSL 3.5 or "
+                  "later)."),
+                 _verify(platform)])
+    return ("Check whether this service already negotiates a hybrid post-quantum group: the configuration names "
+            "none, so the answer depends on its TLS library (OpenSSL 3.5 and later offer X25519MLKEM768 by "
+            "default).",
+            ["Find the TLS library and version the service uses.",
+             _verify(platform),
+             "If the hybrid group is not accepted, upgrade the library or configure the group list "
+             "(X25519MLKEM768 first)."])
+
+
+def advise(rule: str, role: str, quantum_status: str, name: str, platform: str = "", facts: dict = None):
+    """(recommendation, developer_steps) for one finding. `facts`: bits (key or
+    group size), tls13 (True/False/None), ca, codesign, gap ("tls13-off" or
+    "not-evidenced")."""
+    facts = facts or {}
+    qs = (quantum_status or "").upper()
+    name = re.sub(r"\s*\((?:key size not shown|unspecified key size)\)", "", name or "").strip() or name
+    if qs == "SAFE":
+        return ("No action needed for this algorithm; keep it in the cryptographic inventory.",
+                "1. Keep it configured; prefer AES-256 and SHA-384 or stronger where there is a choice. "
+                "2. Re-run the scan after configuration changes.")
+    if facts.get("gap"):
+        rec, steps = _gap(facts["gap"], platform, name, facts)
+    elif facts.get("bits") and facts["bits"] < 2048:
+        rec, steps = _short(platform, name, facts)
+    elif qs == "WEAK":
+        rec, steps = _weak(rule, role, platform, name, facts)
+    elif role == "fallback":
+        rec, steps = (f"No change needed now: {name} is offered only after the hybrid post-quantum group, for "
+                      f"clients that cannot negotiate it yet. Remove it once those clients are upgraded.",
+                      ["Keep the hybrid group first in the list.",
+                       "Track which clients still fall back, and remove the classical group when none do."])
+    elif role == "sig":
+        rec, steps = _sig(platform, name, facts)
+    elif role == "kex" or rule == "rsa-kx":
+        rec, steps = _kex(platform, name, facts)
+        if rule in ("dhe", "ecdhe") and platform not in ("openssh", "strongswan"):
+            rec = (f"TLS 1.2's {name.split(' (')[0]} suites cannot carry a post-quantum key exchange: serve TLS 1.3 "
+                   f"with the hybrid group X25519MLKEM768 (ML-KEM, FIPS 203) first, and phase the "
+                   f"{name.split(' (')[0]} suites out as clients move to TLS 1.3.")
+            steps = steps + [f"Remove the {name.split(' (')[0]}-* suites from the TLS 1.2 cipher list once clients "
+                             f"use TLS 1.3."]
+        if rule == "rsa-kx":
+            rec = ("Disable static RSA key exchange (TLS_RSA_* suites): it has no forward secrecy, so one "
+                   "private key decrypts every recorded session. Allow (EC)DHE and, for TLS 1.3, the hybrid "
+                   "ML-KEM group (FIPS 203).")
+            steps = [_CIPHER_STEPS.get(platform, "Remove the TLS_RSA_* suites (names without ECDHE/DHE) from "
+                                                  "the cipher list.")] + steps
+    else:  # pk: the evidence does not show what the key does
+        rec_k, steps_k = _kex(platform, name, facts)
+        rec = (f"Find what {name} does here: where it establishes keys, add a hybrid ML-KEM key exchange (FIPS "
+               f"203); where it signs, plan ML-DSA (FIPS 204) before the 2030 deprecation (NIST IR 8547).")
+        steps = ["Identify each use of this key (TLS certificate, key transport, SSH, signing).",
+                 "Key establishment: " + steps_k[-2 if len(steps_k) > 1 else 0],
+                 "Signatures: plan ML-DSA certificates or keys when the CA and clients support them."]
+    return rec, " ".join(f"{i}. {s}" for i, s in enumerate(steps, 1))

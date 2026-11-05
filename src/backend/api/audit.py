@@ -2925,6 +2925,32 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 result[-1]["retest_status"] = getattr(f, "retest_status", None) or ""
                 result[-1]["first_round"] = getattr(f, "first_round", None) or 1
                 result[-1]["retest_history"] = _parse_history(getattr(f, "retest_history", None))
+            elif "PQC" in _fw_api and (f.quantum_status or ""):
+                # A PQC finding's OWASP category is the same for every one of
+                # them -- a cryptographic failure. The card guessed it from
+                # words on the card: RSA on an SSH host came out A05
+                # "Security Misconfiguration", the same RSA on nginx A02. And
+                # the references it cites (CWE, NIST IR 8547, CNSA 2.0, SP
+                # 800-53, ISO 27001 A.8.24) from cwe_nist_mappings.json.
+                try:
+                    from src.backend.vapt import pqc_refs as _pqc_refs
+                    _o25 = _pqc_refs.owasp_2025()
+                    result[-1]["owasp_category"] = _pqc_refs.OWASP_2021
+                    result[-1]["owasp_2025"] = _o25["label"]
+                    result[-1]["owasp_2025_definition"] = _o25["definition"]
+                    result[-1]["pqc_standards"] = _pqc_refs.standards(dict(
+                        result[-1], title=f.control_name or "", evidence_snippet=f.evidence_snippet or ""))
+                except Exception as _pq_err:
+                    print(f"[FINDINGS API] PQC references not derived: {_pq_err}", flush=True)
+        # A PQC session: each control PQC-1 to PQC-12 with the knowledge file's
+        # two questions answered from the findings (vapt/pqc_refs.coverage).
+        _pqc_coverage = []
+        if "PQC" in _fw_api and any(r.get("quantum_status") for r in result):
+            try:
+                from src.backend.vapt import pqc_refs as _pqc_refs
+                _pqc_coverage = _pqc_refs.coverage([dict(r, title=r.get("control_name") or "") for r in result])
+            except Exception as _cv_err:
+                print(f"[FINDINGS API] PQC control coverage not derived: {_cv_err}", flush=True)
         # A VAPT session's scan versions (v1, v2 ...): the Audit Records page
         # shows the retest comparison when there are two or more.
         _rounds_payload = []
@@ -2938,6 +2964,7 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
             "success": True,
             "findings": result,
             "vapt_rounds": _rounds_payload,
+            "pqc_coverage": _pqc_coverage,
             "session_title": report.session_title,
             "session_status": report.status,
             # Lets the Audit Records page treat a VAPT session's informational
@@ -5840,9 +5867,15 @@ def api_export_pdf(
                     c_sev, sev_score = "MEDIUM", 5.5
                 elif "LOW" in raw_sev or "P4" in raw_sev:
                     c_sev, sev_score = "LOW", 2.5
+                elif "PQC" in _fw_up and "INFO" in raw_sev:
+                    # A PQC report's quantum-safe algorithms are INFO. Falling
+                    # through to MEDIUM, the PDF's severity table counted every
+                    # AES-256 and ML-KEM as a MEDIUM finding (the Word report,
+                    # which keeps the stored severity, did not).
+                    c_sev, sev_score = "INFO", 0.0
                 else:
                     c_sev, sev_score = "MEDIUM", 5.5
-                    
+
                 # A question-based (Customize) row has its policy fields deliberately
                 # BLANKED by post_process, so the card draws no policy badge -- the
                 # auditor scoped a question and evidence, and no policy document.
