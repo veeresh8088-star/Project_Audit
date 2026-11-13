@@ -25,6 +25,16 @@ adds RFC 9370 additional key exchanges (ke1_mlkem768); PostgreSQL 18 takes a
 TLS group list (ssl_groups); AWS KMS offers ML-DSA keys; CNSA 2.0 signing
 dates; NIST IR 8547 (final, October 2026) dates. A version is named only
 where it was checked.
+
+Real-time discovery adds two platforms the evidence cannot show by itself (it
+declares them, inventory/records.py): crypto calls in source code, and SQL
+Server's keys. Checked 2026-11-06 on SQL Server 2022 (16.0.4305) and in Microsoft's
+CREATE SYMMETRIC KEY reference: every symmetric algorithm but AES is deprecated
+since SQL Server 2016 (TRIPLE_DES is refused above compatibility level 120); a
+key's algorithm cannot be altered in place; CREATE ASYMMETRIC KEY takes RSA only
+(ECDSA_P256 and ML_DSA_65 are refused); ALTER MASTER KEY REGENERATE leaves the
+master key on AES_256. Nothing was found confirming post-quantum support in TDE
+or Always Encrypted on a later version, so none is claimed.
 """
 import re
 
@@ -133,6 +143,15 @@ def _kex(platform, name, facts):
 
 
 # ── Signatures ────────────────────────────────────────────────────────────────
+_CERT_SETTING = {
+    "nginx": "the file in `ssl_certificate`",
+    "apache": "the file in `SSLCertificateFile`",
+    "haproxy": "the `crt` file on the bind line",
+    "postgresql": "the file in `ssl_cert_file`",
+    "mysql": "the file in `ssl_cert`",
+}
+
+
 def _sig(platform, name, facts):
     if facts.get("codesign"):
         return (f"Plan post-quantum code signing: CNSA 2.0 expects software and firmware signing to prefer "
@@ -163,6 +182,25 @@ def _sig(platform, name, facts):
                  "Move new signing to it; keep the current key enabled for verification until its signatures "
                  "expire.",
                  "Give relying parties the new public key before switching."])
+    if facts.get("suite"):
+        # Named only by the cipher suites ("ECDHE-RSA-..."): the server accepts such a certificate, and which
+        # one it presents is not in the evidence (the owner's Mozilla nginx config, 2026-11-06).
+        if platform in ("java", "kafka"):
+            find = ("Find the certificate the server presents (its keystore): `keytool -list -v -keystore <file>` "
+                    "shows its key algorithm, key size and expiry.")
+        else:
+            find = (f"Find the certificate the server presents "
+                    f"({_CERT_SETTING.get(platform, 'the certificate file the server is configured with')}): "
+                    f"`openssl x509 -in <file> -noout -text` shows its public-key algorithm, key size and expiry.")
+        return (f"The cipher suites accept {name} certificates; the certificate itself is not in this evidence. "
+                f"Check which one the server presents, keep it for now (most clients do not yet accept ML-DSA "
+                f"certificates) and plan its replacement with ML-DSA (FIPS 204) or a composite certificate before "
+                f"the 2030 deprecation (NIST IR 8547).",
+                [find,
+                 "Record it (subject, issuer, key, expiry) in the cryptographic inventory.",
+                 "Ask the issuing CA when it offers ML-DSA or composite certificates and which clients accept them.",
+                 "Fix the key exchange first (hybrid ML-KEM): it protects recorded traffic, which a signature "
+                 "change does not."])
     return (f"Keep the {name} certificate for now (most clients do not yet accept ML-DSA certificates) and plan "
             f"its replacement with ML-DSA (FIPS 204) or a composite certificate before the 2030 deprecation "
             f"(NIST IR 8547).",
@@ -308,18 +346,125 @@ def _gap(kind, platform, name, facts):
              "(X25519MLKEM768 first)."])
 
 
+# ── Discovered assets ─────────────────────────────────────────────────────────
+_CERT_DUMP_LINE = re.compile(r"Signature Algorithm|Public Key Algorithm|Public-Key:")
+_FIND = "Find every use: this asset's records list each file and line."
+_AGILE = "Put the algorithm behind one function or setting, so the next change is one change (crypto-agility)."
+_AGAIN = "Discover the repository again to confirm."
+
+
+def _source_code(role, qs, name, facts):
+    """A call in a repository's code: the fix is in the code, not in a server's settings."""
+    line = facts.get("line", "")
+    if line.startswith("private key:"):
+        return (f"Take this {name} private key out of the repository and replace it: anyone who can read the "
+                f"repository holds it. Plan the new key's post-quantum replacement too (ML-KEM, FIPS 203, for key "
+                f"establishment; ML-DSA, FIPS 204, for signatures).",
+                ["Generate a new key outside the repository and keep it in a secrets manager or HSM.",
+                 "Stop using the old key everywhere it was deployed, and revoke any certificate issued for it.",
+                 "Remove the file from the repository and from its history.",
+                 "Record the new key in the cryptographic inventory."])
+    if facts.get("bits") and facts["bits"] < 2048:
+        return (f"Raise this {name} key to at least 2048 bits now: below that it is breakable today, before any "
+                f"quantum computer. Then plan its post-quantum replacement.",
+                [_FIND, "Generate new keys at 2048 bits or more, and retire the keys already issued.", _AGILE, _AGAIN])
+    if qs == "WEAK":
+        if role == "protocol":
+            return (f"Stop allowing {name} in this code: require TLS 1.2 or later, and prefer TLS 1.3 (a post-quantum "
+                    f"key exchange needs it).",
+                    [_FIND, "Set the minimum version to TLS 1.2 in the TLS settings this code builds.", _AGAIN])
+        if role == "password":
+            return (f"Stop using {name} for passwords: store them with a slow password hash (Argon2id, scrypt, or "
+                    f"PBKDF2 with HMAC-SHA-256).",
+                    [_FIND, "Rehash each password at the user's next sign-in.", _AGAIN])
+        if role == "mac":
+            return (f"Move {name} to HMAC-SHA-256: it is not broken, but it is deprecated.",
+                    [_FIND, "Change both sides together, or accept both during the change.", _AGAIN])
+        if role == "mode":
+            return ("Use an authenticated mode (AES-GCM) instead of CBC here. If CBC must stay, authenticate the "
+                    "ciphertext (encrypt-then-MAC).",
+                    [_FIND, "Decrypt what the old mode protected and encrypt it again in the new one.", _AGAIN])
+        if role == "sig":
+            return (f"Stop signing with {name}: use SHA-256 or stronger.",
+                    [_FIND, "Sign again whatever must stay valid.", _AGAIN])
+        if role == "hash":
+            return (f"Replace {name} with SHA-256 or stronger wherever the result protects something (signatures, "
+                    f"integrity, tokens). A checksum with no security role can stay: record that decision.",
+                    [_FIND, "Decide for each use: security (replace it) or a plain checksum (record why it stays).",
+                     _AGAIN])
+        return (f"Replace {name} in this code with AES-GCM or ChaCha20-Poly1305.",
+                [_FIND, "Decrypt what the old cipher protected and encrypt it again with the new one.", _AGAIN])
+    if role == "kex":
+        return (f"Replace this {name} key exchange with a hybrid post-quantum one (ML-KEM, FIPS 203, beside a classical "
+                f"group), using a crypto library that provides it: data exchanged today can be recorded and decrypted "
+                f"later.",
+                [_FIND, _AGILE,
+                 "Check your crypto library's documentation for ML-KEM (in TLS, X25519MLKEM768), and upgrade it if it "
+                 "has none.",
+                 "Test against every peer that must keep working; keep the classical group only for those that cannot "
+                 "move yet."])
+    if role == "sig":
+        return (f"Plan to replace {name} signatures in this code with ML-DSA (FIPS 204) before the 2030 deprecation "
+                f"(NIST IR 8547). Nothing recorded today is exposed by this; the risk is forged signatures later.",
+                [_FIND, _AGILE, "Check your crypto library's documentation for ML-DSA, and upgrade it if it has none.",
+                 "During the change, verify old and new signatures; sign only with the new one once every verifier "
+                 "accepts it."])
+    return (f"Find what this {name} key does: where it establishes keys, move to a hybrid ML-KEM key exchange (FIPS "
+            f"203); where it signs, plan ML-DSA (FIPS 204), both before the 2030 deprecation (NIST IR 8547).",
+            [_FIND, "For each use, note whether the key establishes keys or signs.", _AGILE,
+             "Check your crypto library's documentation for ML-KEM and ML-DSA, and upgrade it if it has none."])
+
+
+def _sqlserver(qs, name, facts):
+    """A key held inside SQL Server: fixed with T-SQL, not in a TLS cipher list."""
+    line = facts.get("line", "")
+    again = "Discover this asset again to confirm."
+    if qs == "WEAK":
+        if line.startswith("database master key"):
+            return (f"Regenerate the database master key: it is protected with {name}, and SQL Server has deprecated "
+                    f"every symmetric algorithm but AES since SQL Server 2016.",
+                    ["Run `ALTER MASTER KEY REGENERATE WITH ENCRYPTION BY PASSWORD = '<new password>'`; it re-protects "
+                     "the keys below it.", "Back up the regenerated key.", again])
+        if line.startswith("TDE database encryption key"):
+            return (f"Regenerate this database's TDE key with AES_256: {name} is deprecated since SQL Server 2016.",
+                    ["Run `ALTER DATABASE ENCRYPTION KEY REGENERATE WITH ALGORITHM = AES_256` in the database.", again])
+        return (f"Re-create this key with AES_256 and re-encrypt what it protects: SQL Server has deprecated every "
+                f"symmetric algorithm but AES since SQL Server 2016, and a key's algorithm cannot be changed in place.",
+                ["Create the new key: `CREATE SYMMETRIC KEY <name> WITH ALGORITHM = AES_256 ENCRYPTION BY ...`.",
+                 "Decrypt the columns with the old key and encrypt them again with the new one.",
+                 "Drop the old key.", again])
+    if facts.get("bits") and facts["bits"] < 2048:
+        return (f"Replace this {name} key now with RSA 2048 or larger: below 2048 bits it is breakable today, before "
+                f"any quantum computer.",
+                ["Create the new key, and re-protect or re-sign what the old key covered.", "Drop the old key.", again])
+    return (f"Record this {name} key and plan its replacement: anyone holding a copy of the database or a backup could "
+            f"use a large enough quantum computer to recover what it protects. Checked on SQL Server 2022: its "
+            f"asymmetric keys are RSA only, so ask Microsoft for its post-quantum plan.",
+            ["Record the key, what it protects and its owner in the cryptographic inventory.",
+             "Limit who can reach backups and the master database: they hold what this key protects.",
+             "Ask Microsoft for its post-quantum plan for TDE, Always Encrypted and certificates, and put the migration "
+             "in the PQC roadmap (quantum-vulnerable algorithms are deprecated after 2030, NIST IR 8547)."])
+
+
 def advise(rule: str, role: str, quantum_status: str, name: str, platform: str = "", facts: dict = None):
     """(recommendation, developer_steps) for one finding. `facts`: bits (key or
     group size), tls13 (True/False/None), ca, codesign, gap ("tls13-off" or
-    "not-evidenced")."""
+    "not-evidenced"), line (the evidence line)."""
     facts = facts or {}
     qs = (quantum_status or "").upper()
-    name = re.sub(r"\s*\((?:key size not shown|unspecified key size)\)", "", name or "").strip() or name
+    name = re.sub(r"\s*\((?:key size not shown|unspecified key size|classical fallback)\)", "",
+                  name or "").strip() or name
     if qs == "SAFE":
         return ("No action needed for this algorithm; keep it in the cryptographic inventory.",
                 "1. Keep it configured; prefer AES-256 and SHA-384 or stronger where there is a choice. "
                 "2. Re-run the scan after configuration changes.")
-    if facts.get("gap"):
+    if platform in ("source-code", "mssql") and _CERT_DUMP_LINE.search(facts.get("line", "")):
+        platform = "cert"                       # a certificate is a certificate wherever it was found
+    if platform == "source-code":
+        rec, steps = _source_code(role, qs, name, facts)
+    elif platform == "mssql":
+        rec, steps = _sqlserver(qs, name, facts)
+    elif facts.get("gap"):
         rec, steps = _gap(facts["gap"], platform, name, facts)
     elif facts.get("bits") and facts["bits"] < 2048:
         rec, steps = _short(platform, name, facts)

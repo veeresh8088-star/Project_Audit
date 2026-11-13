@@ -31,20 +31,20 @@ def _js_func(name):
 
 
 def test_a_vapt_session_keeps_its_scope(sync):
-    assert "if (isVaptOnlySession()) return;" in sync
+    assert "if (hasVaptRecords()) return;" in sync
     # before anything is ticked or unticked
-    assert sync.index("if (isVaptOnlySession()) return;") < sync.index("cb.checked = isMatch;")
+    assert sync.index("if (hasVaptRecords()) return;") < sync.index("cb.checked = isMatch;")
 
 
 def test_the_run_lock_and_checklist_returns_still_come_first(sync):
-    gate = sync.index("if (isVaptOnlySession()) return;")
+    gate = sync.index("if (hasVaptRecords()) return;")
     assert sync.index("if (window._scopeRunLocked) return;") < gate
     assert sync.index("if (window._sessionIsCustomizeRun) return;") < gate
 
 
 def test_other_frameworks_still_sync_from_findings(sync):
-    """ISO, NIST, SOC 2, DPDP, BCMS and PQC: the sync below the gate is unchanged."""
-    body = sync[sync.index("if (isVaptOnlySession()) return;"):]
+    """ISO, NIST, SOC 2, DPDP and BCMS: the sync below the gate is unchanged."""
+    body = sync[sync.index("if (hasVaptRecords()) return;"):]
     for line in ("const evaluatedSls = new Set();", "cb.checked = isMatch;",
                  'console.warn("[Scope sync] findings did not match any control checkbox'):
         assert line in body
@@ -55,12 +55,13 @@ def test_only_a_vapt_session_counts():
     fn = _js_func("isVaptOnlySession")
     assert 'fw.includes("VAPT") && !fw.includes("PQC")' in fn
     assert "findingsSessionFramework" in fn
+    assert "return isVaptOnlySession() || isPqcSession();" in open(APP_JS, encoding="utf-8").read()
 
 
 @pytest.mark.parametrize("framework, skipped", [
     ("VAPT Framework Controls", True), ("VAPT", True), ("ISO 27001", False), ("NIST CSF 2.0", False),
-    ("SOC2", False), ("DPDP", False), ("BCMS", False), ("PQC", False), ("VAPT + PQC", False),
+    ("SOC2", False), ("DPDP", False), ("BCMS", False), ("PQC", True), ("VAPT + PQC", True),
 ])
 def test_which_sessions_skip_the_sync(framework, skipped):
     fw = framework.upper()
-    assert (("VAPT" in fw) and ("PQC" not in fw)) is skipped
+    assert (("VAPT" in fw) or ("PQC" in fw)) is skipped

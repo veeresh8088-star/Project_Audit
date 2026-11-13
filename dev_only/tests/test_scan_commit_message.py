@@ -86,8 +86,20 @@ def test_a_pqc_save_grades_the_algorithms(commit):
         dict(status="Open", final_result="COMPLIANT", quantum_status="SAFE"),
         dict(status="Open", final_result="COMPLIANT", quantum_status="SAFE"),
     ])
-    assert "(1 quantum-vulnerable, 1 weak, 2 quantum-safe)" in msg
+    assert "(1 quantum-vulnerable, 1 weak, 2 compliant)" in msg
     assert "open" not in msg and "Compliance Score" not in msg
+
+
+def test_a_pqc_save_counts_its_compliant_and_its_closed_apart(commit):
+    """A rejected one is out of the report, and a closed one is not a current risk."""
+    msg = commit("PQC", [
+        dict(status="Non-Compliant", quantum_status="VULNERABLE"),
+        dict(status="Closed", final_result="CLOSED", quantum_status="VULNERABLE"),
+        dict(status="Informational", quantum_status="SAFE"),
+        dict(status="Rejected", reject_reason="False positive", quantum_status="WEAK"),
+    ])
+    assert "committed 3 finding(s)" in msg
+    assert "(1 quantum-vulnerable, 0 weak, 1 compliant, 1 closed)" in msg
 
 
 def test_an_iso_save_keeps_its_compliance_score(commit):

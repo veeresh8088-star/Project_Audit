@@ -163,6 +163,15 @@ src/backend/vapt/pqc_fixes.py   a PQC finding's recommendation + developer steps
 src/backend/vapt/pqc_refs.py    PQC knowledge in one place: CWE + standards per finding
                                 (cwe_nist_mappings.json), control coverage (pqc_knowledge.json's questions
                                 answered from the findings), OEM table, OWASP A02:2021 / A04:2025
+src/backend/inventory/          Real-time inventory (PQC only, profiles.py): catalog (category -> source), collectors
+                                (GitHub, PostgreSQL, SQL Server; read-only), jobs (discovery, its lock with the audit,
+                                schedules), records (each judged by PQCParser, never here), secrets (Fernet)
+src/backend/api/inventory.py    /api/inventory: assets (a session's, or an admin's client-wide), discover, records, schedule
+src/frontend/inventory.js       the evidence card's toggle, the Real-time view, Add asset, the admin's Client Assets
+                                GitHub reader (collectors/github.py): a config by its name, also inside a template or a
+                                copy (nginx.conf.j2, x.conf.txt), or any text file with a line setting a crypto option;
+                                kept when the scanner finds anything in it (the readiness gap too). tests/, samples/,
+                                examples/, docs/ are not read and are named in the discovery's note
 src/backend/shared/paths.py     every folder the app reads data from, named once
 src/database/db.py              ShaktiDB; every URL built by _shakthidb_url()
 config/licence_public.pem       licence verifying key (ships; cannot mint)
@@ -195,6 +204,28 @@ controls (`matched_sls` empty), one item per question (Q1, Q2…), answered by
 The COMPLIANT rule in `checker.post_process` (src/backend/iso/checker.py):
 `evidence_ok if customize_mode else (policy_ok and evidence_ok)`, plus all
 requirements supported, no conflict, policy valid, evidence fresh.
+
+### PQC's Audit Records are VAPT's (the owner, 2026-11-06)
+
+"same as vapt all options ... i dont want other and informational are pqc ready means compliant". A PQC session has
+VAPT's boxes, filter, runs by severity, screenshots, Open / Compliant / Closed in Modify (page: `hasVaptRecords()`;
+server: `_has_versions(report)`, despite its name). `isVaptOnlySession` / `_is_vapt_only` keep what is VAPT's alone. The
+differences: no Others; INFO reads Compliant (`isPqcCompliant`, `severities.PQC_LABELS`, `_pqc_severity_word`), with the
+data unchanged (severity INFO, status Informational, quantum_status SAFE); no findings by hand ("i dont want these in
+pqc"); and **no scan versions or retest** ("dont want v1 v2 versioning ... just keep append option only"): /audit/start
+never clears a PQC session's findings, and the worker leaves out what the session holds (dedup keys), so every run only
+adds. A run closes nothing: the auditor closes a finding in Modify. "Clear Draft Findings" scans a session afresh.
+A PQC-ready card shows no OWASP failure class, risk category or attack vector ("Exposure" instead), and no business
+priority (it is the asset's; reports leave it out too, and the PDF's tiers list only what needs work). A signature named
+only by a cipher suite (ECDHE-RSA-*) is what the server accepts: "the certificate itself is not in this evidence".
+
+The PQC Word report is the PDF's ("need same as pdf in word", 2026-11-08): same sections, tables, colours and a page per
+finding. Both draw their words and rows from the `_pqc_*` helpers and constants above `_export_pqc_pdf` in
+reports/export.py; change content there, never in one report. Word keeps full cell text where the PDF cuts it to fit.
+`test_pqc_like_vapt.py::test_the_word_report_is_the_pdfs` pins the parity.
+
+Discovered assets are evidence files of the session (`realtime_a<id>_...`), so one Run Audit Scan reads uploads and assets
+together. An audit and a discovery of one session never overlap: both check under `jobs/running._bg_lock`.
 
 ### Validator gates
 
@@ -321,6 +352,12 @@ in `index.html` and near `loadFrameworkControls`' filter: resolve by hand.
 
 **Open**
 
+- In a PQC session a TLS scanner's export (nmap `ssl-enum-ciphers`, testssl.sh, and any
+  other file a VAPT reader recognises) is still read by that VAPT reader: VAPT-14, no
+  quantum verdict, X25519 / RSA-2048 lost (checked 2026-11-06). Handing it to the PQC
+  scanner is not yet right either: it reads testssl's "SSLv2 not offered (OK)" as SSLv2,
+  CRITICAL, and misses nmap's `ecdh_x25519`. Teach the scanner those formats (samples and
+  expectations first), then let a PQC session use the PQC scanner only. Owner to decide.
 - The next customer bundle must be **full**, not a patch: no commit represents
   the shipped v3.23, and `aicyberauditbox-llm:3.23` lacks the 12B model.
 - `dev_only/docs/guides/AICyberAuditBox_User_Guide.html` predates the rename to

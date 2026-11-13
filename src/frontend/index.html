@@ -7,7 +7,7 @@
     <title>AISecurityAuditOps - Local Compliance Intelligence</title>
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
-    <link rel="stylesheet" href="/static/style.css?v=20261027_v360008">
+    <link rel="stylesheet" href="/static/style.css?v=20261106_v440002">
     <!-- Webfonts are served from this box: the product runs air-gapped, so
          nothing may be fetched from a CDN at page load. -->
     <link rel="stylesheet" href="/static/fonts/fonts.css">
@@ -465,23 +465,36 @@
                         <!-- LEFT COLUMN: File Upload / Evidence Collector Card -->
                         <div class="modern-evidence-card"
                             style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; height: 100%;">
+                            <!-- No space-between: when the buttons on the right wrap to a second line
+                                 (Upload Inventory's three are wider than Real-time's two), it threw the
+                                 toggle to the far right. Their own margin-left: auto keeps them right. -->
                             <div
-                                style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                                style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; margin-bottom: 12px;">
                                 <h3
-                                    style="margin: 0; font-size: 0.98rem; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 6px;">
+                                    style="margin: 0; font-size: 0.98rem; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 6px; white-space: nowrap;">
                                     <span>📂</span> <span>File Upload / Evidence Collector</span>
                                 </h3>
-                                <div style="display: flex; align-items: center; gap: 6px;">
+                                <!-- Real-time inventory toggle (PQC only): Upload Inventory | Real-time Inventory.
+                                     Drawn and switched by inventory.js; hidden for every other framework, whose
+                                     header is exactly the title and the buttons below. -->
+                                <span id="inv-header-controls" style="display: none; align-items: center;"></span>
+                                <div style="display: flex; align-items: center; gap: 6px; margin-left: auto;">
                                     <span id="evidence-count-badge" class="evidence-count-pill"
                                         style="font-size: 0.72rem; color: var(--text-muted); background: rgba(255,255,255,0.06); padding: 2px 8px; border-radius: 8px;">0
                                         files</span>
-                                    <button type="button" class="btn-secondary"
+                                    <button type="button" class="btn-secondary" id="btn-browse-files"
                                         onclick="document.getElementById('evidence-file-input').click()"
                                         style="padding: 4px 8px; font-size: 0.74rem;">+ Browse files</button>
-                                    <button type="button" class="btn-secondary"
+                                    <button type="button" class="btn-secondary" id="btn-browse-folder"
                                         onclick="document.getElementById('evidence-folder-input').click()"
                                         style="padding: 4px 8px; font-size: 0.74rem; margin-left: 4px;">+ Browse
                                         folder</button>
+                                    <span id="inv-asset-count"
+                                        style="display: none; font-size: 0.72rem; color: var(--text-muted); background: rgba(255,255,255,0.06); padding: 2px 8px; border-radius: 8px;">0
+                                        assets</span>
+                                    <button type="button" class="btn-secondary" id="inv-add-asset-btn"
+                                        onclick="invOpenAddAsset()"
+                                        style="display: none; padding: 4px 8px; font-size: 0.74rem;">+ Add asset</button>
                                 </div>
                             </div>
 
@@ -497,6 +510,9 @@
                                 Stop the scan to make changes.
                             </div>
 
+                            <!-- Upload Inventory: the offline upload, unchanged. display:contents keeps
+                                 its children in the card's own column layout. -->
+                            <div id="inv-upload-view" style="display: contents;">
                             <div class="drop-zone" id="drop-zone-panel"
                                 onclick="document.getElementById('evidence-file-input-panel').click()"
                                 style="border: 2px dashed rgba(59, 130, 246, 0.35); border-radius: 12px; padding: 24px 12px; text-align: center; cursor: pointer; transition: all 0.2s ease; margin-bottom: 12px;">
@@ -535,6 +551,11 @@
                                         No files uploaded yet. Drag files to begin audit.</div>
                                 </div>
                             </div>
+                            </div>
+                            <!-- Real-time Inventory: On-Demand / Schedule Discovery and the connected
+                                 assets (inventory.js renders it). -->
+                            <div id="inv-realtime-view"
+                                style="display: none; flex: 1; flex-direction: column; gap: 12px; min-height: 240px; max-height: calc(100vh - 285px); overflow-y: auto; padding-right: 4px;"></div>
                         </div>
 
                         <!-- RIGHT COLUMN: Target Framework & Controls Configuration Card -->
@@ -731,6 +752,9 @@
                                     style="width: 100%; padding: 12px; font-size: 0.98rem; font-weight: 800; letter-spacing: 0.5px; border-radius: 10px; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4); display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
                                     <span>▶</span> <span>Run Audit Scan</span>
                                 </button>
+                                <!-- Real-time inventory: why Run Audit Scan waits (assets being discovered). -->
+                                <div id="inv-run-note" role="status"
+                                    style="display: none; margin-top: 6px; font-size: 0.74rem; color: #d97706; text-align: center; line-height: 1.5;"></div>
                                 <button id="stop-analysis-btn" class="btn-danger" onclick="stopAuditAnalysis()"
                                     style="display:none; width: 100%; padding: 12px; font-size: 0.95rem; font-weight: 800; border-radius: 10px; margin-top: 8px;">STOP
                                     ANALYSIS</button>
@@ -832,10 +856,10 @@
                     </div>
 
                     <div class="audit-records-filters" style="margin-top: 12px; margin-bottom: 16px;">
-                        <div class="form-group inline" style="display: flex; align-items: center; gap: 12px;">
+                        <div class="form-group inline" style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
                             <label style="white-space: nowrap; font-weight: 600; color: var(--text-muted);">Workflow
                                 Status Filter:</label>
-                            <select id="status-filter" onchange="renderFindingsList()" style="min-width: 240px;">
+                            <select id="status-filter" onchange="renderFindingsList()" style="min-width: 240px; width: auto; flex: 0 1 340px;">
                                 <option value="All">All Audit Records (Compliant &amp; Gaps)</option>
                                 <option value="Non-Compliant">Non-Compliant Gaps Only (P1-P4)</option>
                                 <option value="Compliant">Compliant Controls Only</option>
@@ -1202,6 +1226,11 @@
                 </section>
 
                 <!-- ── TAB: ADMIN LOGS ── -->
+                <!-- ── TAB: CLIENT ASSETS (admin) -- client-wide assets for Real-time Inventory ── -->
+                <section id="tab-client-assets" class="tab-panel">
+                    <div id="inv-admin-root" style="padding: 4px;"></div>
+                </section>
+
                 <section id="tab-admin-logs" class="tab-panel">
 
                     <!-- ── AUDITOR REPORTS (admin oversight) ──
@@ -1394,7 +1423,7 @@
                         <input type="text" id="edit-vapt-target" style="width:100%;"
                             placeholder="e.g. https://portal.example.com/login [username parameter]">
                     </div>
-                    <div class="form-row-2">
+                    <div class="form-row-2" id="edit-vapt-cvss-row">
                         <div class="form-group">
                             <label>CVSS Score <span style="color:#64748b; font-weight:400; font-size:0.78rem;">(0.0 - 10.0; empty = none assigned)</span></label>
                             <input type="text" inputmode="decimal" id="edit-vapt-score" placeholder="e.g. 7.5">
@@ -2343,7 +2372,8 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261104_v430054"></script>
+    <script src="/static/app.js?v=20261106_v440009"></script>
+    <script src="/static/inventory.js?v=20261106_v440013"></script>
 </body>
 
 </html>

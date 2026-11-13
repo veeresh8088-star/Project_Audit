@@ -175,7 +175,9 @@ def _pqc_facts(f: Dict) -> str:
     std = ""
     if "replacement standard is " in desc:
         std = desc.split("replacement standard is ", 1)[1].split(".", 1)[0].strip()
-    platform = pqc_fixes.platform_of(str(f.get("evidence") or ""), str(f.get("target") or ""))
+    # A discovered asset says what it is: a folder called "nginx" in a repository's
+    # path does not make its Python code an nginx configuration.
+    platform = f.get("pqc_platform") or pqc_fixes.platform_of(str(f.get("evidence") or ""), str(f.get("target") or ""))
     guidance = ((pqc_refs.control_knowledge().get(str(f.get("control_id") or "")) or {})
                 .get("remediation_guidance") or "")
     return (

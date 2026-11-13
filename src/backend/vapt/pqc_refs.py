@@ -293,7 +293,10 @@ def coverage(findings) -> list:
     kb = control_knowledge()
     active = [f for f in (findings or []) if str(f.get("quantum_status") or "").strip()
               and str(f.get("status") or "") not in ("Rejected", "False Positive")
-              and not str(f.get("reject_reason") or "").strip()]
+              and not str(f.get("reject_reason") or "").strip()
+              # Closed by the auditor (Modify -> Closed): not a current answer.
+              and str(f.get("status") or "").strip().lower() != "closed"
+              and str(f.get("final_result") or "").strip().upper() != "CLOSED"]
     by = {}
     for f in active:
         by.setdefault(str(f.get("control_id") or f.get("control") or "").strip().upper(), []).append(f)

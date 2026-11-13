@@ -2204,7 +2204,7 @@ def _export_vapt_pdf(session_title, findings, resolved_list, status, comments=""
                 r.cell(clean_text(pf.get("environment") or ""), style=body_style)
                 r.cell(clean_text(pf.get("severity") or ""), style=body_style)
                 r.cell(clean_text(_rscore_text), style=rb_style if _rscore_text else body_style)
-                r.cell(clean_text(pf.get("business_priority") or ""), style=body_style)
+                r.cell(clean_text(_priority_shown(pf)), style=body_style)
                 r.cell(clean_text(_oem_text), style=body_style)
                 r.cell(clean_text(pf.get("nist_80053_controls") or ""), style=body_style)
 
@@ -2322,6 +2322,299 @@ _PQC_METHOD_TEXT = (
 )
 
 
+def _pqc_severity_word(severity):
+    """A PQC report's word for a severity: INFO is a quantum-safe finding, so PQC-ready: Compliant."""
+    return "Compliant" if "INFO" in str(severity or "").upper() else (severity or "")
+
+
+def _priority_shown(f):
+    """The business priority a report prints. It is the asset's (nginx: HIGH), and a compliant
+    (PQC-ready) finding needs no work: "HIGH" beside AES-256-GCM read as an instruction (the owner,
+    2026-11-06). The stored value is unchanged."""
+    if str(f.get("quantum_status") or "").upper() == "SAFE":
+        return ""
+    return str(f.get("business_priority") or "")
+
+
+# ── PQC report content: one source for the PDF and the Word report ─────────────
+# The two reports were written apart and drifted: the Word one read "evidence" and
+# "remediation", which the export's findings do not carry, so every finding printed
+# "-" for both, and its sections, tables and look were its own (the owner,
+# 2026-11-08: "need same as pdf in word"). Both now take their words and rows from
+# here; each only draws them. `clean` is the report's own text cleaner and `cut` its
+# cell-length limit (the PDF cuts to fit its fixed cells; Word wraps, so it keeps all).
+_PQC_REPORT_TITLE = "Post-Quantum Cryptography (PQC) Readiness Assessment Report"
+_PQC_SUBTITLE = "Cryptographic Asset Discovery & NIST PQC Migration Risk Evaluation"
+_PQC_SCOPE_TEXT = (
+    "This report covers Post-Quantum Cryptography (PQC) Readiness Assessment of the organisation's "
+    "cryptographic assets including TLS/SSL configurations, SSH infrastructure, IPSec/VPN gateways, "
+    "PKI/Certificate infrastructure, HSM/KMS key management, database encryption at rest (TDE), "
+    "code/firmware signing, and cryptographic library dependencies.\n\n"
+    "Algorithms are evaluated against NIST Post-Quantum Cryptography standards (FIPS 203 ML-KEM, "
+    "FIPS 204 ML-DSA, FIPS 205 SLH-DSA) and classified as VULNERABLE (quantum-breakable by "
+    "Shor's algorithm), WEAK (classically deprecated), or SAFE (quantum-resistant).")
+_PQC_SUMMARY_STANDARD = (
+    "Quantum-vulnerable public-key algorithms (RSA, elliptic-curve and Diffie-Hellman) can be broken "
+    "by Shor's algorithm on a sufficiently large quantum computer. Their key exchanges are exposed to "
+    "'Harvest Now, Decrypt Later' (HNDL): traffic captured today can be decrypted once such a computer "
+    "exists. Their signatures can be forged only from then on, which still makes long-lived CA and "
+    "code-signing keys the first signatures to plan for.")
+_PQC_COVERAGE_NOTE = (
+    "Each control's audit questions, answered from the evidence that was uploaded. 'Not evidenced' "
+    "means nothing was uploaded for the control; 'Manual review' is a governance document the "
+    "scanner does not judge.")
+_PQC_CBOM_NOTE = ("The Cryptographic Bill of Materials (CBOM) lists all discovered cryptographic assets, "
+                  "their algorithms, protocols, and post-quantum readiness status.")
+_PQC_QBOM_NOTE = ("The QBOM maps each discovered algorithm to its quantum readiness status, risk band, "
+                  "and business priority to support migration planning.")
+_PQC_DEP_NOTE = ("Assets below have downstream dependencies that are also quantum-vulnerable. "
+                 "Migration must follow the dependency chain from leaf nodes upward.")
+_PQC_OEM_LEAD = ("The post-quantum readiness stated by the vendors of products named in the evidence, as of the date "
+                 "shown. ")
+_PQC_TIERS_NOTE = ("Assets are grouped into risk tiers based on quantum vulnerability, CIA impact, "
+                   "and business priority to guide migration sequencing.")
+_PQC_GLOSSARY = [
+    ("CBOM",    "Cryptographic Bill of Materials - inventory of all cryptographic assets"),
+    ("QBOM",    "Quantum Bill of Materials - CBOM annotated with quantum readiness status"),
+    ("HNDL",    "Harvest Now, Decrypt Later - traffic captured today, decrypted once its key exchange can be broken"),
+    ("ML-KEM",  "Module-Lattice Key Encapsulation Mechanism (CRYSTALS-Kyber, FIPS 203)"),
+    ("ML-DSA",  "Module-Lattice Digital Signature Algorithm (CRYSTALS-Dilithium, FIPS 204)"),
+    ("SLH-DSA", "Stateless Hash-based Digital Signature Algorithm (SPHINCS+, FIPS 205)"),
+    ("PQC",     "Post-Quantum Cryptography - algorithms secure against quantum computer attacks"),
+]
+_PQC_DISCLAIMER = (
+    "This report was generated by the AISecurityAuditOps Post-Quantum Cryptography (PQC) "
+    "Readiness Assessment engine. The accuracy of findings is subject to the information "
+    "available in the evidence uploaded during the assessment engagement.\n\n"
+    "The assessment was limited to the cryptographic evidence files explicitly uploaded during "
+    "this session. Systems, services, or applications not represented in the uploaded evidence "
+    "are not included in this assessment and may contain undiscovered quantum vulnerabilities.\n\n"
+    "Recommendations are based on NIST Post-Quantum Cryptography standards (FIPS 203, 204, 205; NIST IR 8547) "
+    "and publicly available OEM vendor roadmaps at the time of assessment. Vendor timelines and "
+    "product capabilities may change. This report does not constitute legal or compliance advice.\n\n"
+    "The 'Harvest Now, Decrypt Later' (HNDL) threat model is referenced per current CISA and "
+    "NIST guidance. Organisations should prioritise migration of externally-exposed, long-lived "
+    "cryptographic assets immediately regardless of quantum computing timelines.")
+_PQC_END_LINE = "*** End of PQC Readiness Assessment Report ***"
+_PQC_TIER_ORDER = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+_PQC_CBOM_HEADERS = ["Asset Category", "Asset", "CA Algorithm", "Key Algorithm",
+                     "Protocol", "Quantum Status", "Exposure", "Port", "Environment", "Severity"]
+_PQC_QBOM_HEADERS = ["Asset", "Algorithm (Detected)", "Quantum Status",
+                     "Risk Score", "Risk Band", "Business Priority", "OEM Readiness"]
+_PQC_OEM_HEADERS = ["Product / Platform", "Vendor", "PQC Status", "Notes / Action"]
+
+
+def _pqc_qs(f):
+    return str(f.get("quantum_status") or "").strip().upper()
+
+
+def _pqc_report_brand(metadata):
+    meta = metadata or {}
+    return {
+        "lead": meta.get("brand_auditor") or _PLACEHOLDER_PERSON,
+        "firm": meta.get("brand_firm") or _DEFAULT_FIRM,
+        "reviewer": meta.get("brand_reviewer") or _PLACEHOLDER_PERSON,
+        "approver": meta.get("brand_approver") or _PLACEHOLDER_PERSON,
+        "docid": meta.get("brand_docid") or "PQC-001",
+        "client": meta.get("brand_client") or _PLACEHOLDER_CLIENT,
+        "date": datetime.now().strftime("%d-%B-%Y"),
+    }
+
+
+def _pqc_logo_path(custom_logo):
+    """The logo both PQC reports print: the session's, else the uploaded company logo, else the default."""
+    assets_dir = _paths.ASSETS_DIR
+    uploaded = os.path.join(assets_dir, "custom_company_logo.png")
+    if custom_logo and os.path.exists(custom_logo):
+        return custom_logo
+    if os.path.exists(uploaded):
+        return uploaded
+    return _default_auditor_logo(assets_dir)
+
+
+def _pqc_report_data(findings, metadata=None):
+    """What both PQC reports hold, worked out once: the finding sets, counts, top risks,
+    coverage, dependencies, OEM rows and tiers."""
+    from src.backend.vapt import pqc_refs as _refs
+    dict_findings = []
+    for f in (findings or []):
+        if hasattr(f, "to_dict"):
+            dict_findings.append(f.to_dict())
+        elif isinstance(f, dict):
+            dict_findings.append(f)
+        else:
+            dict_findings.append(getattr(f, "__dict__", {}))
+    active = [f for f in dict_findings if not _excluded_from_report(f)]
+    # Closed by the auditor (Modify -> Closed): not a current risk. Every count and
+    # table is what stands now, and these are listed on their own.
+    closed = [f for f in active if _vapt_is_closed(f)]
+    active = [f for f in active if not _vapt_is_closed(f)]
+    pqc = [f for f in active if f.get("quantum_status")]
+    rows = pqc or active
+
+    def _sev(word):
+        return sum(1 for f in active if word in str(f.get("severity") or "").upper())
+
+    rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
+    top5 = sorted([f for f in rows if _pqc_qs(f) in ("VULNERABLE", "WEAK")],
+                  key=lambda f: (rank.get(str(f.get("severity") or "").upper(), 4), -(f.get("risk_score") or 0)))[:5]
+
+    kb = _refs.oem_table()
+    oem = {}
+    for f in rows:
+        prod = str(f.get("oem_product") or "").strip()
+        if prod and prod not in oem:
+            k = kb.get(prod, {})
+            oem[prod] = {"status": str(f.get("oem_readiness_status") or k.get("status") or "").strip(),
+                         "notes": f"{k.get('notes', '')} (as of {k.get('as_of', '-')})".strip(),
+                         "vendor": str(k.get("vendor", "")).strip() or "-"}
+
+    # The tiers sequence the migration, so they hold what needs work. A compliant (PQC-ready)
+    # finding has no risk band, and the asset's business priority put AES-256-GCM and the hybrid
+    # group under "Tier HIGH" (the owner's report, 2026-11-06). Closed ones are not in `active`.
+    to_tier = [f for f in rows if _pqc_qs(f) != "SAFE"]
+    tiers = {t: [f for f in to_tier if str(f.get("risk_band") or _priority_shown(f)).upper() == t] for t in _PQC_TIER_ORDER}
+    if not any(tiers.values()):                     # no risk band anywhere: by severity
+        tiers = {t: [f for f in to_tier if t[:4] in str(f.get("severity") or "").upper()] for t in _PQC_TIER_ORDER}
+
+    vuln = [f for f in active if _pqc_qs(f) == "VULNERABLE"]
+    weak = [f for f in active if _pqc_qs(f) == "WEAK"]
+    safe = [f for f in active if _pqc_qs(f) == "SAFE"]
+    return {
+        "active": active, "closed": closed, "pqc": pqc, "rows": rows, "vuln": vuln, "weak": weak, "safe": safe,
+        "crit": _sev("CRIT"), "high": _sev("HIGH"), "med": _sev("MED"), "low": _sev("LOW"),
+        "n_assets": len({str(f.get('asset_name') or f.get('target') or '') for f in pqc}) or len(pqc),
+        "top5": top5, "coverage": _refs.coverage(rows),
+        "dep": [f for f in rows if f.get("dependency_chain") and f.get("migration_dependency_flag")],
+        "oem": oem, "tiers": tiers,
+    }
+
+
+def _pqc_summary_text(data, client, metadata):
+    narr = (metadata or {}).get("report_narrative") or {}
+    overview = str(narr.get("overview") or "").strip()
+    n = data["n_assets"]
+    return (f"AISecurityAuditOps performed a comprehensive Post-Quantum Cryptography (PQC) Readiness "
+            f"Assessment on the cryptographic infrastructure of {client}. "
+            f"The assessment identified {len(data['vuln'])} quantum-vulnerable, {len(data['weak'])} "
+            f"classically-weak, and {len(data['safe'])} quantum-safe algorithm instances across "
+            f"{n} assessed asset{'s' if n != 1 else ''}.\n\n" + (overview or _PQC_SUMMARY_STANDARD))
+
+
+def _pqc_boxes(data):
+    """(label, count, colour role) of the summary boxes."""
+    boxes = [("VULNERABLE", len(data["vuln"]), "vuln"), ("WEAK", len(data["weak"]), "weak_box"),
+             ("COMPLIANT (SAFE)", len(data["safe"]), "safe"), ("TOTAL", len(data["pqc"]), "blue")]
+    if data["closed"]:
+        boxes.append(("CLOSED", len(data["closed"]), "closed"))
+    return boxes
+
+
+def _pqc_version_rows(brand, status, clean):
+    return [["Document Title", _PQC_REPORT_TITLE], ["Document ID", clean(brand["docid"])], ["Document Version", "1.0"],
+            ["Classification", "Confidential"], ["Prepared By", clean(brand["lead"])],
+            ["Reviewed By", clean(brand["reviewer"])], ["Approved By", clean(brand["approver"])],
+            ["Assessment Date", brand["date"]], ["Report Status", clean(status or "Final")]]
+
+
+def _pqc_closed_row(f, clean, cut):
+    return [clean(cut(str(f.get("asset_name") or f.get("target") or "-"), 60)),
+            clean(cut(str(f.get("custom_heading") or f.get("control_name") or f.get("title") or "-"), 90)),
+            clean(cut(str(_pqc_severity_word(f.get("severity")) or "-"), 12))]
+
+
+def _pqc_top_row(idx, f, clean, cut):
+    rs = f.get("risk_score")
+    return [str(idx), clean(cut(str(f.get("control_name") or f.get("title") or ""), 95)), clean(_pqc_qs(f)),
+            clean(cut(str(f.get("severity") or ""), 12)), str(rs) if rs is not None else "-",
+            clean(cut(str(f.get("asset_name") or ""), 30))]
+
+
+def _pqc_coverage_row(row, clean):
+    qa = "\n".join(f"Q: {q['question']}\nA: {q['answer']}" for q in row["questions"])
+    if row["guidance"]:
+        qa += f"\nGuidance: {row['guidance']}"
+    return [clean(row["control"]), clean(row["label"]), clean(qa), clean(f"{row['status']}\n{row['result']}")]
+
+
+def _pqc_cbom_row(f, clean, cut):
+    cat = str(f.get("asset_category") or "Unknown")
+    proto_val = str(f.get("protocol_version") or "").strip()
+    proto_clean = re.sub(r'\s*\([^)]*\)', '', proto_val).strip()
+    return [clean(cut(cat, 20)), clean(cut(str(f.get("asset_name") or ""), 22)), clean(cut(str(f.get("ca_algorithm") or ""), 18)),
+            clean(cut(str(f.get("key_algorithm") or ""), 18)), clean(cut(proto_clean or proto_val, 20)),
+            clean(cut(_pqc_qs(f), 18)), clean(cut(str(f.get("exposure_context") or ""), 15)),
+            clean(cut(str(f.get("port") or ""), 8)), clean(cut(str(f.get("environment") or ""), 16)),
+            clean(cut(str(_pqc_severity_word(f.get("severity"))), 12))]
+
+
+def _pqc_qbom_row(f, clean, cut):
+    rs = f.get("risk_score")
+    algo = (f.get("ca_algorithm") or f.get("key_algorithm") or f.get("protocol_version") or f.get("control_name") or "")
+    return [clean(cut(str(f.get("asset_name") or ""), 28)), clean(cut(str(algo), 32)), clean(cut(_pqc_qs(f), 22)),
+            str(rs) if rs is not None else "-", clean(cut(str(f.get("risk_band") or "").upper(), 18)),
+            clean(cut(_priority_shown(f), 22)), clean(cut(str(f.get("oem_readiness_status") or ""), 20))]
+
+
+def _pqc_detail(f, idx, clean, cut):
+    """One finding's detail page: its banner, facts table and texts, in the PDF's order."""
+    from src.backend.vapt import pqc_refs as _refs
+    qs = _pqc_qs(f)
+    sev = str(f.get("severity") or "MEDIUM").upper()
+    rs = f.get("risk_score")
+    ctrl_id = clean(str(f.get("control_id") or f.get("control") or f"PQC-{idx}"))
+    title = clean(cut(str(f.get("control_name") or f.get("title") or ctrl_id), 80))
+    full = f"{ctrl_id} - {title}" if (len(ctrl_id) <= 12 and title and not title.lower().startswith(ctrl_id.lower())) else ctrl_id
+    asset = clean(cut(str(f.get("asset_name") or f.get("target") or ""), 60))
+    oem_p = clean(cut(str(f.get("oem_product") or ""), 40))
+    oem_st = clean(cut(str(f.get("oem_readiness_status") or ""), 50))
+    meta = [
+        ("Asset Category",      clean(str(f.get("asset_category") or "Unknown"))),
+        ("Target Host / Asset", asset),
+        ("Control ID",          full),
+        ("Quantum Status",      qs or "-"),
+        ("Severity",            _pqc_severity_word(sev)),
+        ("Risk Score",          str(rs) if rs is not None else "-"),
+        ("Business Priority",   clean(_priority_shown(f)) if qs != "SAFE" else "Not applicable (PQC-ready)"),
+        ("OEM Product",         oem_p if oem_p and oem_p != "-" else "-"),
+        ("OEM Readiness",       oem_st if oem_st and oem_st != "-" else "-"),
+        ("OWASP Top 10",        clean(f"{_refs.OWASP_2021} / {_refs.owasp_2025()['label']}")
+                                if qs in ("VULNERABLE", "WEAK") else "Not applicable (PQC-ready)"),
+        ("NIST SP 800-53",      clean(str(f.get("nist_80053_controls") or ""))),
+        ("CIA Impact",          clean(str(f.get("cia_impact") or ""))),
+        ("Exposure",            clean(str(f.get("exposure_context") or ""))),
+        ("Port",                clean(str(f.get("port") or ""))),
+        ("Environment",         clean(str(f.get("environment") or ""))),
+    ]
+    return {
+        "banner": f"4.{idx}  {full}", "meta": meta,
+        "desc": clean(str(f.get("description") or f.get("gap_description") or "")),
+        "poc": clean(str(f.get("evidence_snippet") or f.get("evidence_quote") or "")[:1500]),
+        "recom": clean(str(f.get("recommendation") or f.get("remediation") or "")),
+        "steps": clean(str(f.get("remediation_actionable") or "")),
+        "refs": _refs.standards(f),
+        "dep": clean(str(f.get("dependency_chain") or "")),
+    }
+
+
+def _pqc_tier_line(f, clean, cut):
+    asset_n = clean(cut(str(f.get("asset_name") or f.get("control_name") or ""), 50))
+    algo_n = clean(cut(str(f.get("ca_algorithm") or f.get("key_algorithm") or f.get("control_id") or ""), 40))
+    return f"  * {asset_n}  [{algo_n}]"
+
+
+def _pqc_oem_role(status):
+    """The colour of an OEM status cell: green ready, amber roadmap, orange upgrade, plain otherwise."""
+    s = str(status or "").upper()
+    if "READY" in s or "HYBRID" in s:
+        return "rb_low"
+    if "ROADMAP" in s:
+        return "rb_med"
+    if "UPGRADE" in s or "REQUIRED" in s:
+        return "rb_high"
+    return "body"
+
+
 def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="", custom_logo=None, metadata=None):
     """
     Dedicated Post-Quantum Cryptography (PQC) Readiness Assessment PDF report.
@@ -2356,33 +2649,14 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
         val = val.encode("latin-1", "replace").decode("latin-1")
         return val
 
-    meta = metadata or {}
-    auditor_lead     = meta.get("brand_auditor")     or _PLACEHOLDER_PERSON
-    auditor_firm     = meta.get("brand_firm")        or _DEFAULT_FIRM
-    auditor_reviewer = meta.get("brand_reviewer")    or _PLACEHOLDER_PERSON
-    auditor_approver = meta.get("brand_approver")    or _PLACEHOLDER_PERSON
-    report_doc_id    = meta.get("brand_docid")       or "PQC-001"
-    target_client    = meta.get("brand_client")      or _PLACEHOLDER_CLIENT
-    assessment_date  = datetime.now().strftime("%d-%B-%Y")
+    brand = _pqc_report_brand(metadata)
+    auditor_lead, auditor_firm = brand["lead"], brand["firm"]
+    auditor_reviewer, auditor_approver = brand["reviewer"], brand["approver"]
+    report_doc_id, target_client, assessment_date = brand["docid"], brand["client"], brand["date"]
+    logo_path = _pqc_logo_path(custom_logo)
 
-    # Paths
-    assets_dir = _paths.ASSETS_DIR
-    custom_logo_file = os.path.join(assets_dir, "custom_company_logo.png")
-    effective_logo = (custom_logo if (custom_logo and os.path.exists(custom_logo))
-                      else (custom_logo_file if os.path.exists(custom_logo_file) else None))
-    logo_path = effective_logo or _default_auditor_logo(assets_dir)
-
-    # Load OEM readiness data from knowledge base
-    _oem_kb = {}
-    try:
-        _oem_path = os.path.abspath(os.path.join(
-            _paths.KNOWLEDGE_DIR, "pqc_oem_readiness.json"
-        ))
-        if os.path.exists(_oem_path):
-            with open(_oem_path, "r", encoding="utf-8") as _f:
-                _oem_kb = _json.load(_f)
-    except Exception:
-        _oem_kb = {}
+    def cut(s, n):
+        return s[:n]
 
     # ── Colour palette ────────────────────────────────────────────
     PQC_BLUE     = (0, 80, 157)      # primary brand colour
@@ -2393,28 +2667,11 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     BODY_TEXT    = (51, 65, 85)
     GREY_BG      = (241, 245, 249)
 
-    # ── Pre-compute finding sets ──────────────────────────────────
-    dict_findings = []
-    for f in (findings or []):
-        if hasattr(f, "to_dict"):
-            dict_findings.append(f.to_dict())
-        elif isinstance(f, dict):
-            dict_findings.append(f)
-        else:
-            dict_findings.append(getattr(f, "__dict__", {}))
-
-    active = [f for f in dict_findings if not _excluded_from_report(f)]
-
-    vuln_findings  = [f for f in active if str(f.get("quantum_status") or "").upper() == "VULNERABLE"]
-    weak_findings  = [f for f in active if str(f.get("quantum_status") or "").upper() == "WEAK"]
-    safe_findings  = [f for f in active if str(f.get("quantum_status") or "").upper() == "SAFE"]
-    pqc_findings   = [f for f in active if f.get("quantum_status")]       # any PQC-scanned finding
-    non_pqc        = [f for f in active if not f.get("quantum_status")]   # standard control findings
-
-    crit_cnt = sum(1 for f in active if "CRIT" in str(f.get("severity") or "").upper())
-    high_cnt = sum(1 for f in active if "HIGH" in str(f.get("severity") or "").upper())
-    med_cnt  = sum(1 for f in active if "MED"  in str(f.get("severity") or "").upper())
-    low_cnt  = sum(1 for f in active if "LOW"  in str(f.get("severity") or "").upper())
+    # ── Finding sets (shared with the Word report) ────────────────
+    data = _pqc_report_data(findings, metadata)
+    active, closed_findings, pqc_findings = data["active"], data["closed"], data["pqc"]
+    vuln_findings, weak_findings, safe_findings = data["vuln"], data["weak"], data["safe"]
+    crit_cnt, high_cnt, med_cnt, low_cnt = data["crit"], data["high"], data["med"], data["low"]
 
     # ── PDF class ─────────────────────────────────────────────────
     class PQCPDF(FPDF):
@@ -2505,7 +2762,7 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
 
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.cell(0, 6, clean_text(f"Cryptographic Asset Discovery & NIST PQC Migration Risk Evaluation"),
+    pdf.cell(0, 6, clean_text(_PQC_SUBTITLE),
              new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(10)
 
@@ -2547,17 +2804,7 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     pdf.add_page()
     draw_section_banner("DOCUMENT VERSION CONTROL")
 
-    vc_rows = [
-        ["Document Title",    "Post-Quantum Cryptography (PQC) Readiness Assessment Report"],
-        ["Document ID",       clean_text(report_doc_id)],
-        ["Document Version",  "1.0"],
-        ["Classification",    "Confidential"],
-        ["Prepared By",       clean_text(auditor_lead)],
-        ["Reviewed By",       clean_text(auditor_reviewer)],
-        ["Approved By",       clean_text(auditor_approver)],
-        ["Assessment Date",   assessment_date],
-        ["Report Status",     clean_text(status or "Final")],
-    ]
+    vc_rows = _pqc_version_rows(brand, status, clean_text)
     pdf.set_font("Helvetica", "", 8.5)
     with pdf.table(col_widths=(60, 120), text_align="L") as tbl:
         for row in vc_rows:
@@ -2569,15 +2816,7 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     draw_section_banner("SCOPE OF ASSESSMENT")
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.multi_cell(0, 4.5, clean_text(
-        "This report covers Post-Quantum Cryptography (PQC) Readiness Assessment of the organisation's "
-        "cryptographic assets including TLS/SSL configurations, SSH infrastructure, IPSec/VPN gateways, "
-        "PKI/Certificate infrastructure, HSM/KMS key management, database encryption at rest (TDE), "
-        "code/firmware signing, and cryptographic library dependencies.\n\n"
-        "Algorithms are evaluated against NIST Post-Quantum Cryptography standards (FIPS 203 ML-KEM, "
-        "FIPS 204 ML-DSA, FIPS 205 SLH-DSA) and classified as VULNERABLE (quantum-breakable by "
-        "Shor's algorithm), WEAK (classically deprecated), or SAFE (quantum-resistant)."
-    ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(0, 4.5, clean_text(_PQC_SCOPE_TEXT), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     # ══════════════════════════════════════════════════════════════
     # PAGE 3: EXECUTIVE SUMMARY
@@ -2591,22 +2830,9 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     # recommendations wrote them -- as the Word report prints them. The PDF
     # never read them: with AI on, its summary was the standard text.
     _pqc_narr_pdf = (metadata or {}).get("report_narrative") or {}
-    _pqc_overview_pdf = str(_pqc_narr_pdf.get("overview") or "").strip()
     _pqc_recs_pdf = str(_pqc_narr_pdf.get("recommendations") or "").strip()
-    _n_assets = len({str(f.get('asset_name') or f.get('target') or '') for f in pqc_findings}) or len(pqc_findings)
-    pdf.multi_cell(0, 4.5, clean_text(
-        f"AISecurityAuditOps performed a comprehensive Post-Quantum Cryptography (PQC) Readiness "
-        f"Assessment on the cryptographic infrastructure of {target_client}. "
-        f"The assessment identified {len(vuln_findings)} quantum-vulnerable, {len(weak_findings)} "
-        f"classically-weak, and {len(safe_findings)} quantum-safe algorithm instances across "
-        f"{_n_assets} assessed asset{'s' if _n_assets != 1 else ''}.\n\n"
-        + (_pqc_overview_pdf if _pqc_overview_pdf else (
-            "Quantum-vulnerable public-key algorithms (RSA, elliptic-curve and Diffie-Hellman) can be broken "
-            "by Shor's algorithm on a sufficiently large quantum computer. Their key exchanges are exposed to "
-            "'Harvest Now, Decrypt Later' (HNDL): traffic captured today can be decrypted once such a computer "
-            "exists. Their signatures can be forged only from then on, which still makes long-lived CA and "
-            "code-signing keys the first signatures to plan for."))
-    ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(0, 4.5, clean_text(_pqc_summary_text(data, target_client, metadata)),
+                   new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     if _pqc_recs_pdf:
         pdf.ln(2)
         pdf.set_font("Helvetica", "B", 9)
@@ -2618,25 +2844,24 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     pdf.ln(4)
 
     # Quantum Status Summary Boxes
-    box_data = [
-        ("VULNERABLE", len(vuln_findings), VULN_RED, (255, 255, 255)),
-        ("WEAK",       len(weak_findings), (204, 102, 0), (255, 255, 255)),
-        ("SAFE",       len(safe_findings), SAFE_GREEN, (255, 255, 255)),
-        ("TOTAL",      len(pqc_findings),  PQC_BLUE, (255, 255, 255)),
-    ]
+    _box_fill = {"vuln": VULN_RED, "weak_box": (204, 102, 0), "safe": SAFE_GREEN, "blue": PQC_BLUE, "closed": (71, 85, 105)}
+    box_data = [(label, count, _box_fill[role], (255, 255, 255)) for label, count, role in _pqc_boxes(data)]
+    box_w = 42 if len(box_data) == 4 else 33
     box_x = 15
+    # One row: each box's text moved the cursor down, so the next box started lower.
+    box_y = pdf.get_y()
     for label, count, fill, text_c in box_data:
         pdf.set_fill_color(*fill)
-        pdf.rect(box_x, pdf.get_y(), 42, 18, style="F")
-        pdf.set_xy(box_x + 1, pdf.get_y() + 2)
+        pdf.rect(box_x, box_y, box_w, 18, style="F")
+        pdf.set_xy(box_x + 1, box_y + 2)
         pdf.set_font("Helvetica", "B", 14)
         pdf.set_text_color(*text_c)
-        pdf.cell(40, 7, str(count), align="C", new_x=XPos.RIGHT, new_y=YPos.TOP)
-        pdf.set_xy(box_x + 1, pdf.get_y() + 9)
+        pdf.cell(box_w - 2, 7, str(count), align="C", new_x=XPos.RIGHT, new_y=YPos.TOP)
+        pdf.set_xy(box_x + 1, box_y + 11)
         pdf.set_font("Helvetica", "", 7)
-        pdf.cell(40, 5, label, align="C")
-        box_x += 45
-    pdf.ln(22)
+        pdf.cell(box_w - 2, 5, label, align="C")
+        box_x += box_w + 3
+    pdf.set_xy(pdf.l_margin, box_y + 22)
 
     # Severity breakdown
     pdf.set_font("Helvetica", "B", 9)
@@ -2656,16 +2881,28 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
         r.cell(str(low_cnt),  style=rb_low  if low_cnt  else body_style)
         r.cell(f"{len(vuln_findings)}V / {len(weak_findings)}W / {len(safe_findings)}S", style=body_style)
 
+    if closed_findings:
+        pdf.ln(4)
+        pdf.set_font("Helvetica", "B", 9)
+        pdf.set_text_color(*DARK_TEXT)
+        pdf.cell(0, 5, "Closed Findings", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(1)
+        pdf.set_font("Helvetica", "", 8)
+        with pdf.table(col_widths=(60, 90, 30), text_align="L") as tbl:
+            h = tbl.row()
+            for hdr in ["Asset", "Finding", "Severity"]:
+                h.cell(hdr, style=hdr_blue)
+            for f in closed_findings:
+                r = tbl.row()
+                for v in _pqc_closed_row(f, clean_text, cut):
+                    r.cell(v, style=body_style)
+
     pdf.ln(6)
     # Top 5 critical risks
-    _sev_rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
-    top5 = sorted([f for f in (pqc_findings or active)
-                   if str(f.get("quantum_status") or "").upper() in ("VULNERABLE", "WEAK")],
-                  key=lambda f: (
-                      _sev_rank.get(str(f.get("severity") or "").upper(), 4),
-                      -(f.get("risk_score") or 0)
-                  ))[:5]
+    top5 = data["top5"]
     if top5:
+        if pdf.get_y() > pdf.h - 70:        # the heading goes with its table
+            pdf.add_page()
         pdf.set_font("Helvetica", "B", 9)
         pdf.set_text_color(*DARK_TEXT)
         pdf.cell(0, 5, "1.2 Top Risk Findings", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
@@ -2676,19 +2913,13 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
             for hdr in ["#", "Finding Title", "Quantum Status", "Severity", "Risk Score", "Asset"]:
                 h.cell(hdr, style=hdr_blue)
             for idx, f in enumerate(top5, 1):
-                qs = str(f.get("quantum_status") or "").upper()
+                cells = _pqc_top_row(idx, f, clean_text, cut)
                 r = tbl.row()
-                r.cell(str(idx), style=body_style)
-                r.cell(clean_text(str(f.get("control_name") or f.get("title") or "")[:95]),
-                       style=body_style)
-                r.cell(clean_text(qs), style=qs_style_for(qs))
-                r.cell(clean_text(str(f.get("severity") or "")[:12]), style=body_style)
-                _rs = f.get("risk_score")
-                r.cell(str(_rs) if _rs is not None else "-", style=body_style)
-                r.cell(clean_text(str(f.get("asset_name") or "")[:30]), style=body_style)
+                for i, v in enumerate(cells):
+                    r.cell(v, style=qs_style_for(_pqc_qs(f)) if i == 2 else body_style)
 
     from src.backend.vapt import pqc_refs as _pqc_refs
-    _coverage = _pqc_refs.coverage(pqc_findings or active)
+    _coverage = data["coverage"]
     if _coverage:
         pdf.ln(4)
         pdf.set_font("Helvetica", "B", 9)
@@ -2696,24 +2927,17 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
         pdf.cell(0, 5, "1.3 Control Coverage (PQC-1 to PQC-12)", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.set_font("Helvetica", "", 8)
         pdf.set_text_color(*BODY_TEXT)
-        pdf.multi_cell(0, 4, clean_text(
-            "Each control's audit questions, answered from the evidence that was uploaded. 'Not evidenced' "
-            "means nothing was uploaded for the control; 'Manual review' is a governance document the "
-            "scanner does not judge."), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.multi_cell(0, 4, clean_text(_PQC_COVERAGE_NOTE), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.ln(1)
         with pdf.table(col_widths=(16, 52, 84, 28), text_align="L") as tbl:
             h = tbl.row()
             for hdr in ["Control", "Control name", "Questions and answers", "Status / result"]:
                 h.cell(hdr, style=hdr_blue)
             for row in _coverage:
-                qa = "\n".join(f"Q: {q['question']}\nA: {q['answer']}" for q in row["questions"])
-                if row["guidance"]:
-                    qa += f"\nGuidance: {row['guidance']}"
+                cells = _pqc_coverage_row(row, clean_text)
                 r = tbl.row()
-                r.cell(clean_text(row["control"]), style=lbl_style)
-                r.cell(clean_text(row["label"]), style=body_style)
-                r.cell(clean_text(qa), style=body_style)
-                r.cell(clean_text(f"{row['status']}\n{row['result']}"), style=body_style)
+                for i, v in enumerate(cells):
+                    r.cell(v, style=lbl_style if i == 0 else body_style)
 
     # ══════════════════════════════════════════════════════════════
     # PAGE 4: CRYPTOGRAPHIC ASSET REGISTER (CBOM)
@@ -2722,36 +2946,20 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     draw_section_banner("2. CRYPTOGRAPHIC ASSET REGISTER (CBOM)")
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.multi_cell(0, 4, clean_text(
-        "The Cryptographic Bill of Materials (CBOM) lists all discovered cryptographic assets, "
-        "their algorithms, protocols, and post-quantum readiness status."
-    ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(0, 4, clean_text(_PQC_CBOM_NOTE), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(2)
 
-    cbom_rows = pqc_findings if pqc_findings else active
+    cbom_rows = data["rows"]
     if cbom_rows:
         pdf.set_font("Helvetica", "", 6.5)
         with pdf.table(col_widths=(18, 20, 18, 18, 18, 24, 18, 10, 16, 18), text_align="L") as tbl:
             h = tbl.row()
-            for hdr in ["Asset Category", "Asset", "CA Algorithm", "Key Algorithm",
-                        "Protocol", "Quantum Status", "Exposure", "Port", "Environment", "Severity"]:
+            for hdr in _PQC_CBOM_HEADERS:
                 h.cell(hdr, style=hdr_blue)
             for f in cbom_rows:
-                qs  = str(f.get("quantum_status") or "").upper()
-                cat = str(f.get("asset_category") or "Unknown")
-                proto_val = str(f.get("protocol_version") or "").strip()
-                proto_clean = re.sub(r'\s*\([^)]*\)', '', proto_val).strip()
                 r = tbl.row()
-                r.cell(clean_text(cat[:20]), style=lbl_style)
-                r.cell(clean_text(str(f.get("asset_name") or "")[:22]), style=body_style)
-                r.cell(clean_text(str(f.get("ca_algorithm") or "")[:18]), style=body_style)
-                r.cell(clean_text(str(f.get("key_algorithm") or "")[:18]), style=body_style)
-                r.cell(clean_text((proto_clean or proto_val)[:20]), style=body_style)
-                r.cell(clean_text(qs[:18]), style=qs_style_for(qs))
-                r.cell(clean_text(str(f.get("exposure_context") or "")[:15]), style=body_style)
-                r.cell(clean_text(str(f.get("port") or "")[:8]), style=body_style)
-                r.cell(clean_text(str(f.get("environment") or "")[:16]), style=body_style)
-                r.cell(clean_text(str(f.get("severity") or "")[:12]), style=body_style)
+                for i, v in enumerate(_pqc_cbom_row(f, clean_text, cut)):
+                    r.cell(v, style=lbl_style if i == 0 else (qs_style_for(_pqc_qs(f)) if i == 5 else body_style))
     else:
         pdf.set_font("Helvetica", "", 8.5)
         pdf.set_text_color(*BODY_TEXT)
@@ -2764,88 +2972,41 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     draw_section_banner("3. QUANTUM BILL OF MATERIALS (QBOM)")
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.multi_cell(0, 4, clean_text(
-        "The QBOM maps each discovered algorithm to its quantum readiness status, risk band, "
-        "and business priority to support migration planning."
-    ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(0, 4, clean_text(_PQC_QBOM_NOTE), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(2)
 
     if cbom_rows:
         pdf.set_font("Helvetica", "", 7.5)
         with pdf.table(col_widths=(28, 32, 22, 18, 18, 22, 20), text_align="L") as tbl:
             h = tbl.row()
-            for hdr in ["Asset", "Algorithm (Detected)", "Quantum Status",
-                        "Risk Score", "Risk Band", "Business Priority", "OEM Readiness"]:
+            for hdr in _PQC_QBOM_HEADERS:
                 h.cell(hdr, style=hdr_blue)
             for f in cbom_rows:
-                qs  = str(f.get("quantum_status") or "").upper()
-                rb  = str(f.get("risk_band") or "").upper()
-                rs  = f.get("risk_score")
-                _algo = (f.get("ca_algorithm") or f.get("key_algorithm") or
-                         f.get("protocol_version") or f.get("control_name") or "")
-                _oem_s = f.get("oem_readiness_status") or ""
+                rb = str(f.get("risk_band") or "").upper()
                 r = tbl.row()
-                r.cell(clean_text(str(f.get("asset_name") or "")[:28]), style=body_style)
-                r.cell(clean_text(str(_algo)[:32]), style=body_style)
-                r.cell(clean_text(qs[:22]), style=qs_style_for(qs))
-                r.cell(str(rs) if rs is not None else "-", style=body_style)
-                r.cell(clean_text(rb[:18]), style=rb_style_for(rb))
-                r.cell(clean_text(str(f.get("business_priority") or "")[:22]), style=body_style)
-                r.cell(clean_text(str(_oem_s)[:20]), style=body_style)
+                for i, v in enumerate(_pqc_qbom_row(f, clean_text, cut)):
+                    r.cell(v, style=qs_style_for(_pqc_qs(f)) if i == 2 else (rb_style_for(rb) if i == 4 else body_style))
     else:
         pdf.cell(0, 5, "No QBOM data available.", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     # ══════════════════════════════════════════════════════════════
     # PAGE 6: DETAILED FINDINGS (per PQC control)
     # ══════════════════════════════════════════════════════════════
-    detail_set = pqc_findings if pqc_findings else active
-    for idx, f in enumerate(detail_set, 1):
-        qs  = str(f.get("quantum_status") or "").upper()
-        sev = str(f.get("severity") or "MEDIUM").upper()
-        rs  = f.get("risk_score")
-        ctrl_id = clean_text(str(f.get("control_id") or f.get("control") or f"PQC-{idx}"))
-        title   = clean_text(str(f.get("control_name") or f.get("title") or ctrl_id)[:80])
-        full_ctrl = f"{ctrl_id} - {title}" if (len(ctrl_id) <= 12 and title and not title.lower().startswith(ctrl_id.lower())) else ctrl_id
-        desc    = clean_text(str(f.get("description") or f.get("gap_description") or ""))
-        recom   = clean_text(str(f.get("recommendation") or f.get("remediation") or ""))
-        steps   = clean_text(str(f.get("remediation_actionable") or ""))
-        poc     = clean_text(str(f.get("evidence_snippet") or f.get("evidence_quote") or "")[:1500])
-        refs    = _pqc_refs.standards(f)
-        asset   = clean_text(str(f.get("asset_name") or f.get("target") or "")[:60])
-        oem_p   = clean_text(str(f.get("oem_product") or "")[:40])
-        oem_st  = clean_text(str(f.get("oem_readiness_status") or "")[:50])
+    for idx, f in enumerate(data["rows"], 1):
+        d = _pqc_detail(f, idx, clean_text, cut)
+        desc, recom, steps, poc, refs = d["desc"], d["recom"], d["steps"], d["poc"], d["refs"]
 
         pdf.add_page()
-        # Finding header banner with severity colour
-        sev_fill = VULN_RED if "CRIT" in sev else ((200, 80, 0) if "HIGH" in sev else ((180, 140, 0) if "MED" in sev else SAFE_GREEN))
         pdf.set_fill_color(*PQC_BLUE)
         pdf.set_text_color(255, 255, 255)
         pdf.set_font("Helvetica", "B", 10)
-        pdf.cell(0, 7, clean_text(f"  4.{idx}  {full_ctrl}"), fill=True,
+        pdf.cell(0, 7, clean_text(f"  {d['banner']}"), fill=True,
                  new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.ln(2)
 
-        # Metadata row
-        meta_rows = [
-            ("Asset Category",     clean_text(str(f.get("asset_category") or "Unknown"))),
-            ("Target Host / Asset", asset),
-            ("Control ID",          full_ctrl),
-            ("Quantum Status",      qs or "-"),
-            ("Severity",            sev),
-            ("Risk Score",          str(rs) if rs is not None else "-"),
-            ("Business Priority",   clean_text(str(f.get("business_priority") or ""))),
-            ("OEM Product",         oem_p if oem_p and oem_p != "-" else "-"),
-            ("OEM Readiness",       oem_st if oem_st and oem_st != "-" else "-"),
-            ("OWASP Top 10",        clean_text(f"{_pqc_refs.OWASP_2021} / {_pqc_refs.owasp_2025()['label']}")),
-            ("NIST SP 800-53",      clean_text(str(f.get("nist_80053_controls") or ""))),
-            ("CIA Impact",          clean_text(str(f.get("cia_impact") or ""))),
-            ("Exposure",            clean_text(str(f.get("exposure_context") or ""))),
-            ("Port",                clean_text(str(f.get("port") or ""))),
-            ("Environment",         clean_text(str(f.get("environment") or ""))),
-        ]
         pdf.set_font("Helvetica", "", 8)
         with pdf.table(col_widths=(55, 125), text_align="L") as tbl:
-            for lbl, val in meta_rows:
+            for lbl, val in d["meta"]:
                 r = tbl.row()
                 r.cell(lbl, style=lbl_style)
                 r.cell(val, style=body_style)
@@ -2868,6 +3029,11 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
             pdf.set_text_color(30, 30, 30)
             pdf.multi_cell(0, 4, poc, fill=True, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
             pdf.ln(2)
+
+        # The screenshots proving it, as a VAPT finding's.
+        _shots = _vapt_screenshots(f, [f.get("poc_image")])
+        if _shots:
+            _pdf_screenshots(pdf, _shots, clean_text, header="Proof of Concept Screenshots:")
 
         pdf.set_font("Helvetica", "B", 8.5)
         pdf.set_text_color(*DARK_TEXT)
@@ -2895,7 +3061,7 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
             pdf.multi_cell(0, 4, clean_text("\n".join(f"* {r}" for r in refs)), new_x=XPos.LMARGIN,
                            new_y=YPos.NEXT)
 
-        dep_chain = clean_text(str(f.get("dependency_chain") or ""))
+        dep_chain = d["dep"]
         if dep_chain and dep_chain != "-":
             pdf.ln(2)
             pdf.set_font("Helvetica", "B", 8.5)
@@ -2913,16 +3079,13 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     # ══════════════════════════════════════════════════════════════
     # PAGE N: DEPENDENCY MAPPING
     # ══════════════════════════════════════════════════════════════
-    dep_findings = [f for f in (pqc_findings or active) if f.get("dependency_chain") and f.get("migration_dependency_flag")]
+    dep_findings = data["dep"]
     if dep_findings:
         pdf.add_page()
         draw_section_banner("5. DEPENDENCY MAPPING")
         pdf.set_font("Helvetica", "", 8.5)
         pdf.set_text_color(*BODY_TEXT)
-        pdf.multi_cell(0, 4, clean_text(
-            "Assets below have downstream dependencies that are also quantum-vulnerable. "
-            "Migration must follow the dependency chain from leaf nodes upward."
-        ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.multi_cell(0, 4, clean_text(_PQC_DEP_NOTE), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.ln(3)
         for f in dep_findings:
             asset = clean_text(str(f.get("asset_name") or "Unknown Asset"))
@@ -2942,51 +3105,24 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     draw_section_banner("6. OEM READINESS MATRIX")
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.multi_cell(0, 4, clean_text(
-        "The post-quantum readiness stated by the vendors of products named in the evidence, as of the date "
-        "shown. " + _pqc_refs.oem_note()
-    ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(0, 4, clean_text(_PQC_OEM_LEAD + _pqc_refs.oem_note()), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(2)
 
-    # Only products the evidence names. It listed every product in the
-    # knowledge file under "discovered in this assessment"; the Word report
-    # listed only the detected ones.
-    _oem_kb = _pqc_refs.oem_table()
-    oem_seen = {}
-    for f in (pqc_findings or active):
-        prod = str(f.get("oem_product") or "").strip()
-        if prod and prod not in oem_seen:
-            kb = _oem_kb.get(prod, {})
-            oem_seen[prod] = {"status": str(f.get("oem_readiness_status") or kb.get("status") or "").strip(),
-                              "notes": f"{kb.get('notes', '')} (as of {kb.get('as_of', '-')})".strip()}
-
+    # Only products the evidence names.
+    oem_seen = data["oem"]
     if oem_seen:
         pdf.set_font("Helvetica", "", 7.5)
+        _oem_styles = {"rb_low": rb_low, "rb_med": rb_med, "rb_high": rb_high, "body": body_style}
         with pdf.table(col_widths=(45, 35, 35, 65), text_align="L") as tbl:
             h = tbl.row()
-            for hdr in ["Product / Platform", "Vendor", "PQC Status", "Notes / Action"]:
+            for hdr in _PQC_OEM_HEADERS:
                 h.cell(hdr, style=hdr_blue)
-            for prod, info in list(oem_seen.items()):
-                st    = str(info.get("status") or "").strip()
-                notes = str(info.get("notes") or "").strip()
-                # Try to get vendor from KB
-                _kb_entry = _oem_kb.get(prod, {})
-                vendor = str(_kb_entry.get("vendor", "")).strip() or "-"
-                # Colour the status cell
-                _st_upper = st.upper()
-                if "READY" in _st_upper or "HYBRID" in _st_upper:
-                    _st_style = rb_low
-                elif "ROADMAP" in _st_upper:
-                    _st_style = rb_med
-                elif "UPGRADE" in _st_upper or "REQUIRED" in _st_upper:
-                    _st_style = rb_high
-                else:
-                    _st_style = body_style
+            for prod, info in oem_seen.items():
                 r = tbl.row()
                 r.cell(clean_text(prod[:45]), style=body_style)
-                r.cell(clean_text(vendor[:35]), style=body_style)
-                r.cell(clean_text(st[:35]), style=_st_style)
-                r.cell(clean_text(notes), style=body_style)
+                r.cell(clean_text(info["vendor"][:35]), style=body_style)
+                r.cell(clean_text(info["status"][:35]), style=_oem_styles[_pqc_oem_role(info["status"])])
+                r.cell(clean_text(info["notes"]), style=body_style)
     else:
         pdf.cell(0, 5, "No OEM product data found in this session.", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
@@ -2997,60 +3133,23 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     draw_section_banner("7. ASSET PRIORITIZATION TIERS")
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.multi_cell(0, 4, clean_text(
-        "Assets are grouped into risk tiers based on quantum vulnerability, CIA impact, "
-        "and business priority to guide migration sequencing."
-    ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(0, 4, clean_text(_PQC_TIERS_NOTE), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(3)
 
-    tiers = {
-        "CRITICAL": [f for f in (pqc_findings or active) if str(f.get("risk_band") or f.get("business_priority") or "").upper() == "CRITICAL"],
-        "HIGH":     [f for f in (pqc_findings or active) if str(f.get("risk_band") or f.get("business_priority") or "").upper() == "HIGH"],
-        "MEDIUM":   [f for f in (pqc_findings or active) if str(f.get("risk_band") or f.get("business_priority") or "").upper() == "MEDIUM"],
-        "LOW":      [f for f in (pqc_findings or active) if str(f.get("risk_band") or f.get("business_priority") or "").upper() == "LOW"],
-    }
-    # Fallback: tier by severity if risk_band empty
-    if not any(tiers.values()):
-        tiers = {
-            "CRITICAL": [f for f in (pqc_findings or active) if "CRIT" in str(f.get("severity") or "").upper()],
-            "HIGH":     [f for f in (pqc_findings or active) if "HIGH" in str(f.get("severity") or "").upper()],
-            "MEDIUM":   [f for f in (pqc_findings or active) if "MED"  in str(f.get("severity") or "").upper()],
-            "LOW":      [f for f in (pqc_findings or active) if "LOW"  in str(f.get("severity") or "").upper()],
-        }
-
-    tier_styles = {"CRITICAL": rb_crit, "HIGH": rb_high, "MEDIUM": rb_med, "LOW": rb_low}
-    for tier_name, tier_items in tiers.items():
+    _tier_fill = {"CRITICAL": VULN_RED, "HIGH": (200, 80, 0), "MEDIUM": (255, 192, 0), "LOW": SAFE_GREEN}
+    for tier_name, tier_items in data["tiers"].items():
         if not tier_items:
             continue
-        _ts = tier_styles.get(tier_name, body_style)
         pdf.set_font("Helvetica", "B", 9)
         pdf.set_text_color(*DARK_TEXT)
-        # Use a safe plain RGB tuple for fill colour (DeviceRGB objects cannot be * unpacked)
-        _ts_fill = _ts.fill_color
-        if _ts_fill is None:
-            _fill_rgb = GREY_BG
-        elif isinstance(_ts_fill, (list, tuple)):
-            _fill_rgb = tuple(int(v) for v in _ts_fill[:3])
-        else:
-            # fpdf DeviceRGB / similar: extract .r .g .b (0-1 float) and scale to 0-255
-            try:
-                _fill_rgb = (int(getattr(_ts_fill, 'r', 0.8) * 255),
-                             int(getattr(_ts_fill, 'g', 0.8) * 255),
-                             int(getattr(_ts_fill, 'b', 0.8) * 255))
-            except Exception:
-                _fill_rgb = GREY_BG
-        pdf.set_fill_color(*_fill_rgb)
+        pdf.set_fill_color(*_tier_fill[tier_name])
         pdf.cell(0, 6, clean_text(f"  Tier {tier_name} - {len(tier_items)} asset(s)"), fill=True,
                  new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.set_font("Helvetica", "", 8)
         pdf.set_text_color(*BODY_TEXT)
         for tf in tier_items[:15]:
-            asset_n = clean_text(str(tf.get("asset_name") or tf.get("control_name") or "")[:50])
-            algo_n  = clean_text(str(tf.get("ca_algorithm") or tf.get("key_algorithm") or
-                                     tf.get("control_id") or "")[:40])
-            pdf.cell(0, 4.5,
-                clean_text(f"  * {asset_n}  [{algo_n}]"),
-                new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.cell(0, 4.5, clean_text(_pqc_tier_line(tf, clean_text, cut)),
+                     new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         if len(tier_items) > 15:
             pdf.cell(0, 4, f"  ... and {len(tier_items) - 15} more", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.ln(2)
@@ -3088,17 +3187,8 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     pdf.set_font("Helvetica", "B", 9)
     pdf.set_text_color(*DARK_TEXT)
     pdf.cell(0, 5, "8.3 Glossary", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-    gloss = [
-        ("CBOM",    "Cryptographic Bill of Materials - inventory of all cryptographic assets"),
-        ("QBOM",    "Quantum Bill of Materials - CBOM annotated with quantum readiness status"),
-        ("HNDL",    "Harvest Now, Decrypt Later - traffic captured today, decrypted once its key exchange can be broken"),
-        ("ML-KEM",  "Module-Lattice Key Encapsulation Mechanism (CRYSTALS-Kyber, FIPS 203)"),
-        ("ML-DSA",  "Module-Lattice Digital Signature Algorithm (CRYSTALS-Dilithium, FIPS 204)"),
-        ("SLH-DSA", "Stateless Hash-based Digital Signature Algorithm (SPHINCS+, FIPS 205)"),
-        ("PQC",     "Post-Quantum Cryptography - algorithms secure against quantum computer attacks"),
-    ]
     pdf.set_font("Helvetica", "", 8)
-    for term, defn in gloss:
+    for term, defn in _PQC_GLOSSARY:
         pdf.set_font("Helvetica", "B", 8)
         pdf.set_text_color(*DARK_TEXT)
         pdf.cell(25, 4.5, clean_text(term), new_x=XPos.RIGHT, new_y=YPos.TOP)
@@ -3111,24 +3201,11 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     draw_section_banner("9. DISCLAIMER")
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.multi_cell(0, 4, clean_text(
-        "This report was generated by the AISecurityAuditOps Post-Quantum Cryptography (PQC) "
-        "Readiness Assessment engine. The accuracy of findings is subject to the information "
-        "available in the evidence uploaded during the assessment engagement.\n\n"
-        "The assessment was limited to the cryptographic evidence files explicitly uploaded during "
-        "this session. Systems, services, or applications not represented in the uploaded evidence "
-        "are not included in this assessment and may contain undiscovered quantum vulnerabilities.\n\n"
-        "Recommendations are based on NIST Post-Quantum Cryptography standards (FIPS 203, 204, 205; NIST IR 8547) "
-        "and publicly available OEM vendor roadmaps at the time of assessment. Vendor timelines and "
-        "product capabilities may change. This report does not constitute legal or compliance advice.\n\n"
-        "The 'Harvest Now, Decrypt Later' (HNDL) threat model is referenced per current CISA and "
-        "NIST guidance. Organisations should prioritise migration of externally-exposed, long-lived "
-        "cryptographic assets immediately regardless of quantum computing timelines."
-    ), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(0, 4, clean_text(_PQC_DISCLAIMER), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.ln(10)
     pdf.set_font("Helvetica", "B", 10)
     pdf.set_text_color(*DARK_TEXT)
-    pdf.cell(0, 6, "*** End of PQC Readiness Assessment Report ***", align="C",
+    pdf.cell(0, 6, _PQC_END_LINE, align="C",
              new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     pdf_bytes = pdf.output()
@@ -3137,394 +3214,592 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
 
 def _export_pqc_docx(session_title, findings, resolved_list, status, comments="", custom_logo=None, metadata=None):
     """
-    Dedicated PQC Readiness Assessment DOCX report.
-    Mirrors the 9-section structure of _export_pqc_pdf():
-      1. Cover Page
-      2. Document Version Control
-      3. Executive Summary
-      4. Cryptographic Asset Register (CBOM)
-      5. Quantum Bill of Materials (QBOM)
-      6. Detailed PQC Findings (per algorithm)
-      7. Dependency Mapping
-      8. OEM Readiness Matrix
-      9. Appendix + Disclaimer
-    Completely separate from _export_vapt_docx() — PQC uses quantum-readiness
-    terminology, not penetration-testing terminology.
+    The PQC Readiness Assessment Word report: the PDF's (_export_pqc_pdf) sections,
+    tables, words and look, drawn with python-docx. Both take their content from the
+    _pqc_* helpers above, so the two cannot drift apart again; Word keeps full cell
+    text where the PDF cuts it to fit its fixed cells.
+
+    Cover (blue band with logo and firm, title, info box, footer band), then:
+    Document Version Control, Scope of Assessment, 1. Executive Summary (boxes, 1.1
+    severity, closed findings, 1.2 top risks, 1.3 control coverage), 2. CBOM, 3. QBOM,
+    4.N one page per finding, 5. Dependency Mapping (when any), 6. OEM Readiness
+    Matrix, 7. Asset Prioritization Tiers, 8. Appendix, 9. Disclaimer.
     """
     from docx import Document
-    from docx.shared import Pt, RGBColor, Cm
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.oxml.ns import qn
+    from docx.enum.table import WD_ALIGN_VERTICAL, WD_ROW_HEIGHT_RULE
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING, WD_TAB_ALIGNMENT
     from docx.oxml import OxmlElement
-    from datetime import datetime
+    from docx.oxml.ns import qn
+    from docx.shared import Mm, Pt, RGBColor
     import io as _io
-    import os
-    import json as _json
+    from src.backend.vapt import pqc_refs as _refs
 
-    meta = metadata or {}
-    auditor_firm     = meta.get("brand_firm")     or _DEFAULT_FIRM
-    auditor_lead     = meta.get("brand_auditor")  or _PLACEHOLDER_PERSON
-    auditor_reviewer = meta.get("brand_reviewer") or _PLACEHOLDER_PERSON
-    auditor_approver = meta.get("brand_approver") or _PLACEHOLDER_PERSON
-    report_doc_id    = meta.get("brand_docid")    or "PQC-001"
-    target_client    = meta.get("brand_client")   or _PLACEHOLDER_CLIENT
-    assessment_date  = datetime.now().strftime("%d-%B-%Y")
+    _XML_BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
-    # Colour palette
-    PQC_BLUE   = RGBColor(0, 80, 157)
-    VULN_RED   = RGBColor(192, 0, 0)
-    WEAK_ORG   = RGBColor(204, 102, 0)
-    SAFE_GRN   = RGBColor(0, 140, 60)
-    WHITE      = RGBColor(255, 255, 255)
-    DARK       = RGBColor(15, 23, 42)
+    def clean(val):
+        """The PDF's cleaner without its latin-1 step: Word prints any character."""
+        if not val:
+            return "-"
+        val = html.unescape(str(val)).replace("\r\n", "\n").replace("\r", "\n")
+        return _XML_BAD.sub("", val)
 
+    def cut(s, n):          # Word wraps a cell's text; it keeps all of it
+        return s
+
+    brand = _pqc_report_brand(metadata)
+    firm, date = brand["firm"], brand["date"]
+    logo_path = _pqc_logo_path(custom_logo)
+    data = _pqc_report_data(findings, metadata)
+
+    # The PDF's palette (hex for fills, RGB for text)
+    BLUE, TEAL, GREY_BG, POC_BG = "00509D", "00C8A0", "F1F5F9", "F5F5F5"
+    FILL = {"vuln": "C00000", "qs_weak": "B45000", "weak_box": "CC6600", "safe": "008C3C", "blue": BLUE,
+            "closed": "475569", "rb_crit": "C00000", "rb_high": "C85000", "rb_med": "FFC000", "rb_low": "008C3C"}
+    WHITE, BLACK = RGBColor(255, 255, 255), RGBColor(0, 0, 0)
+    DARK, BODY = RGBColor(15, 23, 42), RGBColor(51, 65, 85)
+    HEAD_GREY, CAPTION, AMBER, CODE = RGBColor(120, 140, 160), RGBColor(100, 116, 139), RGBColor(217, 119, 6), RGBColor(30, 30, 30)
+    PQC_BLUE_RGB = RGBColor(0, 80, 157)
+
+    # ── XML helpers: children in the order the schema wants them ──────────
+    _PPR_SEQ = ["pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr",
+                "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap",
+                "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd",
+                "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
+                "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr",
+                "sectPr", "pPrChange"]
+    _TCPR_SEQ = ["cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar",
+                 "textDirection", "tcFitText", "vAlign", "hideMark", "headers", "cellIns", "cellDel", "cellMerge",
+                 "tcPrChange"]
+    _TBLPR_SEQ = ["tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBandSize", "tblStyleColBandSize",
+                  "tblW", "jc", "tblCellSpacing", "tblInd", "tblBorders", "shd", "tblLayout", "tblCellMar",
+                  "tblLook", "tblCaption", "tblDescription"]
+
+    def _put(parent, el, seq):
+        """Replace `el`'s kind in `parent`, at its place in `seq`."""
+        tag = el.tag.split("}")[1]
+        old = parent.find(qn(f"w:{tag}"))
+        if old is not None:
+            parent.remove(old)
+        later = seq[seq.index(tag) + 1:]
+        for child in parent:
+            ctag = child.tag.split("}")[1] if "}" in child.tag else child.tag
+            if ctag in later:
+                child.addprevious(el)
+                return el
+        parent.append(el)
+        return el
+
+    def _el(tag, **attrs):
+        e = OxmlElement(f"w:{tag}")
+        for k, v in attrs.items():
+            e.set(qn(f"w:{k}"), str(v))
+        return e
+
+    def _dxa(mm):
+        return int(round(mm * 1440 / 25.4))
+
+    def _band(ppr, fill, pad_pt):
+        """Paragraph shading, with borders of the same colour giving it top and bottom padding."""
+        bdr = _el("pBdr")
+        for side in ("top", "bottom"):
+            bdr.append(_el(side, val="single", sz=4, space=pad_pt, color=fill))
+        _put(ppr, bdr, _PPR_SEQ)
+        _put(ppr, _el("shd", val="clear", color="auto", fill=fill), _PPR_SEQ)
+
+    def _fonts(rpr_parent, name):
+        rpr = rpr_parent.get_or_add_rPr()
+        rf = rpr.find(qn("w:rFonts"))
+        if rf is None:
+            rf = OxmlElement("w:rFonts")
+            rpr.insert(0, rf)
+        for a in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
+            rf.attrib.pop(qn(f"w:{a}"), None)
+        for a in ("ascii", "hAnsi", "eastAsia", "cs"):
+            rf.set(qn(f"w:{a}"), name)
+
+    # ── Document, page and styles ─────────────────────────────────────────
     doc = Document()
-    for section in doc.sections:
-        section.top_margin    = Cm(2)
-        section.bottom_margin = Cm(2)
-        section.left_margin   = Cm(2.5)
-        section.right_margin  = Cm(2.5)
+    doc.core_properties.title = _PQC_REPORT_TITLE
+    doc.core_properties.author = firm
+    zoom = doc.settings.element.find(qn("w:zoom"))
+    if zoom is not None and zoom.get(qn("w:percent")) is None:     # the schema requires it; the template omits it
+        zoom.set(qn("w:percent"), "100")
+    sec = doc.sections[0]
+    sec.page_width, sec.page_height = Mm(210), Mm(297)
+    sec.left_margin = sec.right_margin = Mm(15)
+    sec.top_margin, sec.bottom_margin = Mm(21), Mm(18)
+    sec.header_distance, sec.footer_distance = Mm(0), Mm(8)
+    sec.different_first_page_header_footer = True
 
-    def _para(text="", bold=False, size=11, color=None, align=WD_ALIGN_PARAGRAPH.LEFT, space_before=0, space_after=6):
-        p = doc.add_paragraph()
-        p.alignment = align
-        p.paragraph_format.space_before = Pt(space_before)
-        p.paragraph_format.space_after  = Pt(space_after)
-        if text:
-            run = p.add_run(text)
-            run.bold = bold
-            run.font.size = Pt(size)
-            if color:
-                run.font.color.rgb = color
+    defaults = doc.styles.element.find(qn("w:docDefaults"))
+    if defaults is not None:
+        rpd = defaults.find(qn("w:rPrDefault"))
+        rpr = rpd.find(qn("w:rPr")) if rpd is not None else None
+        rf = rpr.find(qn("w:rFonts")) if rpr is not None else None
+        if rf is not None:
+            for a in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
+                rf.attrib.pop(qn(f"w:{a}"), None)
+            for a in ("ascii", "hAnsi", "eastAsia", "cs"):
+                rf.set(qn(f"w:{a}"), "Arial")
+
+    normal = doc.styles["Normal"]
+    _fonts(normal.element, "Arial")
+    normal.font.size, normal.font.color.rgb = Pt(8.5), BODY
+    pf = normal.paragraph_format
+    pf.space_before, pf.space_after, pf.line_spacing = Pt(0), Pt(0), 1.0
+
+    def _style(name, size, color, pad_pt=None, fill=None, before=0.0, after=0.0):
+        st = doc.styles[name]
+        _fonts(st.element, "Arial")
+        st.font.size, st.font.bold, st.font.italic, st.font.color.rgb = Pt(size), True, False, color
+        f_ = st.paragraph_format
+        f_.space_before, f_.space_after, f_.line_spacing = Mm(before), Mm(after), 1.0
+        f_.keep_with_next, f_.left_indent = True, Mm(0)
+        if fill:
+            _band(st.element.get_or_add_pPr(), fill, pad_pt)
+        return st
+
+    # Section banners (Heading 1), sub-headings (Heading 2) and finding banners: the PDF's
+    # blue bands and bold dark headings, as Word headings for its navigation pane.
+    _style("Heading 1", 11, WHITE, pad_pt=4, fill=BLUE, after=2.5)
+    _style("Heading 2", 9, DARK, before=3, after=1)
+    from docx.enum.style import WD_STYLE_TYPE
+    fstyle = doc.styles.add_style("PQC Finding", WD_STYLE_TYPE.PARAGRAPH)
+    fstyle.base_style = doc.styles["Heading 2"]
+    _style("PQC Finding", 10, WHITE, pad_pt=3, fill=BLUE, after=2)
+
+    # ── Small builders ───────────────────────────────────────────────────
+    def run(p, text, size=None, bold=False, italic=False, color=None, font=None):
+        r = p.add_run(text)
+        if size:
+            r.font.size = Pt(size)
+        r.bold, r.italic = bold or None, italic or None
+        if color is not None:
+            r.font.color.rgb = color
+        if font:
+            _fonts(r._r, font)
+        return r
+
+    def para(text="", size=8.5, bold=False, italic=False, color=BODY, line_mm=None, before=0.0, after=0.0,
+             align=None, fill=None, pad_pt=2, font=None, keep=False, container=None):
+        """Text as the PDF's multi_cell prints it: justified, a paragraph per line (Word would
+        stretch a justified line that ends in a line break). Returns the last paragraph."""
+        lines = str(text).split(chr(10)) if text else [""]
+        for n, line in enumerate(lines):
+            p = (container or doc).add_paragraph()
+            if line:
+                run(p, line, size, bold, italic, color, font)
+            elif len(lines) > 1:                # a blank line inside the text: one line high
+                p.paragraph_format.line_spacing = Mm(line_mm) if line_mm else Pt(size * 1.15)
+            f_ = p.paragraph_format
+            f_.space_before = Mm(before) if n == 0 else Pt(0)
+            f_.space_after = Mm(after) if n == len(lines) - 1 else Pt(0)
+            if line_mm and line:
+                f_.line_spacing = Mm(line_mm)
+                f_.line_spacing_rule = WD_LINE_SPACING.AT_LEAST
+            p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY if align is None else align
+            if keep:
+                f_.keep_with_next = True
+            if fill:
+                _band(p._p.get_or_add_pPr(), fill, pad_pt)
         return p
 
-    def _heading(text, level=1):
-        p = _para(text, bold=True, size=(16 if level == 1 else 13 if level == 2 else 11),
-                  color=PQC_BLUE, space_before=10, space_after=4)
+    def heading(text, new_page=True, before=0.0):
+        p = doc.add_paragraph(style="Heading 1")
+        p.add_run(f"  {text}")
+        p.paragraph_format.page_break_before = new_page
+        if before:
+            p.paragraph_format.space_before = Mm(before)
         return p
 
-    def _table_row(table, cells_data, header=False):
-        row = table.add_row()
-        for i, val in enumerate(cells_data):
-            cell = row.cells[i]
-            cell.text = str(val or "-")
-            for para in cell.paragraphs:
-                for run in para.runs:
-                    run.bold = header
-                    run.font.size = Pt(9)
-                    if header:
-                        run.font.color.rgb = WHITE
-            if header:
-                tc_pr = cell._tc.get_or_add_tcPr()
-                shd = OxmlElement("w:shd")
-                shd.set(qn("w:fill"), "00509D")
-                shd.set(qn("w:color"), "auto")
-                shd.set(qn("w:val"), "clear")
-                tc_pr.append(shd)
-        return row
+    def sub(text, before=None):
+        p = doc.add_paragraph(text, style="Heading 2")
+        if before is not None:
+            p.paragraph_format.space_before = Mm(before)
+        return p
 
-    # ── Pre-compute findings ──────────────────────────────────────────────────
-    dict_findings = []
-    for f in (findings or []):
-        if hasattr(f, "to_dict"):
-            dict_findings.append(f.to_dict())
-        elif isinstance(f, dict):
-            dict_findings.append(f)
-        else:
-            dict_findings.append(getattr(f, "__dict__", {}))
+    def label(text, before=0.0, color=DARK):
+        return para(text, 8.5, bold=True, color=color, before=before, after=0.5, keep=True)
 
-    active       = [f for f in dict_findings if not _excluded_from_report(f)]
-    vuln_list    = [f for f in active if str(f.get("quantum_status") or "").upper() == "VULNERABLE"]
-    weak_list    = [f for f in active if str(f.get("quantum_status") or "").upper() == "WEAK"]
-    safe_list    = [f for f in active if str(f.get("quantum_status") or "").upper() == "SAFE"]
-    crit_cnt     = sum(1 for f in active if "CRIT" in str(f.get("severity") or "").upper())
-    high_cnt     = sum(1 for f in active if "HIGH" in str(f.get("severity") or "").upper())
-    med_cnt      = sum(1 for f in active if "MED"  in str(f.get("severity") or "").upper())
+    def table(cols_mm, borders=True, indent_mm=0.0, mar_mm=1.0, vmar_mm=1.2, container=None):
+        if borders:         # fpdf2 takes column widths as proportions of the 180 mm text width
+            cols_mm = [w * 180.0 / sum(cols_mm) for w in cols_mm]
+        if container is None:
+            t = doc.add_table(rows=0, cols=len(cols_mm))
+        else:               # a header or footer: its add_table takes the width
+            t = container.add_table(0, len(cols_mm), Mm(sum(cols_mm)))
+        if borders:
+            t.style = doc.styles["Table Grid"]
+        t.autofit = False
+        tblPr = t._tbl.tblPr
+        _put(tblPr, _el("tblW", w=_dxa(sum(cols_mm)), type="dxa"), _TBLPR_SEQ)
+        if indent_mm:
+            _put(tblPr, _el("tblInd", w=_dxa(indent_mm), type="dxa"), _TBLPR_SEQ)
+        _put(tblPr, _el("tblLayout", type="fixed"), _TBLPR_SEQ)
+        mar = _el("tblCellMar")
+        for side in ("top", "left", "bottom", "right"):
+            mar.append(_el(side, w=_dxa(mar_mm if side in ("left", "right") else vmar_mm), type="dxa"))
+        _put(tblPr, mar, _TBLPR_SEQ)
+        for gc, mm in zip(t._tbl.tblGrid.findall(qn("w:gridCol")), cols_mm):
+            gc.set(qn("w:w"), str(_dxa(mm)))
+        return t
 
-    # ── 1. COVER PAGE ─────────────────────────────────────────────────────────
-    _para("Post-Quantum Cryptography (PQC) Readiness Assessment Report",
-          bold=True, size=22, color=PQC_BLUE,
-          align=WD_ALIGN_PARAGRAPH.CENTER, space_before=60, space_after=12)
-    _para(f"For: {target_client}", bold=True, size=14,
-          align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6)
-    _para(f"Prepared by: {auditor_firm}", size=11,
-          align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
-    _para(f"Lead Auditor: {auditor_lead}", size=10,
-          align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
-    _para(f"Report Reference: {report_doc_id}", size=10,
-          align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
-    _para(f"Assessment Date: {assessment_date}", size=10,
-          align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
-    _para(f"Status: {status}", size=10,
-          align=WD_ALIGN_PARAGRAPH.CENTER, space_after=60)
-    doc.add_page_break()
+    def fill(cell, hex_):
+        _put(cell._tc.get_or_add_tcPr(), _el("shd", val="clear", color="auto", fill=hex_), _TCPR_SEQ)
 
-    # ── 2. DOCUMENT VERSION CONTROL ───────────────────────────────────────────
-    _heading("2. Document Version Control", level=1)
-    vc_tbl = doc.add_table(rows=0, cols=5)
-    vc_tbl.style = "Table Grid"
-    _table_row(vc_tbl, ["Version", "Date", "Author", "Reviewer", "Change Summary"], header=True)
-    _table_row(vc_tbl, ["1.0", assessment_date, auditor_lead, auditor_reviewer, "Initial PQC readiness assessment report"])
-    doc.add_paragraph()
+    def cell_text(cell, text, size, bold=False, color=BODY, bg=None, align=None, font=None):
+        p = cell.paragraphs[0]
+        run(p, text, size, bold, False, color, font)
+        if align is not None:
+            p.alignment = align
+        if bg:
+            fill(cell, bg)
 
-    # ── 3. EXECUTIVE SUMMARY ──────────────────────────────────────────────────
-    _heading("3. Executive Summary", level=1)
-    # This paragraph was fixed on every PQC report, varying only by client name --
-    # identical whether the assessment found one weak cipher or a fully
-    # quantum-vulnerable PKI. Replaced by the assessment's own overview when the
-    # auditor opted into AI recommendations; otherwise the standard wording stands.
-    _pqc_narr = (metadata or {}).get("report_narrative") or {}
-    _pqc_overview = str(_pqc_narr.get("overview") or "").strip()
-    _para(
-        _pqc_overview if _pqc_overview else (
-            f"This report presents the findings of a Post-Quantum Cryptography (PQC) "
-            f"Readiness Assessment conducted for {target_client}. The assessment evaluated "
-            f"cryptographic assets against current NIST PQC standards (FIPS 203, 204, 205) "
-            f"and identified quantum-vulnerable algorithms that require migration before "
-            f"cryptographically relevant quantum computers become available."
-        ),
-        size=10, space_after=8
-    )
-    _pqc_recs = str(_pqc_narr.get("recommendations") or "").strip()
-    _heading("3.1 Risk Summary", level=2)
-    sum_tbl = doc.add_table(rows=0, cols=4)
-    sum_tbl.style = "Table Grid"
-    _table_row(sum_tbl, ["Category", "Count", "Risk Level", "Action Required"], header=True)
-    _table_row(sum_tbl, ["Quantum-Vulnerable Algorithms", str(len(vuln_list)), "HIGH/MEDIUM (CRITICAL below 2048 bits)",
-                         "Plan migration: key exchange first"])
-    _table_row(sum_tbl, ["Classically Weak Algorithms", str(len(weak_list)), "CRITICAL to LOW", "Replace (classical fix)"])
-    _table_row(sum_tbl, ["Quantum-Safe Algorithms", str(len(safe_list)), "INFO", "Monitor NIST updates"])
-    _table_row(sum_tbl, ["Critical Severity Findings", str(crit_cnt), "P1", "Remediate within 30 days"])
-    _table_row(sum_tbl, ["High Severity Findings", str(high_cnt), "P2", "Remediate within 90 days"])
-    doc.add_paragraph()
-    # After 3.1, not before it (it printed 3.2 above 3.1).
-    if _pqc_recs:
-        _heading("3.2 Priority Migration Actions", level=2)
-        _para(_pqc_recs, size=10, space_after=8)
-    # Each control's questions (pqc_knowledge.json) answered from the evidence.
-    from src.backend.vapt import pqc_refs as _pqc_refs_cov
-    _cov = _pqc_refs_cov.coverage(active)
-    if _cov:
-        _heading("3.3 Control Coverage" if _pqc_recs else "3.2 Control Coverage", level=2)
-        _para("Each control's audit questions, answered from the evidence that was uploaded. 'Not evidenced' "
-              "means nothing was uploaded for the control; 'Manual review' is a governance document the "
-              "scanner does not judge.", size=9, space_after=4)
-        cov_tbl = doc.add_table(rows=0, cols=4)
-        cov_tbl.style = "Table Grid"
-        _table_row(cov_tbl, ["Control", "Questions and answers", "Status", "Result"], header=True)
-        for _r in _cov:
-            _qa = "\n".join(f"Q: {q['question']}\nA: {q['answer']}" for q in _r["questions"])
-            if _r["guidance"]:
-                _qa += f"\nGuidance: {_r['guidance']}"
-            _table_row(cov_tbl, [f"{_r['control']} {_r['label']}", _qa, _r["status"], _r["result"]])
-        doc.add_paragraph()
-    doc.add_page_break()
+    def row(t, values, size, styles=None, header=False, align=None):
+        """One table row. `styles[i]` is a cell's look: "hdr", "lbl", "body" or a fill key."""
+        r = t.add_row()
+        if header:
+            r._tr.get_or_add_trPr().append(_el("tblHeader"))
+        for i, (c, v) in enumerate(zip(r.cells, values)):
+            c.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+            s = "hdr" if header else ((styles or {}).get(i) or "body")
+            if s == "hdr":
+                cell_text(c, v, size, True, WHITE, BLUE, align)
+            elif s == "lbl":
+                cell_text(c, v, size, True, DARK, GREY_BG, align)
+            elif s == "body":
+                cell_text(c, v, size, False, BODY, None, align)
+            else:                               # a coloured status cell
+                cell_text(c, v, size, True, BLACK if s == "rb_med" else WHITE, FILL[s], align)
+        return r
 
-    # ── 4. CRYPTOGRAPHIC ASSET REGISTER (CBOM) ────────────────────────────────
-    # The algorithm is the finding's name after its "...Detected: " prefix. The
-    # Word export gives that as control_name (no "title", which only the PDF
-    # export sets), so these tables printed "-" for every algorithm.
-    _heading("4. Cryptographic Asset Register (CBOM)", level=1)
-    _para("Inventory of all cryptographic assets discovered, classified by asset category, algorithm, and quantum readiness status.", size=10, space_after=6)
-    cbom_tbl = doc.add_table(rows=0, cols=7)
-    cbom_tbl.style = "Table Grid"
-    _table_row(cbom_tbl, ["Asset Category", "Asset / Target", "Algorithm", "Quantum Status", "Protocol Layer", "Severity", "Risk Score"], header=True)
-    for f in active:
-        _table_row(cbom_tbl, [
-            f.get("asset_category") or "-",
-            f.get("asset_name") or f.get("target") or "-",
-            (f.get("title") or f.get("control_name") or "").replace("Quantum-Vulnerable Algorithm Detected: ", "").replace("Classically Weak / Deprecated Algorithm Detected: ", "").replace("Quantum-Safe Algorithm Confirmed: ", "").replace("PQC Readiness Gap: ", ""),
-            f.get("quantum_status") or "-",
-            f.get("protocol_version") or f.get("ca_algorithm") or f.get("key_algorithm") or "-",
-            f.get("severity") or "-",
-            str(f.get("risk_score") or "-"),
-        ])
-    doc.add_paragraph()
-    doc.add_page_break()
+    def qs_key(f):
+        q = _pqc_qs(f)
+        return {"VULNERABLE": "vuln", "WEAK": "qs_weak", "SAFE": "safe"}.get(q, "body")
 
-    # ── 5. QUANTUM BILL OF MATERIALS (QBOM) ───────────────────────────────────
-    _heading("5. Quantum Bill of Materials (QBOM)", level=1)
-    _para("Assets classified by quantum readiness status with migration priority.", size=10, space_after=6)
-    qbom_tbl = doc.add_table(rows=0, cols=5)
-    qbom_tbl.style = "Table Grid"
-    _table_row(qbom_tbl, ["Asset", "Algorithm", "Quantum Status", "Business Priority", "Migration Action"], header=True)
-    for f in active:
-        if f.get("quantum_status"):
-            qs = str(f.get("quantum_status") or "").upper()
-            action = ("Migrate to ML-KEM/ML-DSA (NIST FIPS 203/204)" if qs == "VULNERABLE"
-                      else "Replace with modern classical algorithm" if qs == "WEAK"
-                      else "No action required — monitor NIST guidance")
-            _table_row(qbom_tbl, [
-                f.get("asset_name") or f.get("target") or "-",
-                (f.get("title") or f.get("control_name") or "").split(":")[-1].strip(),
-                qs,
-                f.get("business_priority") or "-",
-                action,
-            ])
-    doc.add_paragraph()
-    doc.add_page_break()
+    def rb_key(rb):
+        return {"CRITICAL": "rb_crit", "HIGH": "rb_high", "MEDIUM": "rb_med", "LOW": "rb_low"}.get(
+            str(rb or "").strip().upper(), "body")
 
-    # ── 6. DETAILED FINDINGS ──────────────────────────────────────────────────
-    _heading("6. Detailed PQC Findings", level=1)
-    from src.backend.vapt import pqc_refs as _pqc_refs_w
-    for idx, f in enumerate(active, 1):
-        ctrl_id   = f.get("control_id") or f.get("control") or f"PQC-{idx}"
-        title     = f.get("title") or f.get("control_name") or "Unknown Finding"
-        full_ctrl = f"{ctrl_id} - {title}" if (len(str(ctrl_id)) <= 12 and title and not title.lower().startswith(str(ctrl_id).lower())) else ctrl_id
-        severity  = f.get("severity") or "-"
-        qs        = f.get("quantum_status") or "-"
-        cia       = f.get("cia_impact") or "-"
-        risk_sc   = f.get("risk_score")
-        risk_band = f.get("risk_band") or "-"
-        oem_prod  = f.get("oem_product") or "-"
-        oem_rdy   = f.get("oem_readiness_status") or "-"
-        asset_cat = f.get("asset_category") or "-"
-        desc      = f.get("description") or "-"
-        evidence  = f.get("evidence") or "-"
-        remed     = f.get("remediation") or "-"
-        dep_chain = f.get("dependency_chain") or ""
+    def picture(container_run, path, width_mm):
+        container_run.add_picture(_embeddable_image(path), width=Mm(width_mm))
 
-        sev_color = VULN_RED if "CRIT" in severity.upper() or "HIGH" in severity.upper() else (WEAK_ORG if "MED" in severity.upper() else DARK)
-        _heading(f"{full_ctrl}", level=2)
+    def field(p, instr, placeholder, size, color):
+        for kind, text in (("begin", None), (None, instr), ("separate", None), (None, placeholder), ("end", None)):
+            r = p.add_run()
+            r.font.size, r.font.color.rgb = Pt(size), color
+            if kind:
+                r._r.append(_el("fldChar", fldCharType=kind))
+            elif text == instr:
+                it = OxmlElement("w:instrText")
+                it.set(qn("xml:space"), "preserve")
+                it.text = f" {instr} "
+                r._r.append(it)
+            else:
+                r.text = text
 
-        fd_tbl = doc.add_table(rows=0, cols=2)
-        fd_tbl.style = "Table Grid"
-        exp_ctx = f.get("exposure_context") or "-"
-        av_label = ("External (Internet-facing)" if exp_ctx.upper() == "EXTERNAL"
-                    else "Internal (LAN / On-prem)" if exp_ctx.upper() == "INTERNAL"
-                    else exp_ctx)
-        for label, value in [
-            ("Severity",          severity),
-            ("Asset Category",    asset_cat),
-            ("Target / Asset",    f.get("asset_name") or f.get("target") or "-"),
-            ("Quantum Status",    qs),
-            ("CIA Impact",        cia),
-            ("PQC Risk Score",    f"{risk_sc}/100  ({risk_band})" if risk_sc else "-"),
-            ("Attack Vector",     av_label),
-            ("OEM Product",       oem_prod),
-            ("OEM Readiness",     oem_rdy),
-            ("Control ID",        full_ctrl),
-            ("OWASP Top 10",      f"{_pqc_refs_w.OWASP_2021} / {_pqc_refs_w.owasp_2025()['label']}"),
-            ("NIST SP 800-53",    f.get("nist_80053_controls") or "-"),
-        ]:
-            row = fd_tbl.add_row()
-            row.cells[0].text = label
-            row.cells[1].text = str(value or "-")
-            for run in row.cells[0].paragraphs[0].runs:
-                run.bold = True
-                run.font.size = Pt(9)
-            for run in row.cells[1].paragraphs[0].runs:
-                run.font.size = Pt(9)
+    def tiny(p):
+        """A paragraph that takes no room: the one a header or a cell must end with."""
+        f_ = p.paragraph_format
+        f_.space_before = f_.space_after = Pt(0)
+        f_.line_spacing = Pt(1)
+        rp = p._p.get_or_add_pPr()
+        rpr = OxmlElement("w:rPr")
+        rpr.append(_el("sz", val=2))
+        _put(rp, rpr, _PPR_SEQ)
+        return p
 
-        doc.add_paragraph()
-        _para("Quantum Readiness Status:", bold=True, size=10, color=PQC_BLUE, space_after=2)
-        _av_str = f"  |  Attack Vector: {av_label}" if exp_ctx and exp_ctx != "-" else ""
-        _para(f"Algorithm: {qs}  |  PQC Risk: {risk_sc}/100 ({risk_band}){_av_str}" if risk_sc else f"Status: {qs}{_av_str}", size=9, space_after=4)
+    has_logo = bool(logo_path and os.path.exists(logo_path))
 
-        _para("Issue Description:", bold=True, size=10, space_after=2)
-        _para(desc, size=9, space_after=4)
+    # ── Cover: blue band with logo and firm, teal accent (first-page header) ──
+    fh = sec.first_page_header
+    band = table([40, 170], borders=False, indent_mm=-15, mar_mm=0, vmar_mm=0, container=fh)
+    r1 = band.add_row()
+    r1.height, r1.height_rule = Mm(28), WD_ROW_HEIGHT_RULE.EXACTLY
+    for c in r1.cells:
+        fill(c, BLUE)
+        c.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+    if has_logo:
+        lp = r1.cells[0].paragraphs[0]
+        lp.paragraph_format.left_indent = Mm(15)
+        try:
+            picture(lp.add_run(), logo_path, 20)
+        except Exception:
+            pass
+    run(r1.cells[1].paragraphs[0], clean(firm), 10, True, False, WHITE)
+    r2 = band.add_row()
+    r2.height, r2.height_rule = Mm(3), WD_ROW_HEIGHT_RULE.EXACTLY
+    merged = r2.cells[0].merge(r2.cells[1])
+    fill(merged, TEAL)
+    for p in merged.paragraphs:
+        tiny(p)
+    fh.paragraphs[0].style = doc.styles["Normal"]
+    fh.paragraphs[0]._p.addprevious(band._tbl)
+    tiny(fh.paragraphs[0])
 
-        _para("Evidence:", bold=True, size=10, space_after=2)
-        _para(str(evidence)[:1500], size=9, space_after=4)
+    # Cover footer: the blue band along the foot of the page
+    ff = sec.first_page_footer
+    foot = table([210], borders=False, indent_mm=-15, mar_mm=0, vmar_mm=0, container=ff)
+    fr = foot.add_row()
+    fr.height, fr.height_rule = Mm(10), WD_ROW_HEIGHT_RULE.EXACTLY
+    fill(fr.cells[0], BLUE)
+    fr.cells[0].vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+    cell_text(fr.cells[0], clean(f"Powered by AISecurityAuditOps  |  NIST PQC Standards (FIPS 203/204/205)  |  {date}"),
+              7, color=WHITE, align=WD_ALIGN_PARAGRAPH.CENTER)
+    ff.paragraphs[0].style = doc.styles["Normal"]
+    ff.paragraphs[0]._p.addprevious(foot._tbl)
+    spacer = ff.paragraphs[0].paragraph_format
+    spacer.line_spacing, spacer.space_before, spacer.space_after = Mm(11), Pt(0), Pt(0)
 
-        _para("Remediation & Migration Path:", bold=True, size=10, space_after=2)
-        for line in (remed or "").split("\n"):
-            if line.strip():
-                _para(f"  {line.strip()}", size=9, space_after=1)
-        _steps = str(f.get("remediation_actionable") or "").strip()
-        if _steps and _steps != str(remed or "").strip():
-            _para("Developer Steps:", bold=True, size=10, space_after=2)
-            for line in _steps.split("\n"):
-                if line.strip():
-                    _para(f"  {line.strip()}", size=9, space_after=1)
-        _refs = _pqc_refs_w.standards(f)
-        if _refs:
-            _para("References:", bold=True, size=10, space_after=2)
-            for r_line in _refs:
-                _para(f"  - {r_line}", size=9, space_after=1)
+    # Every later page: the report's name with the logo above, page number and confidentiality below
+    hd = sec.header
+    hd.paragraphs[0].style = doc.styles["Normal"]
+    top = hd.paragraphs[0].paragraph_format
+    top.line_spacing, top.space_before, top.space_after = Mm(4), Pt(0), Pt(0)
+    if has_logo:
+        lp = hd.add_paragraph(style=doc.styles["Normal"])
+        lp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        lp.paragraph_format.right_indent = Mm(3)
+        try:
+            picture(lp.add_run(), logo_path, 10)
+        except Exception:
+            pass
+    tp = hd.add_paragraph(style=doc.styles["Normal"])
+    tp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    tp.paragraph_format.right_indent = Mm(10)
+    tp.paragraph_format.space_before = Mm(1)
+    run(tp, _PQC_REPORT_TITLE, 7.5, color=HEAD_GREY)
 
-        if dep_chain:
-            _para("⚠ Migration Dependency Chain:", bold=True, size=10, color=WEAK_ORG, space_after=2)
-            _para(dep_chain, size=9, space_after=4)
+    fp = sec.footer.paragraphs[0]
+    fp.style = doc.styles["Normal"]
+    fp.paragraph_format.tab_stops.add_tab_stop(Mm(180), WD_TAB_ALIGNMENT.RIGHT)
+    field(fp, "PAGE", "2", 7.5, BODY)
+    run(fp, "\t" + clean(f"CONFIDENTIAL  |  {firm}  |  {date}"), 7.5, color=BODY)
 
-        # The fields the auditor added to it (Modify -> Add field).
-        _docx_custom_fields(doc, f)
+    # ── Cover body ────────────────────────────────────────────────────────
+    t = doc.add_paragraph()
+    t.paragraph_format.space_before, t.paragraph_format.space_after = Mm(22), Mm(4)
+    t.paragraph_format.line_spacing = Mm(9)            # the PDF's 9 mm a line
+    run(t,"Post-Quantum Cryptography (PQC)\nReadiness Assessment Report", 18, True, False, PQC_BLUE_RGB)
+    para(_PQC_SUBTITLE, 10, after=10)
+    info = table([5, 55, 120], borders=False, mar_mm=0, vmar_mm=0)
+    for lbl, val in [("Client / Organisation", brand["client"]), ("Assessment Date", date),
+                     ("Document ID", brand["docid"]), ("Classification", "CONFIDENTIAL"),
+                     ("Prepared By", brand["lead"]), ("Reviewed By", brand["reviewer"])]:
+        r = info.add_row()
+        r.height, r.height_rule = Mm(6), WD_ROW_HEIGHT_RULE.EXACTLY
+        for c in r.cells:
+            fill(c, GREY_BG)
+            c.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        cell_text(r.cells[1], clean(lbl + ":"), 8.5, True, DARK)
+        cell_text(r.cells[2], clean(val), 8.5)
+    pad = info.add_row()
+    pad.height, pad.height_rule = Mm(8), WD_ROW_HEIGHT_RULE.EXACTLY
+    for c in pad.cells:
+        fill(c, GREY_BG)
 
-        doc.add_paragraph()
+    # ── Document version control, scope ───────────────────────────────────
+    heading("DOCUMENT VERSION CONTROL")
+    vc = table([60, 120])
+    for lbl, val in _pqc_version_rows(brand, status, clean):
+        row(vc, [lbl, val], 8.5, {0: "lbl"})
+    heading("SCOPE OF ASSESSMENT", new_page=False, before=6)
+    para(clean(_PQC_SCOPE_TEXT), line_mm=4.5)
 
-    doc.add_page_break()
+    # ── 1. Executive summary ──────────────────────────────────────────────
+    heading("1. EXECUTIVE SUMMARY")
+    para(clean(_pqc_summary_text(data, brand["client"], metadata)), line_mm=4.5)
+    recs = str(((metadata or {}).get("report_narrative") or {}).get("recommendations") or "").strip()
+    if recs:
+        sub("Priority Migration Actions", before=2)
+        para(clean(recs), line_mm=4.5)
+    para(after=1)
 
-    # ── 7. DEPENDENCY MAPPING ─────────────────────────────────────────────────
-    _heading("7. Dependency Mapping", level=1)
-    _para("Assets with identified migration dependencies (evidence-stated only):", size=10, space_after=6)
-    dep_findings = [f for f in active if f.get("dependency_chain")]
-    if dep_findings:
-        dep_tbl = doc.add_table(rows=0, cols=3)
-        dep_tbl.style = "Table Grid"
-        _table_row(dep_tbl, ["Asset / Target", "Algorithm", "Dependency Chain"], header=True)
-        for f in dep_findings:
-            _table_row(dep_tbl, [
-                f.get("asset_name") or f.get("target") or "-",
-                (f.get("title") or f.get("control_name") or "").split(":")[-1].strip(),
-                f.get("dependency_chain") or "-",
-            ])
+    boxes = _pqc_boxes(data)
+    bw = 42 if len(boxes) == 4 else 33
+    cols = []
+    for i in range(len(boxes)):
+        cols += [bw] + ([3] if i < len(boxes) - 1 else [])
+    bt = table(cols, borders=False, mar_mm=0, vmar_mm=0)
+    br = bt.add_row()
+    br.height, br.height_rule = Mm(18), WD_ROW_HEIGHT_RULE.EXACTLY
+    for i, (lbl, count, role) in enumerate(boxes):
+        c = br.cells[i * 2]
+        fill(c, FILL[role])
+        c.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        cell_text(c, str(count), 14, True, WHITE, align=WD_ALIGN_PARAGRAPH.CENTER)
+        lp = c.add_paragraph()
+        lp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run(lp, lbl, 7, color=WHITE)
+
+    sub("1.1 Finding Severity Distribution", before=4)
+    sv = table([40, 25, 25, 25, 25, 40])
+    row(sv, ["Total Findings", "Critical", "High", "Medium", "Low", "Quantum Status"], 8.5, header=True,
+        align=WD_ALIGN_PARAGRAPH.CENTER)
+    row(sv, [str(len(data["active"])), str(data["crit"]), str(data["high"]), str(data["med"]), str(data["low"]),
+             f"{len(data['vuln'])}V / {len(data['weak'])}W / {len(data['safe'])}S"], 8.5,
+        {1: "rb_crit" if data["crit"] else "body", 2: "rb_high" if data["high"] else "body",
+         3: "rb_med" if data["med"] else "body", 4: "rb_low" if data["low"] else "body"},
+        align=WD_ALIGN_PARAGRAPH.CENTER)
+
+    if data["closed"]:
+        sub("Closed Findings", before=4)
+        ct = table([60, 90, 30])
+        row(ct, ["Asset", "Finding", "Severity"], 8, header=True)
+        for f in data["closed"]:
+            row(ct, _pqc_closed_row(f, clean, cut), 8)
+
+    if data["top5"]:
+        sub("1.2 Top Risk Findings", before=6)
+        tt = table([8, 60, 28, 25, 25, 34])
+        row(tt, ["#", "Finding Title", "Quantum Status", "Severity", "Risk Score", "Asset"], 8.5, header=True)
+        for idx, f in enumerate(data["top5"], 1):
+            row(tt, _pqc_top_row(idx, f, clean, cut), 8.5, {2: qs_key(f)})
+
+    if data["coverage"]:
+        sub("1.3 Control Coverage (PQC-1 to PQC-12)", before=4)
+        para(clean(_PQC_COVERAGE_NOTE), 8, line_mm=4, after=1)
+        cv = table([16, 52, 84, 28])
+        row(cv, ["Control", "Control name", "Questions and answers", "Status / result"], 8, header=True)
+        for r_ in data["coverage"]:
+            row(cv, _pqc_coverage_row(r_, clean), 8, {0: "lbl"})
+
+    # ── 2. CBOM, 3. QBOM ──────────────────────────────────────────────────
+    heading("2. CRYPTOGRAPHIC ASSET REGISTER (CBOM)")
+    para(clean(_PQC_CBOM_NOTE), line_mm=4, after=2)
+    if data["rows"]:
+        cb = table([18, 20, 18, 18, 18, 24, 18, 10, 16, 18], mar_mm=0.8, vmar_mm=0.8)
+        row(cb, _PQC_CBOM_HEADERS, 6.5, header=True)
+        for f in data["rows"]:
+            row(cb, _pqc_cbom_row(f, clean, cut), 6.5, {0: "lbl", 5: qs_key(f)})
     else:
-        _para("No explicit dependency chains identified in the submitted evidence.", size=9)
-    doc.add_paragraph()
-    doc.add_page_break()
+        para("No cryptographic asset data found in this session.")
 
-    # ── 8. OEM READINESS MATRIX ───────────────────────────────────────────────
-    _heading("8. OEM / Vendor PQC Readiness Matrix", level=1)
-    _para("Vendor readiness status for post-quantum cryptography migration.", size=10, space_after=6)
-    oem_findings = [f for f in active if f.get("oem_product") and f.get("oem_readiness_status")]
-    seen_oem = set()
-    if oem_findings:
-        _oem_kb_w = _pqc_refs_w.oem_table()
-        _para(_pqc_refs_w.oem_note(), size=8, space_after=4)
-        oem_tbl = doc.add_table(rows=0, cols=4)
-        oem_tbl.style = "Table Grid"
-        _table_row(oem_tbl, ["OEM Product", "PQC Readiness Status", "Vendor's position", "As of"], header=True)
-        for f in oem_findings:
-            key = (f.get("oem_product") or "").lower()
-            if key in seen_oem:
-                continue
-            seen_oem.add(key)
-            _kb = _oem_kb_w.get(f.get("oem_product") or "", {})
-            _table_row(oem_tbl, [
-                f.get("oem_product") or "-",
-                f.get("oem_readiness_status") or "-",
-                _kb.get("notes") or "-",
-                _kb.get("as_of") or "-",
-            ])
+    heading("3. QUANTUM BILL OF MATERIALS (QBOM)")
+    para(clean(_PQC_QBOM_NOTE), line_mm=4, after=2)
+    if data["rows"]:
+        qb = table([28, 32, 22, 18, 18, 22, 20])
+        row(qb, _PQC_QBOM_HEADERS, 7.5, header=True)
+        for f in data["rows"]:
+            row(qb, _pqc_qbom_row(f, clean, cut), 7.5, {2: qs_key(f), 4: rb_key(f.get("risk_band"))})
     else:
-        _para("OEM readiness data not available for submitted assets.", size=9)
-    doc.add_paragraph()
+        para("No QBOM data available.")
 
-    # ── 9. APPENDIX ───────────────────────────────────────────────────────────
-    doc.add_page_break()
-    _heading("9. Appendix", level=1)
-    _heading("9.1 Assessment Methodology", level=2)
-    _para(_PQC_METHOD_TEXT, size=9, space_after=6)
-    _heading("9.2 NIST PQC Standards Referenced", level=2)
-    std_tbl = doc.add_table(rows=0, cols=3)
-    std_tbl.style = "Table Grid"
-    _table_row(std_tbl, ["Standard", "Status", "What it says or is for"], header=True)
-    for std, status_, purpose in _pqc_refs_w.standards_table():
-        _table_row(std_tbl, [std, status_, purpose])
-    doc.add_paragraph()
-    _heading("9.3 Disclaimer", level=2)
-    _para(
-        "This report is prepared solely for the use of the client organisation and the authorised "
-        "assessment team. The findings are based on evidence provided at the time of assessment. "
-        "The quantum threat landscape evolves rapidly — findings should be reviewed against the latest "
-        "NIST guidance and vendor roadmaps at least annually.",
-        size=9
-    )
+    # ── 4.N One page per finding ──────────────────────────────────────────
+    for idx, f in enumerate(data["rows"], 1):
+        d = _pqc_detail(f, idx, clean, cut)
+        b = doc.add_paragraph(style="PQC Finding")
+        b.add_run(f"  {d['banner']}")
+        b.paragraph_format.page_break_before = True
+        mt = table([55, 125])
+        for lbl, val in d["meta"]:
+            row(mt, [lbl, val], 8, {0: "lbl"})
+
+        label("Vulnerability Description", before=3)
+        para(d["desc"] or "-", line_mm=4, after=2)
+
+        if d["poc"] and d["poc"] != "-":
+            label("Proof of Concept (Scanner / Config Output)")
+            para(d["poc"], 7.5, color=CODE, font="Courier New", line_mm=4, fill=POC_BG, pad_pt=2, after=2)
+
+        shots = _vapt_screenshots(f, [f.get("poc_image")])
+        if shots:
+            label("Proof of Concept Screenshots:", color=AMBER)
+            try:
+                from PIL import Image
+            except Exception:
+                Image = None
+            for path, caption in shots:
+                try:
+                    w = 170.0
+                    if Image is not None:
+                        with Image.open(path) as im:
+                            iw, ih = im.size
+                        if iw and ih and 170.0 * ih / float(iw) > 150.0:
+                            w = 150.0 * iw / float(ih)
+                    p = para(after=1, keep=True)
+                    picture(p.add_run(), path, w)
+                    para(clean(caption), 7.5, italic=True, color=CAPTION, after=2)
+                except Exception:
+                    para(clean(f"[{caption} -- could not be embedded]"), 7.5, italic=True, after=2)
+
+        label("Recommended Remediation & Action")
+        recom = d["recom"]
+        para(recom if recom and recom != "-" else "-", line_mm=4, fill=GREY_BG, pad_pt=2)
+        steps = d["steps"]
+        if steps and steps != "-" and steps != recom:
+            label("Developer Steps", before=2)
+            para(steps, line_mm=4)
+        if d["refs"]:
+            label("References", before=2)
+            para(clean("\n".join(f"* {r_}" for r_ in d["refs"])), 8, line_mm=4)
+        if d["dep"] and d["dep"] != "-":
+            label("Migration Dependency Chain", before=2)
+            para(d["dep"], line_mm=4)
+        if _custom_fields(f):
+            para(after=1)
+            _docx_custom_fields(doc, f, color=DARK)
+
+    # ── 5. Dependency mapping (when any) ──────────────────────────────────
+    if data["dep"]:
+        heading("5. DEPENDENCY MAPPING")
+        para(clean(_PQC_DEP_NOTE), line_mm=4, after=3)
+        for f in data["dep"]:
+            para("  " + clean(str(f.get("asset_name") or "Unknown Asset")), bold=True, color=PQC_BLUE_RGB, keep=True)
+            para(clean(str(f.get("dependency_chain") or "")), 7.5, font="Courier New", after=2)
+
+    # ── 6. OEM readiness matrix ───────────────────────────────────────────
+    heading("6. OEM READINESS MATRIX")
+    para(clean(_PQC_OEM_LEAD + _refs.oem_note()), line_mm=4, after=2)
+    if data["oem"]:
+        ot = table([45, 35, 35, 65])
+        row(ot, _PQC_OEM_HEADERS, 7.5, header=True)
+        for prod, info_ in data["oem"].items():
+            role = _pqc_oem_role(info_["status"])
+            row(ot, [clean(prod), clean(info_["vendor"]), clean(info_["status"]), clean(info_["notes"])], 7.5,
+                {2: role})
+    else:
+        para("No OEM product data found in this session.")
+
+    # ── 7. Asset prioritization tiers ─────────────────────────────────────
+    heading("7. ASSET PRIORITIZATION TIERS")
+    para(clean(_PQC_TIERS_NOTE), line_mm=4, after=3)
+    tier_fill = {"CRITICAL": FILL["rb_crit"], "HIGH": FILL["rb_high"], "MEDIUM": FILL["rb_med"], "LOW": FILL["rb_low"]}
+    for name, items in data["tiers"].items():
+        if not items:
+            continue
+        para(clean(f"  Tier {name} - {len(items)} asset(s)"), 9, bold=True, color=DARK, fill=tier_fill[name],
+             pad_pt=3, keep=True, after=0.5)
+        for tf in items[:15]:
+            para(clean(_pqc_tier_line(tf, clean, cut)), 8, line_mm=4.5)
+        if len(items) > 15:
+            para(f"  ... and {len(items) - 15} more", 8, line_mm=4)
+        para()
+
+    # ── 8. Appendix ───────────────────────────────────────────────────────
+    heading("8. APPENDIX")
+    sub("8.1 Discovery Methodology", before=0)
+    para(clean(_PQC_METHOD_TEXT), line_mm=4.5, after=3)
+    sub("8.2 NIST PQC Standards Reference", before=0)
+    stt = table([62, 34, 84])
+    row(stt, ["Standard", "Status", "What it says or is for"], 8.5, header=True)
+    for std_title, std_status, std_what in _refs.standards_table():
+        row(stt, [clean(std_title), clean(std_status), clean(std_what)], 8.5, {0: "lbl"})
+    sub("8.3 Glossary", before=4)
+    gl = table([25, 155], borders=False, mar_mm=0, vmar_mm=0.4)
+    for term, defn in _PQC_GLOSSARY:
+        r = gl.add_row()
+        cell_text(r.cells[0], clean(term), 8, True, DARK)
+        cell_text(r.cells[1], clean(defn), 8)
+
+    # ── 9. Disclaimer ─────────────────────────────────────────────────────
+    heading("9. DISCLAIMER")
+    para(clean(_PQC_DISCLAIMER), line_mm=4)
+    para(_PQC_END_LINE, 10, bold=True, color=DARK, before=10, align=WD_ALIGN_PARAGRAPH.CENTER)
 
     buf = _io.BytesIO()
     doc.save(buf)
-    buf.seek(0)
-    return buf.read()
+    return buf.getvalue()
 
 
 # A section heading in the VAPT Word report: "2 EXECUTIVE SUMMARY",
@@ -4280,7 +4555,7 @@ def _export_vapt_docx(session_title, findings, resolved_list, status, comments="
                 rs_run.bold = True
                 rs_run.font.color.rgb = _rb_colors[_rband]
 
-            row_cells[10].paragraphs[0].add_run(pf.get("business_priority") or "")
+            row_cells[10].paragraphs[0].add_run(_priority_shown(pf))
 
             _oem_product = pf.get("oem_product") or ""
             _oem_status = pf.get("oem_readiness_status") or ""

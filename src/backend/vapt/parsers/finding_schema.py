@@ -166,6 +166,9 @@ class Finding:
     # classical weakness ("protocol", "cipher", "mode", "mac", "hash",
     # "password"). Decides its severity, CIA impact and advice; not saved.
     pqc_role: str = ""
+    # What a discovered asset is (src/backend/inventory): a repository or a database
+    # says so itself. Empty for an uploaded file: its evidence says what it configures.
+    pqc_platform: str = ""
     # Why the tool, not the report, set the severity (src/backend/vapt/
     # severities.py): empty for the scanner's or tester's own severity.
     severity_source: str = ""

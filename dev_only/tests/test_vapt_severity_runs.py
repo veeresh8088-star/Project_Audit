@@ -349,7 +349,8 @@ def test_a_run_added_to_a_retest_brings_in_what_it_held_back(env):
     assert v2["severities"] == ["CRITICAL", "MEDIUM"] and v2["counts"]["new"] == 2
 
 
-def test_pqc_ignores_the_choice(env):
+def test_pqc_takes_the_ticks_and_no_version(env):
+    """A PQC run brings in only the ticked severities (2026-11-06) and records no version: it has none."""
     S = env["S"]
     rid = _session(S, "pqc-sev", framework="PQC Framework Controls")
     f1 = _evidence(env, rid, "v1.nessus", V1)
@@ -357,7 +358,9 @@ def test_pqc_ignores_the_choice(env):
     s = S()
     assert s.query(AuditReport).filter(AuditReport.id == rid).first().vapt_rounds_json is None
     s.close()
-    assert all(r.severity_source is None for r in _rows(S, rid)), "PQC rows keep the column empty"
+    rows = _rows(S, rid)
+    assert all(r.severity_source is None for r in rows), "PQC rows keep the column empty"
+    assert all("CRIT" in str(r.severity).upper() for r in rows), [r.severity for r in rows]
 
 
 # ── the API ──────────────────────────────────────────────────────────────────
@@ -404,6 +407,35 @@ def test_the_start_passes_the_choice_and_keeps_the_draft(env, started):
     assert kw["severities"] == ("MEDIUM",) and kw["add_round"] == 1
     assert [fd.get("evidence_id") for fd in args[1]] == [f1["id"]]
     assert len(_rows(S, rid)) == 2, "an added run deletes no draft finding"
+
+
+def test_a_pqc_start_only_adds_and_a_vapt_start_still_starts_over(env, started):
+    """No versions in PQC (the owner, 2026-11-06: "just keep append option only"): a run keeps every
+    finding the session holds, saved or not, and has no retest. A VAPT run with no choice still
+    replaces its unsaved drafts, as before."""
+    S = env["S"]
+    pqc = _session(S, "api-pqc", framework="PQC Framework Controls")
+    p1 = _evidence(env, pqc, "edge.conf", b"ssl_protocols TLSv1 TLSv1.2;\nssl_ciphers DES-CBC3-SHA;\n")
+    _scan("api-pqc", [p1], framework="PQC Framework Controls")
+    held = len(_rows(S, pqc))
+    assert held
+    r = _start(env["client"], "api-pqc", current_framework="PQC Framework Controls",
+               vapt_severities=["High"], vapt_add=True)
+    assert r.status_code == 200, r.text
+    (args, kw), = _wait(started, "api-pqc")
+    assert kw["severities"] == ("HIGH", "OTHERS") and kw["add_round"] is None and kw["retest"] is False
+    assert len(_rows(S, pqc)) == held, "a PQC run deletes no draft finding"
+    r = _start(env["client"], "api-pqc", current_framework="PQC Framework Controls", vapt_retest=True)
+    assert r.status_code == 400 and "not a VAPT scanner session" in r.json()["detail"]
+    started.clear()
+    vapt = _session(S, "api-vapt")
+    v1 = _evidence(env, vapt, "v1.nessus", V1)
+    _scan("api-vapt", [v1])
+    assert _rows(S, vapt)
+    r = _start(env["client"], "api-vapt")
+    assert r.status_code == 200, r.text
+    _wait(started, "api-vapt")
+    assert _rows(S, vapt) == [], "a VAPT start-over replaces its unsaved drafts"
 
 
 def test_an_old_page_runs_as_before(env, started):

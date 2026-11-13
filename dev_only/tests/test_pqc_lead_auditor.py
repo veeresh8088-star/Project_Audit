@@ -172,6 +172,43 @@ def test_the_coverage_answers_the_knowledge_files_questions_from_the_findings():
     assert rows["PQC-7"]["guidance"]                     # nothing uploaded: the knowledge file's guidance
 
 
+def test_a_signature_seen_only_in_the_cipher_suites_is_what_the_server_accepts():
+    """The owner's Mozilla nginx config (2026-11-06) names ECDHE-RSA-* and ECDHE-ECDSA-* suites and no
+    certificate (ssl_certificate /path/to/signed_cert_plus_intermediates), yet the advice said "Keep the RSA
+    certificate for now". The suites say what the server accepts; a certificate in the evidence keeps its wording."""
+    conf = ("server {\n    listen 443 ssl;\n    ssl_certificate /path/to/signed_cert_plus_intermediates;\n}\n"
+            "ssl_protocols TLSv1.2 TLSv1.3;\n"
+            "ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;\n"
+            "ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256;\n")
+    sigs = {f.title.split(": ", 1)[1]: f for f in _probe(conf, "nginx.conf") if f.pqc_role == "sig"}
+    assert sorted(sigs) == ["ECDSA", "RSA (key size not shown)"]
+    for name, f in sigs.items():
+        algo = name.split(" (")[0]
+        assert (f.severity, f.quantum_status) == ("MEDIUM", "VULNERABLE"), name
+        assert f"accepts {algo} certificates" in f.description and "not in this evidence" in f.description, \
+            f.description
+        assert "not exposed by this" in f.description
+        assert f.remediation.startswith(f"The cipher suites accept {algo} certificates"), f.remediation
+        assert "`ssl_certificate`" in f.remediation_actionable and "openssl x509 -in" in f.remediation_actionable
+    # Apache and HAProxy name their own certificate setting.
+    for name, setting in (("apache_intranet.conf", "`SSLCertificateFile`"), ("haproxy.cfg", "`crt`")):
+        found = [f for f in _scan(name) if f.pqc_role == "sig"]
+        assert found and all("not in this evidence" in f.description and setting in f.remediation_actionable
+                             for f in found), (name, [f.remediation_actionable for f in found])
+    # A certificate or key in the evidence: its own wording, as before.
+    for name in ("certs_x509.txt", "nginx_edge.conf", "nginx_pqc_hybrid.conf", "ipsec_branch.conf"):
+        for f in _scan(name):
+            if f.pqc_role == "sig":
+                assert "not in this evidence" not in f.description, (name, f.title)
+                assert not f.remediation.startswith("The cipher suites accept"), (name, f.title)
+    # Named by a suite first and by a certificate later in one file: the certificate decides.
+    both = ("ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256;\n"
+            "Certificate:\n    Signature Algorithm: ecdsa-with-SHA256\n")
+    sig = [f for f in _probe(both, "edge.txt") if f.pqc_role == "sig" and "ECDSA" in f.title]
+    assert len(sig) == 1 and "not in this evidence" not in sig[0].description, [f.description for f in sig]
+    assert sig[0].remediation.startswith("Keep the ECDSA certificate for now"), sig[0].remediation
+
+
 def test_the_advice_states_only_checked_versions():
     rec, steps = pqc_fixes.advise("ecc-x25519", "kex", "VULNERABLE", "Curve25519 / X25519", "openssh", {})
     assert "9.9" in steps and "mlkem768x25519-sha256" in steps

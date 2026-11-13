@@ -48,6 +48,7 @@ from src.backend.api.controls import router as controls_router
 from src.backend.api.logs import router as logs_router
 from src.backend.api.audit import router as audit_router
 from src.backend.api.license import router as license_router
+from src.backend.api.inventory import router as inventory_router
 from src.backend.shared import paths as _paths
 
 # Sentry error tracking — no-op until SENTRY_DSN is set (see dev_only/qa/monitoring/README.md)
@@ -117,7 +118,18 @@ app.include_router(auth_router, prefix="/api")
 app.include_router(controls_router, prefix="/api")
 app.include_router(logs_router, prefix="/api")
 app.include_router(audit_router, prefix="/api")
+app.include_router(inventory_router, prefix="/api")
 app.include_router(license_router)
+
+
+@app.on_event("startup")
+def _start_inventory_scheduler():
+    """Scheduled asset discovery (src/backend/inventory/jobs.py). Off with INVENTORY_SCHEDULER=0."""
+    try:
+        from src.backend.inventory.jobs import start_scheduler
+        start_scheduler()
+    except Exception as exc:
+        print(f"[INVENTORY] scheduler not started: {exc}", flush=True)
 
 # Mount static files folder
 app.mount("/static", StaticFiles(directory=_paths.FRONTEND_DIR), name="static")

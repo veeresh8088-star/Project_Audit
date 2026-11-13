@@ -363,7 +363,23 @@ def map_finding_to_pqc_control(finding: Finding) -> str:
     rule = getattr(finding, "_pqc_rule_id", "") or ""
     role = getattr(finding, "pqc_role", "") or ""
     cat = (getattr(finding, "asset_category", "") or "").lower()
-    text = f"{(finding.title or '').lower()} {(finding.evidence or '').lower()} {(finding.target or '').lower()}"
+    # A discovered file (src/backend/inventory): "Found at:" says where, and a target
+    # holding an asset's own name ("my-vpn-gw") says nothing about what was found.
+    _evidence = finding.evidence or ""
+    if _evidence.startswith("Found at: "):
+        _evidence = _evidence.split("\n", 1)[-1]
+    _target = "" if getattr(finding, "_pqc_declared_asset", False) else (finding.target or "")
+    text = f"{(finding.title or '').lower()} {_evidence.lower()} {_target.lower()}"
+
+    # Crypto in a repository: a key or certificate is PKI, a protocol version is TLS,
+    # and the rest is what the code and its libraries use.
+    if cat == "source code":
+        if role == "protocol":
+            return "PQC-2"
+        if re.search(r'^(?:private|public) key:|public[\s-]key|signature algorithm|certificate', _evidence,
+                     re.IGNORECASE | re.MULTILINE):
+            return "PQC-5"
+        return "PQC-7"
 
     if cat == "ssh / remote access" or rule in ("ssh-dh", "ssh-rsa") or re.search(
             r'\b(?:sshd?|openssh|kexalgorithms|hostkeyalgorithms|hostkey|ssh-ed25519)\b|@openssh\.com|ssh_host_', text):

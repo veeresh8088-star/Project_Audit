@@ -490,6 +490,7 @@ function setupTabs(role) {
             { id: "tab-audit-report", label: "Report Exporter" },
             { id: "tab-auditee-docs", label: "Audit Reports" },
             { id: "tab-manage-controls", label: "Manage Controls and Backup" },
+            { id: "tab-client-assets", label: "Client Assets" },
             { id: "tab-admin-logs", label: "System & Auditor Logs" }
         ];
     } else {
@@ -540,6 +541,7 @@ function switchTab(tabId, tabBtn) {
         else if (tabId === "tab-auditee-history") wsTitle.innerText = "My Document Submission History";
         else if (tabId === "tab-manage-controls") wsTitle.innerText = "Manage Framework Controls";
         else if (tabId === "tab-admin-logs") wsTitle.innerText = "System Event & Developer Logs";
+        else if (tabId === "tab-client-assets") wsTitle.innerText = "Client Assets for Real-time Inventory";
     }
 
     // Perform tab-specific loading
@@ -560,6 +562,8 @@ function switchTab(tabId, tabBtn) {
         // Admin-only endpoint; the panel simply shows its own error for anyone else,
         // and the tab itself is only built for admins (see renderTabsForRole).
         if (typeof loadAllAuditorReports === "function") loadAllAuditorReports();
+    } else if (tabId === "tab-client-assets") {
+        if (typeof invLoadAdminAssets === "function") invLoadAdminAssets();
     } else if (tabId === "tab-manage-controls") {
         loadCustomControlsTable();
         if (currentUser && currentUser.role === "admin") loadUploadSettings();
@@ -1144,6 +1148,9 @@ function _setRunLockedInputs(locked) {
     const card = document.querySelector(".modern-evidence-card");
     if (card) {
         card.querySelectorAll("button").forEach(b => {
+            // The Upload/Real-time toggle and "View records" only change what is
+            // shown, never what the run reads: they stay usable during a scan.
+            if (b.dataset.runLockExempt) return;
             b.disabled = locked;
             b.style.opacity = locked ? "0.5" : "";
         });
@@ -1173,6 +1180,10 @@ function _setRunLockedInputs(locked) {
     if (!locked && typeof updateSelectedScopeCount === "function") {
         updateSelectedScopeCount();
     }
+
+    // Real-time inventory: Add asset and discovery wait for the audit, and their
+    // buttons get back their own disabled states (inventory.js) once it ends.
+    if (typeof invOnRunLock === "function") invOnRunLock(locked);
 }
 
 function lockScopeDisplayToCheckpoint(checkpoint) {
@@ -3016,6 +3027,8 @@ function toggleClauseAccordion(contentId, headerEl) {
 async function loadFrameworkControls() {
     const select = document.getElementById("framework-select");
     const container = document.getElementById("controls-checkbox-container");
+    // Real-time inventory is offered for PQC only (inventory.js): show or hide its toggle.
+    if (typeof invOnFrameworkChange === "function") invOnFrameworkChange();
     if (!container) return;
     container.innerHTML = "<div style='font-size:11px;color:var(--text-muted);padding:8px;'>Loading controls checklist...</div>";
 
@@ -3396,7 +3409,7 @@ function syncControlsScopeFromFindings(findings) {
     // not the categories that were scanned. Ticking only those narrowed the next
     // run, so a retest left out every new finding in a category the first scan
     // found clean. A VAPT session's scope stays as the auditor set it.
-    if (isVaptOnlySession()) return;
+    if (hasVaptRecords()) return;
 
     // An empty findings list means "the scan has not produced anything yet", which
     // is the normal state for the first minutes of every run -- it does NOT mean
@@ -3551,7 +3564,7 @@ async function uploadFiles(files) {
     const dropZone = document.getElementById("drop-zone");
     const countBadge = document.getElementById("evidence-count-badge");
     const registry = document.getElementById("uploaded-files-registry");
-    const browseBtn = document.querySelector(".modern-evidence-card button");
+    const browseBtn = document.getElementById("btn-browse-files");
 
     // 1. Immediate visual feedback on drop zone
     if (dropZone) {
@@ -3652,7 +3665,7 @@ async function uploadFiles(files) {
 function resetDropZoneUI() {
     const dropZone = document.getElementById("drop-zone");
     const countBadge = document.getElementById("evidence-count-badge");
-    const browseBtn = document.querySelector(".modern-evidence-card button");
+    const browseBtn = document.getElementById("btn-browse-files");
 
     if (dropZone) {
         dropZone.style.borderColor = "rgba(59, 130, 246, 0.35)";
@@ -3771,10 +3784,13 @@ async function loadEvidenceFileList() {
         // as _setRunLockedInputs locks the ones it found.
         if (window._scopeRunLocked) {
             document.querySelectorAll(".modern-evidence-card button").forEach(b => {
+                if (b.dataset.runLockExempt) return;
                 b.disabled = true;
                 b.style.opacity = "0.5";
             });
         }
+        // Files a real-time discovery wrote: name their asset (inventory.js).
+        if (typeof invOnEvidenceList === "function") invOnEvidenceList(files, requestSessionId);
         // VAPT retest: offer it when files arrived that no version scanned.
         refreshVaptRetestChoice();
         // VAPT: what will read each file -- a file no reader knows, before Run.
@@ -3797,7 +3813,7 @@ let vaptReaderInfo = null;
 // "Critical 2 · High 1": the severities a count holds, in the pop-up's order.
 function vaptCountsText(counts) {
     if (!counts) return "";
-    return VAPT_SEVERITY_TICKS.filter(([v]) => Number(counts[v]) > 0)
+    return vaptTicks().filter(([v]) => Number(counts[v]) > 0)
         .map(([v, label]) => `${label} ${counts[v]}`).join(" · ");
 }
 
@@ -3854,6 +3870,9 @@ async function refreshVaptReaderNotes(sid) {
 let progressInterval = null;
 
 async function triggerAuditAnalysis() {
+    // Real-time inventory: the audit waits while assets are being discovered
+    // (the server refuses it too, with a 409).
+    if (typeof invBlockRun === "function" && invBlockRun()) return;
     const btn = document.getElementById("run-analysis-btn");
     const stopBtn = document.getElementById("stop-analysis-btn");
     btn.disabled = true;
@@ -4082,6 +4101,8 @@ async function triggerAuditAnalysis() {
         if (typeof _setRunLockedInputs === "function") _setRunLockedInputs(false);
         // A refused retest keeps its label ("Run Retest Scan (v2)").
         if (typeof syncRunButtonForRetest === "function") syncRunButtonForRetest();
+        // Refused because a scheduled discovery is running: show it, and Run waits for it.
+        if (typeof invRefresh === "function") invRefresh();
         const msg = String(err.message || "");
         if (err && err.cancelled) {
             // The auditor chose not to re-run: nothing to report.
@@ -5311,8 +5332,13 @@ async function renderAuditReportPreview() {
 
     try {
         // CRITICAL REQUIREMENT: Query saved_only=true so ONLY findings saved to Shakthi DB appear in PDF Exporter Review & Download!
-        const response = await authFetch(`${API_BASE}/audit/findings?session_id=${activeSessionId}&saved_only=true`);
-        const data = await response.json();
+        let response = await authFetch(`${API_BASE}/audit/findings?session_id=${activeSessionId}&saved_only=true`);
+        let data = await response.json();
+        // A PQC report counts its Compliant findings (the server leaves them out unless asked).
+        if (String(data.framework || "").toUpperCase().includes("PQC")) {
+            response = await authFetch(`${API_BASE}/audit/findings?session_id=${activeSessionId}&saved_only=true&include_info=true`);
+            data = await response.json();
+        }
 
         const findings = (data.success && data.findings) ? data.findings : [];
 
@@ -5361,10 +5387,14 @@ async function renderAuditReportPreview() {
         let scoreTile = `<div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">Compliance Score</span><b style="font-size:1.1rem; color:${scorePercent >= 70 ? '#10b981' : '#f59e0b'};">${scorePercent}% Compliance</b></div>`;
         const _tile = (label, value, ok) => `<div><span style="font-size:0.72rem; opacity:0.8; display:block; margin-bottom: 2px;">${label}</span><b style="font-size:1.1rem; color:${ok ? '#10b981' : '#f59e0b'};">${value}</b></div>`;
         if (_previewFw.includes("PQC")) {
-            // A PQC scan grades each algorithm, as its report does.
-            const _q = k => reportFindings.filter(f => String(f.quantum_status || "").trim().toUpperCase() === k).length;
-            scoreTile = _tile("Algorithms", `${_q("VULNERABLE")} vulnerable, ${_q("WEAK")} weak, ${_q("SAFE")} safe`,
-                !_q("VULNERABLE") && !_q("WEAK"));
+            // A PQC scan grades each algorithm, as its report does. Closed is not a current risk.
+            const _isClosedRow = f => String(f.status || "").trim().toLowerCase() === "closed"
+                || String(f.final_result || "").trim().toUpperCase() === "CLOSED";
+            const _held = findings.filter(vaptInReport);
+            const _q = k => _held.filter(f => !_isClosedRow(f) && String(f.quantum_status || "").trim().toUpperCase() === k).length;
+            const _closedQ = _held.filter(_isClosedRow).length;
+            scoreTile = _tile("Algorithms", `${_q("VULNERABLE")} vulnerable, ${_q("WEAK")} weak, ${_q("SAFE")} compliant`
+                + (_closedQ ? `, ${_closedQ} closed` : ""), !_q("VULNERABLE") && !_q("WEAK"));
         } else if (_previewFw.includes("VAPT")) {
             const _closedN = reportFindings.filter(f => String(f.status || "").trim().toLowerCase() === "closed"
                 || (/^(accepted|confirmed)$/i.test(String(f.status || "").trim())
@@ -5513,11 +5543,11 @@ function isPqcFinding(f) {
 // A VAPT finding recorded as closed / remediated, by the pentest report or by
 // the auditor in the Modify dialog: status "Closed", or an Accepted one whose
 // verdict is CLOSED (Accept confirms it). A finding the auditor reopened is
-// open. Only ever true on a VAPT session --
-// no other framework has closed findings -- so ISO, PQC and the rest keep
+// open. Only ever true on a VAPT or PQC session --
+// no other framework has closed findings -- so ISO and the rest keep
 // every count and filter they had.
 function isFindingClosed(f) {
-    if (!f || !isVaptOnlySession()) return false;
+    if (!f || !hasVaptRecords()) return false;
     const st = String(f.status || "").trim().toLowerCase();
     if (st === "closed") return true;
     // Accept keeps the verdict: a closed finding's is CLOSED. One reopened in
@@ -5860,13 +5890,26 @@ function vaptRetestHistoryHtml(f) {
 // (vapt/severities.py category).
 const VAPT_SEVERITY_TICKS = [["CRITICAL", "Critical"], ["HIGH", "High"], ["MEDIUM", "Medium"],
                              ["LOW", "Low"], ["INFO", "Informational"], ["OTHERS", "Others"]];
+// A PQC session's: no Others, and its Informational is Compliant.
+const PQC_SEVERITY_TICKS = [["CRITICAL", "Critical"], ["HIGH", "High"], ["MEDIUM", "Medium"],
+                            ["LOW", "Low"], ["INFO", "Compliant"]];
 let vaptRunInfo = null;
+
+// The server says for the session on screen; before it has, the findings do.
+function vaptRunIsPqc() {
+    if (vaptRunInfo && vaptRunInfo.session === activeSessionId) return !!vaptRunInfo.pqc;
+    if (typeof vaptReaderInfo !== "undefined" && vaptReaderInfo && vaptReaderInfo.session === activeSessionId) return !!vaptReaderInfo.pqc;
+    return isPqcSession();
+}
+
+function vaptTicks() { return vaptRunIsPqc() ? PQC_SEVERITY_TICKS : VAPT_SEVERITY_TICKS; }
 
 // What Run does now: "first" (no findings yet), "add", "retest" or "full"
 // (start over), as the Scan Workspace's choice box says.
 function vaptRunKind() {
     const box = document.getElementById("vapt-retest-choice");
     if (!box || box.style.display === "none") return "first";
+    if (box.dataset.only) return box.dataset.only;          // a PQC session: it only adds
     const r = box.querySelector("input[name='vapt-run-kind']:checked");
     return r ? r.value : "full";
 }
@@ -5881,7 +5924,7 @@ let _vaptSeverityResolve = null;
 // Each tick shows how many findings the files hold of it (fillVaptSeverityCounts).
 function openVaptSeverityModal(kind, info) {
     const modal = document.getElementById("vapt-severity-modal");
-    if (!modal) return Promise.resolve(VAPT_SEVERITY_TICKS.map(t => t[0]));
+    if (!modal) return Promise.resolve(vaptTicks().map(t => t[0]));
     const rounds = (info && Array.isArray(info.rounds)) ? info.rounds : [];
     const last = rounds[rounds.length - 1] || {};
     const lastN = Number(last.round) || 1;
@@ -5890,7 +5933,7 @@ function openVaptSeverityModal(kind, info) {
     const newFiles = (info && Array.isArray(info.new_files)) ? info.new_files : [];
     const ticks = document.getElementById("vapt-severity-ticks");
     if (ticks) {
-        ticks.innerHTML = VAPT_SEVERITY_TICKS.map(([v, label]) =>
+        ticks.innerHTML = vaptTicks().map(([v, label]) =>
             `<label style="display:flex; gap:8px; align-items:center; cursor:pointer; text-transform:none; letter-spacing:normal; font-weight:600;">`
             + `<input type="checkbox" name="vapt-severity" value="${v}" checked> <span>${escapeHtml(label)}`
             + `<span class="vapt-severity-count" data-severity="${v}" style="font-weight:400; color:var(--text-muted);"></span></span>`
@@ -5900,7 +5943,13 @@ function openVaptSeverityModal(kind, info) {
             + `</label>`).join("");
         ticks.querySelectorAll("input[name='vapt-severity']").forEach(cb => cb.addEventListener("change", _syncVaptSeverityModal));
     }
-    const what = {
+    const pqc = vaptRunIsPqc();
+    const what = pqc ? {
+        first: "Scans the uploaded files and the discovered assets. Findings of the severities you untick are left out; "
+            + "tick them in a later run to add them.",
+        add: "Adds to this session: only findings it does not hold yet come in, from every file (a file uploaded again "
+            + "or an asset discovered again is read again). The findings it holds stay as they are, saved or not.",
+    }[kind] || "" : {
         first: "Scans the uploaded files as v1. Findings of the severities you untick are left out; add them later with Run again.",
         add: `Adds to v${lastN}: only the ticked severities it does not hold yet`
             + (lastN === 1 && newFiles.length ? `, and the new file${newFiles.length === 1 ? "" : "s"} (${newFiles.join(", ")})` : "")
@@ -5917,7 +5966,9 @@ function openVaptSeverityModal(kind, info) {
     modal.dataset.held = held.join(",");
     modal.dataset.newFiles = (lastN === 1 && kind === "add") ? String(newFiles.length) : "0";
     const title = document.getElementById("vapt-severity-title");
-    if (title) title.innerText = kind === "add" ? `Add to v${lastN}` : kind === "retest" ? `Retest as v${next}` : "Run VAPT scan";
+    if (title) title.innerText = (pqc && kind === "add") ? "Add to findings"
+        : kind === "add" ? `Add to v${lastN}` : kind === "retest" ? `Retest as v${next}`
+        : (pqc ? "Run PQC scan" : "Run VAPT scan");
     _syncVaptSeverityModal();
     modal.style.display = "flex";
     fillVaptSeverityCounts(kind);
@@ -6021,6 +6072,7 @@ async function refreshVaptRetestChoice() {
         box.style.display = "none";
         box.innerHTML = "";
         box.dataset.next = "";
+        box.dataset.only = "";
         syncRunButtonForRetest();
     };
     if (!sid) { vaptRunInfo = null; return hide(); }
@@ -6032,6 +6084,19 @@ async function refreshVaptRetestChoice() {
         vaptRunInfo = Object.assign({}, info, { session: sid });
         const newFiles = Array.isArray(info.new_files) ? info.new_files : [];
         if (!info.vapt || !info.has_findings) return hide();
+        if (info.pqc) {
+            // No versions: every run adds what the session does not hold yet (the owner, 2026-11-06).
+            box.dataset.next = "";
+            box.dataset.only = "add";
+            box.innerHTML = `<div class="vapt-retest-choice-box vapt-retest-hint" id="pqc-add-note">`
+                + `<b>Add to findings</b><span>Run adds only what this session does not hold yet: new files, an asset `
+                + `discovered again, severities left out before. The findings it holds stay as they are, saved or not.</span>`
+                + `<span>To scan the session afresh, clear the draft findings on Audit Records first.</span></div>`;
+            box.style.display = "block";
+            syncRunButtonForRetest();
+            return;
+        }
+        box.dataset.only = "";
         const rounds = Array.isArray(info.rounds) ? info.rounds : [];
         const last = rounds[rounds.length - 1] || {};
         const lastN = Number(last.round) || 1;
@@ -6042,10 +6107,10 @@ async function refreshVaptRetestChoice() {
         // version lacks, or (v1 only) a file it has not scanned -- and only
         // until the version is saved to Shakthi DB. Saved, the next scan is a
         // retest compared with it (the server refuses an added run then).
-        const canAddSeverity = unsaved > 0 && held.length < VAPT_SEVERITY_TICKS.length;
+        const canAddSeverity = unsaved > 0 && held.length < vaptTicks().length;
         const canAddFiles = unsaved > 0 && lastN === 1 && newFiles.length > 0;
-        const sevNote = (Array.isArray(last.severities) && last.severities.length && last.severities.length < VAPT_SEVERITY_TICKS.length)
-            ? ` (${last.severities.map(s => (VAPT_SEVERITY_TICKS.find(t => t[0] === s) || [s, s])[1]).join(", ")})` : "";
+        const sevNote = (Array.isArray(last.severities) && last.severities.length && last.severities.length < vaptTicks().length)
+            ? ` (${last.severities.map(s => (vaptTicks().find(t => t[0] === s) || [s, s])[1]).join(", ")})` : "";
         const addLabel = `<label for="vapt-run-add"><input type="radio" name="vapt-run-kind" id="vapt-run-add" value="add"%CHK%>`
             + `<span><b>Add to v${lastN}</b> &ndash; bring in the severities${canAddFiles ? " and the new file" : ""} v${lastN} does not hold yet; `
             + `its findings stay as they are.</span></label>`;
@@ -6124,7 +6189,7 @@ function syncRunButtonForRetest() {
     const _addTo = (vaptRunInfo && Array.isArray(vaptRunInfo.rounds) && vaptRunInfo.rounds.length)
         ? Number(vaptRunInfo.rounds[vaptRunInfo.rounds.length - 1].round) || 1 : 1;
     const label = vaptRetestSelected() ? `Run Retest Scan (v${Number(box.dataset.next) || 2})`
-        : vaptAddSelected() ? `Add to v${_addTo}` : "Run Audit Scan";
+        : vaptAddSelected() ? (box && box.dataset.only ? "Add to findings" : `Add to v${_addTo}`) : "Run Audit Scan";
     btn.innerHTML = `<span>▶</span> <span>${escapeHtml(label)}</span>`;
 }
 
@@ -6142,6 +6207,24 @@ function isVaptOnlySession() {
     return fw.includes("VAPT") && !fw.includes("PQC");
 }
 
+// A PQC session's Audit Records read as a VAPT session's: the same boxes, filter and
+// actions (the owner's rule, 2026-11-06), with these differences. No "Others": its
+// scanner rates every finding itself. What VAPT calls Informational is a quantum-safe
+// finding: PQC-ready, so Compliant. No findings by hand (Add vulnerability, Import
+// manual findings, the Template). And no scan versions: every run only adds what the
+// session does not hold yet ("just keep append option only").
+function isPqcSession() {
+    return String(findingsSessionFramework || "").toUpperCase().includes("PQC");
+}
+
+function hasVaptRecords() { return isVaptOnlySession() || isPqcSession(); }
+
+// PQC-ready: quantum-safe, or passed by an auditor's verdict. Closed is Closed.
+function isPqcCompliant(f) {
+    if (!f || !isPqcSession() || isFindingClosed(f)) return false;
+    return isFindingInformational(f) || String(f.final_result || "").trim().toUpperCase() === "COMPLIANT";
+}
+
 // ISO 27001 only. NIST CSF, SOC 2, DPDP and BCMS share the ISO finding card
 // and keep it as it was.
 function isIsoRecordsSession() {
@@ -6149,16 +6232,17 @@ function isIsoRecordsSession() {
 }
 
 // The findings a /audit/findings?include_info=true payload puts on screen:
-// all of them for a VAPT session, all but informational for any other.
+// all of them for a VAPT or PQC session, all but informational for any other.
 function findingsForSession(data) {
     findingsSessionFramework = (data && data.framework) || "";
     syncStatusFilterForSession();
     const all = (data && data.findings) || [];
-    return isVaptOnlySession() ? all : all.filter(f => !isFindingInformational(f));
+    return hasVaptRecords() ? all : all.filter(f => !isFindingInformational(f));
 }
 
 function syncStatusFilterForSession() {
-    const vapt = isVaptOnlySession();
+    const vapt = hasVaptRecords();
+    const pqc = isPqcSession();
     const sel = document.getElementById("status-filter");
     if (sel) {
         const relabel = (value, vaptText) => {
@@ -6167,7 +6251,7 @@ function syncStatusFilterForSession() {
             if (!opt.dataset.defaultText) opt.dataset.defaultText = opt.textContent;
             opt.textContent = vapt ? vaptText : opt.dataset.defaultText;
         };
-        relabel("All", "All Findings (Vulnerabilities & Informational)");
+        relabel("All", pqc ? "All Findings (Vulnerabilities & Compliant)" : "All Findings (Vulnerabilities & Informational)");
         relabel("Non-Compliant", "Vulnerabilities Only (P1-P4)");
         // Not yet accepted or rejected: once a version is saved to Shakthi DB
         // every finding is reviewed and this lists none. Open vulnerabilities
@@ -6181,20 +6265,23 @@ function syncStatusFilterForSession() {
         }
         if (comp) comp.hidden = vapt;
         info.hidden = !vapt;
+        info.textContent = pqc ? "Compliant Only (PQC-ready)" : "Informational Only";
         let closedOpt = sel.querySelector('option[value="Closed"]');
         if (!closedOpt) {
             closedOpt = new Option("Closed (remediated per report)", "Closed");
             sel.insertBefore(closedOpt, info.nextSibling);
         }
         closedOpt.hidden = !vapt;
+        closedOpt.textContent = pqc ? "Closed (fixed, or no longer found)" : "Closed (remediated per report)";
         // VAPT "Others": severities the tool set (isSeverityByTool).
         let othersOpt = sel.querySelector('option[value="Others"]');
         if (!othersOpt) {
             othersOpt = new Option("Others (severity set by the tool)", "Others");
             sel.insertBefore(othersOpt, closedOpt.nextSibling);
         }
-        othersOpt.hidden = !vapt;
+        othersOpt.hidden = !vapt || pqc;
         if (vapt && sel.value === "Compliant") sel.value = "All";
+        if (pqc && sel.value === "Others") sel.value = "All";
         if (!vapt && (sel.value === "Informational" || sel.value === "Closed" || sel.value === "Others")) sel.value = "All";
     }
     // VAPT sessions have their own row of counters, in the order a VAPT report
@@ -6204,6 +6291,10 @@ function syncStatusFilterForSession() {
     if (stdRow && vaptRow) {
         stdRow.style.display = vapt ? "none" : "";
         vaptRow.style.display = vapt ? "" : "none";
+        // PQC: seven boxes (no Others), the informational one called Compliant.
+        vaptRow.classList.toggle("kpi-row-pqc", pqc);
+        const infoLabel = vaptRow.querySelector(".info-box .kpi-label");
+        if (infoLabel) infoLabel.textContent = pqc ? "Compliant" : "Informational";
     }
     const label = document.querySelector(".kpi-box.compliant-box .kpi-label");
     if (label) {
@@ -6252,7 +6343,7 @@ function toggleComplianceFilter(mode) {
         if (statusSelect) {
             // The first KPI box counts informational findings on a VAPT session.
             statusSelect.value = (mode.toLowerCase().includes("non")) ? "Non-Compliant"
-                : (isVaptOnlySession() ? "Informational" : "Compliant");
+                : (hasVaptRecords() ? "Informational" : "Compliant");
         }
         const selector = mode.toLowerCase().includes("non") ? ".noncompliant-box" : ".compliant-box";
         const box = document.querySelector(selector);
@@ -6289,7 +6380,7 @@ function toggleSeverityFilter(sev) {
         else if (sev.includes("P4")) selector = ".p4-box";
 
         if (selector) {
-            const row = isVaptOnlySession() ? "#kpi-row-vapt" : "#kpi-row-standard";
+            const row = hasVaptRecords() ? "#kpi-row-vapt" : "#kpi-row-standard";
             const box = document.querySelector(`${row} ${selector}`) || document.querySelector(selector);
             if (box) box.style.outline = "2px solid #3b82f6";
         }
@@ -6410,7 +6501,7 @@ function calculateSeverityStats(currentExpandedCards) {
     // The VAPT row (shown only for VAPT sessions).
     const vaptCounts = { "count-vapt-critical": p1Count, "count-vapt-high": p2Count,
                          "count-vapt-medium": p3Count, "count-vapt-low": p4Count,
-                         "count-vapt-info": infoCount, "count-vapt-closed": closedCount,
+                         "count-vapt-info": isPqcSession() ? infoCount + compCount : infoCount, "count-vapt-closed": closedCount,
                          "count-vapt-total": totalCount, "count-vapt-others": othersCount };
     Object.keys(vaptCounts).forEach(id => {
         const el = document.getElementById(id);
@@ -7691,7 +7782,12 @@ function vaptRemediationView(f) {
     const own = String((f && f.recommendation) || "").trim();
     const ownText = own.toUpperCase() === "NIL" ? "" : own;
     const steps = String((f && (f.remediation_actionable || f.actionable_remediation)) || "").trim();
-    if (isFindingClosed(f)) return { closed: true, text: VAPT_CLOSED_NOTE, own: ownText, steps: "" };
+    if (isFindingClosed(f)) {
+        // A quantum-safe algorithm no longer in the asset was not remediated: it is gone.
+        const note = (isPqcSession() && isFindingInformational(f))
+            ? "No action required - this algorithm is no longer found in the asset." : VAPT_CLOSED_NOTE;
+        return { closed: true, text: note, own: ownText, steps: "" };
+    }
     const text = ownText || steps || (isFindingInformational(f)
         ? "No action required; this is an informational result."
         : String((f && f.source_tool) || "").trim().toLowerCase() === "manual entry"
@@ -7755,7 +7851,7 @@ function isFindingCompliant(f, singleSnip) {
 function renderPqcSummaryPanel(allFindings) {
     // Auto-appears only when this session has PQC-scanned findings.
     // Invisible for ISO / VAPT sessions — zero impact on existing UI.
-    const pqcFindings = (allFindings || []).filter(f => f && f.quantum_status);
+    const pqcFindings = (allFindings || []).filter(f => f && f.quantum_status && !isFindingClosed(f) && vaptInReport(f));
     const panelId = "pqc-summary-panel";
 
     // Remove any existing panel before re-render
@@ -7844,7 +7940,7 @@ function renderPqcSummaryPanel(allFindings) {
                 <span style="font-weight:800;font-size:0.95rem;color:var(--text-main, #0f172a);letter-spacing:0.3px;">PQC Readiness Summary</span>
                 <span style="font-size:0.75rem;padding:3px 9px;border-radius:10px;background:rgba(239,68,68,0.15);color:#dc2626;border:1px solid rgba(239,68,68,0.35);font-weight:800;">${vulnCnt} Vulnerable</span>
                 ${weakCnt ? `<span style="font-size:0.75rem;padding:3px 9px;border-radius:10px;background:rgba(245,158,11,0.15);color:#d97706;border:1px solid rgba(245,158,11,0.35);font-weight:800;">${weakCnt} Weak</span>` : ""}
-                ${safeCnt ? `<span style="font-size:0.75rem;padding:3px 9px;border-radius:10px;background:rgba(16,185,129,0.15);color:#059669;border:1px solid rgba(16,185,129,0.35);font-weight:800;">${safeCnt} Safe</span>` : ""}
+                ${safeCnt ? `<span style="font-size:0.75rem;padding:3px 9px;border-radius:10px;background:rgba(16,185,129,0.15);color:#059669;border:1px solid rgba(16,185,129,0.35);font-weight:800;">${safeCnt} Compliant</span>` : ""}
                 ${topRisk > 0 ? `<span style="font-size:0.75rem;padding:3px 9px;border-radius:10px;background:rgba(239,68,68,0.12);color:#dc2626;border:1px solid rgba(239,68,68,0.3);font-weight:800;">Max Risk: ${topRisk}/100</span>` : ""}
             </div>
             <span id="pqc-panel-chevron" style="font-size:0.85rem;color:var(--primary, #2563eb);font-weight:800;transition:transform 0.2s;">▲ Collapse</span>
@@ -8029,7 +8125,8 @@ function renderFindingsList() {
         // Informational rows are only ever in the list for a VAPT session, so
         // excluding them from the gap filters changes nothing anywhere else.
         if (valLower === "informational") {
-            list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f) && !isSeverityByTool(f));
+            list = list.filter(f => isPqcSession() ? isPqcCompliant(f)
+                : (isFindingInformational(f) && !isFindingClosed(f) && !isSeverityByTool(f)));
         } else if (valLower === "closed") {
             list = list.filter(f => isFindingClosed(f));
         } else if (valLower === "others") {
@@ -8264,10 +8361,13 @@ function renderFindingsList() {
             ? `<span class="badge" style="background:#8b5cf6; color:#ffffff; font-weight:800; padding:4px 10px; border-radius:4px; font-size:0.78rem;">OUT_OF_SCOPE</span>`
             : (isVaptFinding(f) && isFindingClosed(f))
             ? `<span class="badge" style="background:#0f766e; color:#ffffff; font-weight:800; padding:4px 10px; border-radius:4px; font-size:0.78rem;" title="Recorded as closed / remediated in the pentest report">CLOSED</span>`
+            // PQC: quantum-safe is PQC-ready, so Compliant.
+            : (isVaptFinding(f) && isPqcCompliant(f))
+            ? `<span class="badge badge-success" style="background:#10b981; color:#ffffff; font-weight:800; padding:4px 10px; border-radius:4px; font-size:0.78rem;" title="PQC-ready: nothing to fix">COMPLIANT</span>`
             : (isVaptFinding(f) && isFindingInformational(f))
             ? `<span class="badge" style="background:#64748b; color:#ffffff; font-weight:800; padding:4px 10px; border-radius:4px; font-size:0.78rem;">INFORMATIONAL</span>`
-            // A vulnerability is open, not "non-compliant" (VAPT sessions only).
-            : (isVaptOnlySession() && isVaptFinding(f))
+            // A vulnerability is open, not "non-compliant" (VAPT and PQC sessions).
+            : (hasVaptRecords() && isVaptFinding(f))
             ? `<span class="badge badge-danger" style="background:#ef4444; color:#ffffff; font-weight:800; padding:4px 10px; border-radius:4px; font-size:0.78rem;" title="Open vulnerability">OPEN</span>`
             : (isComp
                 ? `<span class="badge badge-success" style="background:#10b981; color:#ffffff; font-weight:800; padding:4px 10px; border-radius:4px; font-size:0.78rem;">COMPLIANT</span>`
@@ -8294,8 +8394,8 @@ function renderFindingsList() {
             const _poc = String(singleSnip || f.evidence_snippet || f.evidence || "").trim();
             const _desc = String(getCleanFindingDescription(f)).trim();
             // VAPT sessions: the report's remediation rule (none for a closed
-            // finding). PQC cards keep theirs.
-            const _vRem = isVaptOnlySession() ? vaptRemediationView(f) : null;
+            // finding). PQC cards keep theirs, until closed.
+            const _vRem = (isVaptOnlySession() || isFindingClosed(f)) ? vaptRemediationView(f) : null;
             const _remed = _vRem ? _vRem.text : String(getCleanRecommendation(f)).trim();
             const _riskCategory = String(f.category || "").trim();
             const _ciaImpact = String(f.cia_impact || "").trim();
@@ -8384,18 +8484,24 @@ function renderFindingsList() {
                 else owaspCat = "A05:2021 Security Misconfiguration";
             }
 
+            // A PQC-ready finding (quantum-safe, or passed by the auditor) is no failure: no OWASP
+            // failure class, no risk category, no attack vector -- only where it is (Exposure).
+            const _pqcReady = isPqc && (_quantumStatus === "SAFE" || isPqcCompliant(f));
             const sevText = f.severity || "N/A";
             let sevBadgeHtml = "";
             const sUpper = sevText.toUpperCase();
             if (isPqc) {
-                if (sUpper.includes("CRITICAL") || sUpper.includes("P1")) {
-                    sevBadgeHtml = `<span class="badge" style="background:rgba(239,68,68,0.2); color:#ef4444; border:1px solid rgba(239,68,68,0.4); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">🔴 P1 Critical</span>`;
+                // As the boxes above name them. A quantum-safe finding read "P4 Low".
+                if (isFindingInformational(f) || isPqcCompliant(f)) {
+                    sevBadgeHtml = `<span class="badge" style="background:rgba(16,185,129,0.15); color:#059669; border:1px solid rgba(16,185,129,0.35); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">PQC-ready</span>`;
+                } else if (sUpper.includes("CRITICAL") || sUpper.includes("P1")) {
+                    sevBadgeHtml = `<span class="badge" style="background:rgba(239,68,68,0.2); color:#ef4444; border:1px solid rgba(239,68,68,0.4); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">Critical</span>`;
                 } else if (sUpper.includes("HIGH") || sUpper.includes("P2")) {
-                    sevBadgeHtml = `<span class="badge" style="background:rgba(249,115,22,0.2); color:#f97316; border:1px solid rgba(249,115,22,0.4); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">🟠 P2 High</span>`;
+                    sevBadgeHtml = `<span class="badge" style="background:rgba(249,115,22,0.2); color:#f97316; border:1px solid rgba(249,115,22,0.4); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">High</span>`;
                 } else if (sUpper.includes("MEDIUM") || sUpper.includes("P3")) {
-                    sevBadgeHtml = `<span class="badge" style="background:rgba(245,158,11,0.2); color:#f59e0b; border:1px solid rgba(245,158,11,0.4); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">🟡 P3 Medium</span>`;
+                    sevBadgeHtml = `<span class="badge" style="background:rgba(245,158,11,0.2); color:#f59e0b; border:1px solid rgba(245,158,11,0.4); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">Medium</span>`;
                 } else {
-                    sevBadgeHtml = `<span class="badge" style="background:rgba(59,130,246,0.2); color:#3b82f6; border:1px solid rgba(59,130,246,0.4); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">🔵 P4 Low</span>`;
+                    sevBadgeHtml = `<span class="badge" style="background:rgba(59,130,246,0.2); color:#3b82f6; border:1px solid rgba(59,130,246,0.4); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">Low</span>`;
                 }
             } else {
                 // The CVSS number shown must be the one the scanner actually assessed.
@@ -8432,9 +8538,10 @@ function renderFindingsList() {
                 sevBadgeHtml = `<span class="badge vapt-severity-by-tool" title="${escapeHtml(f.severity_source)}" style="background:rgba(124,58,237,0.14); color:#7c3aed; border:1px solid rgba(124,58,237,0.35); font-weight:800; padding:3px 8px; border-radius:4px; font-size:0.75rem;">Others</span>`;
             }
 
-            // VAPT: the control's full name, the vulnerability under it. PQC as before.
-            const _vHeading = isPqc ? displayHeaderTitle : vaptControlHeading(f, displayHeaderTitle);
-            const _vName = isPqc ? "" : vaptFindingName(f);
+            // The control's full name, the vulnerability under it. A PQC card said only
+            // "PQC-2": what was found was left to its description.
+            const _vHeading = vaptControlHeading(f, displayHeaderTitle);
+            const _vName = vaptFindingName(f);
             const _vNameHtml = (_vName && _vName.toLowerCase() !== String(f.control_id || "").trim().toLowerCase())
                 ? `<p class="vapt-finding-name" style="margin:4px 0 0 0; font-size:0.92rem; font-weight:600; color:var(--text-primary); line-height:1.4;">${escapeHtml(_vName)}</p>` : "";
             card.innerHTML = `
@@ -8462,18 +8569,19 @@ function renderFindingsList() {
                         </p>
                     </div>
 
+                    ${_pqcReady ? "" : `
                     <div class="finding-detail-row" style="margin-bottom: 10px;">
                         <label style="font-weight:700; font-size:0.78rem; color:#818cf8; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">🛡️ OWASP Top 10 (2021) Category</label>
                         <span style="font-size:0.78rem; padding:3px 9px; border-radius:6px; background:rgba(99,102,241,0.15); color:#818cf8; border:1px solid rgba(99,102,241,0.3); font-weight:700;">${escapeHtml(owaspCat)}</span>
-                    </div>
-                    ${f.owasp_2025 ? `
+                    </div>`}
+                    ${(f.owasp_2025 && !_pqcReady) ? `
                     <div class="finding-detail-row vapt-generic-description" style="margin-bottom: 10px;">
                         <label style="font-weight:700; font-size:0.78rem; color:#818cf8; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">📘 Generic Description (OWASP Top 10:2025)</label>
                         <span style="font-size:0.78rem; padding:3px 9px; border-radius:6px; background:rgba(99,102,241,0.15); color:#818cf8; border:1px solid rgba(99,102,241,0.3); font-weight:700;">${escapeHtml(f.owasp_2025)}</span>
                         <p style="margin:6px 0 0; font-size:0.85rem; line-height:1.45; color:var(--text-main);">${escapeHtml(f.owasp_2025_definition || "")}</p>
                     </div>` : ""}
 
-                    ${_riskCategory ? `
+                    ${(_riskCategory && !_pqcReady) ? `
                     <div class="finding-detail-row" style="margin-bottom: 10px;">
                         <label style="font-weight:700; font-size:0.78rem; color:#f59e0b; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">🏷️ Risk Category</label>
                         <span style="font-size:0.78rem; padding:3px 9px; border-radius:6px; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-weight:700;">${escapeHtml(_riskCategory)}</span>
@@ -8501,17 +8609,21 @@ function renderFindingsList() {
                     const _avBadge = _exposureCtx ? (() => {
                         const isExt = _exposureCtx.toUpperCase() === "EXTERNAL";
                         const isInt = _exposureCtx.toUpperCase() === "INTERNAL";
-                        const avColor = isExt ? "#ef4444" : isInt ? "#f59e0b" : "#94a3b8";
+                        const avColor = _pqcReady ? "#64748b" : isExt ? "#ef4444" : isInt ? "#f59e0b" : "#94a3b8";
                         const avIcon = isExt ? "🌐" : isInt ? "🏠" : "❓";
                         const avLabel = isExt ? "External (Internet-facing)"
                             : isInt ? "Internal (LAN / On-prem)" : _exposureCtx;
-                        const hndlLabel = isExt
-                            ? "Nation-state harvest-now-decrypt-later threat"
-                            : isInt
-                                ? "Insider / compromised-host threat (network access required)"
-                                : "";
+                        // Only key exchange is harvested, as the finding's description says
+                        // (pqc_parser.py), and a quantum-safe algorithm is no threat.
+                        const hndlLabel = _pqcReady ? ""
+                            : isExt
+                                ? (/harvest now, decrypt later/i.test(String(f.description || ""))
+                                    ? "Nation-state harvest-now-decrypt-later threat" : "")
+                                : isInt
+                                    ? "Insider / compromised-host threat (network access required)"
+                                    : "";
                         return `<p style="margin:6px 0 0 0; font-size:0.78rem;">
-                                <span style="font-weight:700; color:${avColor};">${avIcon} Attack Vector:</span>
+                                <span style="font-weight:700; color:${avColor};">${avIcon} ${_pqcReady ? "Exposure" : "Attack Vector"}:</span>
                                 <span style="font-size:0.75rem; padding:2px 8px; border-radius:4px; background:${avColor}22; color:${avColor}; border:1px solid ${avColor}66; font-weight:700; margin-left:4px;">${escapeHtml(avLabel)}</span>
                                 ${hndlLabel ? `<span style="font-size:0.72rem; color:var(--text-muted); margin-left:6px;">${escapeHtml(hndlLabel)}</span>` : ""}
                             </p>`;
@@ -8536,7 +8648,7 @@ function renderFindingsList() {
                         ${_pqcExtras ? `<p style="margin:6px 0 0 0; font-size:0.76rem; color:var(--text-muted); line-height:1.5;">${_pqcExtras}</p>` : ""}
                         ${_avBadge}
                         ${(_riskScore !== null && !isNaN(_riskScore)) ? `<p style="margin:6px 0 0 0; font-size:0.78rem;"><span style="font-weight:700; color:${_riskColor};">Risk Score: ${escapeHtml(String(_riskScore))}/100${_riskBand ? ` (${escapeHtml(_riskBand)})` : ""}</span></p>` : ""}
-                        ${_businessPriority ? `<p style="margin:4px 0 0 0; font-size:0.78rem;"><span style="font-weight:700; color:${_bpColor};">Business Priority: ${escapeHtml(_businessPriority)}</span></p>` : ""}
+                        ${(_businessPriority && !_pqcReady) ? `<p style="margin:4px 0 0 0; font-size:0.78rem;"><span style="font-weight:700; color:${_bpColor};">Business Priority: ${escapeHtml(_businessPriority)}</span></p>` : ""}
                         ${_oemProduct ? `<p style="margin:4px 0 0 0; font-size:0.78rem; color:var(--text-primary);"><span style="font-weight:700;">OEM Product / Readiness:</span> ${escapeHtml(_oemProduct)}${_oemReadiness ? `: ${escapeHtml(_oemReadiness)}` : ""}</p>` : ""}
                         ${(Array.isArray(f.pqc_standards) && f.pqc_standards.length) ? `<div class="pqc-standards" style="margin:6px 0 0 0; font-size:0.76rem; color:var(--text-main);"><span style="font-weight:700;">References:</span><ul style="margin:2px 0 0 16px; padding:0;">${f.pqc_standards.map(r => `<li>${escapeHtml(r)}</li>`).join("")}</ul></div>` : ""}
                         ${_migrationDepFlag ? `<p style="margin:6px 0 0 0; font-size:0.78rem; color:#ef4444; font-weight:700;">⚠ Migration Dependency: downstream system also quantum-vulnerable</p>${_dependencyChain ? `<p style="margin:2px 0 0 0; font-size:0.76rem; color:var(--text-muted);">${escapeHtml(_dependencyChain)}</p>` : ""}` : ""}
@@ -8567,7 +8679,7 @@ function renderFindingsList() {
                             : `<p style="margin:0; font-size:0.86rem; color:var(--text-primary); line-height:1.5;">${escapeHtml(_desc)}</p>`}
                     </div>
 
-                    ${isVaptOnlySession() ? vaptPocBlockHtml(f, _cleanPoc) : _cleanPoc ? `
+                    ${hasVaptRecords() ? vaptPocBlockHtml(f, _cleanPoc) : _cleanPoc ? `
                     <div class="finding-detail-row" style="margin-bottom: 12px;">
                         <label style="font-weight:700; font-size:0.78rem; color:#10b981; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">📋 Proof of Concept (Scanner Plugin Output)</label>
                         ${`<pre class="finding-snippet" style="margin:0; font-family:'Consolas','Fira Code',monospace; font-size:0.78rem; color:#064e3b; background:rgba(16,185,129,0.08); padding:10px 12px; border-radius:8px; border:1px solid rgba(16,185,129,0.25); line-height:1.45; max-height:240px; overflow-y:auto; white-space:pre-wrap; word-break:break-word; font-weight:600;">${escapeHtml(_cleanPoc)}</pre>`}
@@ -9607,7 +9719,7 @@ function openEditFindingModal(finding) {
     // Detect nil/empty/N/A severity — these need a prompt so the user can pick
     const severityIsNil = !rawSev || rawSev === "NIL" || rawSev === "N/A" || rawSev === "NULL" || rawSev === "NONE" || rawSev === "UNKNOWN";
 
-    if (isPqc) {
+    if (isPqc && !isVapt) {
         // PQC Post-Quantum Risk Band Scale (P1-P4) — No CVSS scores
         sevSelect.innerHTML = `
             ${severityIsNil ? '<option value="" disabled selected style="color:var(--text-muted);">— Select Severity —</option>' : ''}
@@ -9635,7 +9747,7 @@ function openEditFindingModal(finding) {
         // "High (CVSS 7.0-8.9)", which the reports could not count), and
         // Closed beside them as the KPI row has it.
         sevSelect.innerHTML = '<option value="" disabled style="color:var(--text-muted);">— Select Severity —</option>'
-            + _VAPT_SEVERITY_OPTIONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+            + _vaptSeverityOptions().map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
         sevSelect.value = _vaptState.severity;
     } else {
         // ISO NIST Priority Scale (P1-P4)
@@ -9860,6 +9972,22 @@ const _VAPT_SEVERITY_OPTIONS = [
     ["INFO", "Informational (CVSS 0.0)"],
     ["CLOSED", "Closed (remediated)"],
 ];
+// A PQC session's words, and no CVSS: its findings are rated by what the algorithm does.
+function _vaptStatusOptions() {
+    return !isPqcSession() ? _VAPT_STATUS_OPTIONS : [
+        ["Non-Compliant", "Open (vulnerability)"],
+        ["Informational", "Compliant (PQC-ready)"],
+        ["Closed", "Closed (fixed)"],
+    ];
+}
+
+function _vaptSeverityOptions() {
+    return !isPqcSession() ? _VAPT_SEVERITY_OPTIONS : [
+        ["CRITICAL", "Critical"], ["HIGH", "High"], ["MEDIUM", "Medium"], ["LOW", "Low"],
+        ["INFO", "Compliant (PQC-ready)"], ["CLOSED", "Closed (fixed)"],
+    ];
+}
+
 const _EDIT_LABELS_VAPT = {
     "edit-status-label": "Finding Status",
     "edit-desc-label": "Vulnerability Description",
@@ -9885,7 +10013,7 @@ function vaptDialogState(f) {
     const verdict = String((f && f.final_result) || "").trim().toUpperCase();
     const sev = vaptSeverityWord(f && f.severity);
     if (st === "CLOSED" || verdict === "CLOSED") return { status: "Closed", severity: "CLOSED" };
-    if (sev === "INFO" || st.includes("INFORMATIONAL")) return { status: "Informational", severity: "INFO" };
+    if (sev === "INFO" || st.includes("INFORMATIONAL") || isPqcCompliant(f)) return { status: "Informational", severity: "INFO" };
     return { status: "Non-Compliant", severity: sev };
 }
 
@@ -9902,9 +10030,10 @@ function vaptDialogSave(statusChoice, severityChoice, originalSeverity) {
     return { status: "Non-Compliant", severity: severityChoice || "" };
 }
 
-// The same test the dialog always used for a VAPT finding (PQC excluded).
+// The same test the dialog always used for a VAPT finding; a PQC finding of a
+// PQC session has the same dialog, in its own words (_vaptStatusOptions).
 function _isVaptDialogFinding(finding, fwHint) {
-    if (isPqcFinding(finding) || fwHint.includes("PQC")) return false;
+    if (isPqcFinding(finding) || fwHint.includes("PQC")) return isPqcSession();
     return (finding.control_id && String(finding.control_id).toUpperCase().includes("VAPT")) ||
         (finding.category && String(finding.category).toUpperCase().includes("VAPT")) ||
         (typeof activeSessionTitle !== "undefined" && activeSessionTitle && String(activeSessionTitle).toUpperCase().includes("VAPT"));
@@ -9934,9 +10063,11 @@ function _setEditDialogMode(vapt, statusSelect) {
     if (statusSelect) {
         if (statusSelect.dataset.isoOptions === undefined) statusSelect.dataset.isoOptions = statusSelect.innerHTML;
         statusSelect.innerHTML = vapt
-            ? _VAPT_STATUS_OPTIONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")
+            ? _vaptStatusOptions().map(([v, t]) => `<option value="${v}">${t}</option>`).join("")
             : statusSelect.dataset.isoOptions;
     }
+    const cvssRow = document.getElementById("edit-vapt-cvss-row");
+    if (cvssRow) cvssRow.style.display = (vapt && isPqcSession()) ? "none" : "";
 }
 
 function _fillVaptFields(f) {
@@ -10024,7 +10155,7 @@ async function handleEditFindingSubmit(e) {
         const v = vaptDialogSave(chosenStatus, document.getElementById("edit-finding-severity").value,
                                  document.getElementById("edit-finding-modal").dataset.origSeverity);
         if (v.severity === "") {
-            alert("Choose a severity for this open vulnerability, or mark it Informational or Closed.");
+            alert(`Choose a severity for this open vulnerability, or mark it ${isPqcSession() ? "Compliant" : "Informational"} or Closed.`);
             return;
         }
         body.status = v.status;

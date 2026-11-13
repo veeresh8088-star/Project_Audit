@@ -35,6 +35,16 @@ OTHERS = "OTHERS"
 TICKS = SEVERITIES + (OTHERS,)
 LABELS = {"CRITICAL": "Critical", "HIGH": "High", "MEDIUM": "Medium", "LOW": "Low", "INFO": "Informational",
           OTHERS: "Others"}
+# A PQC session runs the same way with two differences (the owner's rule,
+# 2026-11-06): no Others, since its scanner rates every finding itself, and INFO
+# is a quantum-safe finding: PQC-ready, so Compliant.
+PQC_LABELS = dict(LABELS, INFO="Compliant")
+
+
+def names(sevs, pqc=False):
+    """The ticks of a choice in words, for a message (None: all of them)."""
+    labels = PQC_LABELS if pqc else LABELS
+    return ", ".join(labels[s] for s in (sevs or TICKS) if not (pqc and s == OTHERS))
 
 
 def normalise(value):
@@ -59,16 +69,24 @@ def normalise(value):
     return None
 
 
-def chosen(values):
+def chosen(values, pqc=False):
     """The severities a run is limited to, in report order -- None for every
     one, which is how a run behaved before (and what an old page sends).
 
     Raises ValueError when nothing usable is ticked: a scan for no severity
     would replace the draft with nothing.
+
+    A PQC session offers no Others tick and nothing of its falls under it, so
+    every limited run also holds Others: it never reads as a tick still to add.
     """
     if values is None:
         return None
     wanted = {normalise(v) for v in values}
+    if pqc:
+        out = tuple(s for s in SEVERITIES if s in wanted)
+        if not out:
+            raise ValueError("Tick at least one severity (Critical, High, Medium, Low or Compliant) to run the scan.")
+        return None if len(out) == len(SEVERITIES) else out + (OTHERS,)
     out = tuple(s for s in TICKS if s in wanted)
     if not out:
         raise ValueError("Tick at least one severity (Critical, High, Medium, Low, Informational or Others) "

@@ -559,6 +559,92 @@ class TokenUsageLog(Base):
     created_at       = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
+# ── Real-time inventory (src/backend/inventory) ───────────────────────────────
+# An asset is a system the appliance reads crypto details from (a GitHub
+# repository, a database server). Its category and source are rows here, the
+# source linked to its category, so a new source is a row, not a code change.
+# A client admin's asset (scope "org") is offered in every session; an
+# auditor's (scope "session") belongs to one session. Each discovery writes
+# what it read as evidence files of the session, which the audit reads like
+# any upload.
+
+class InventoryCategory(Base):
+    __tablename__ = "inventory_categories"
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    code       = Column(String(50), unique=True, nullable=False)      # "source_code", "database"
+    label      = Column(String(100), nullable=False)                  # "Source Code", "Database"
+    cbom_field = Column(String(100), nullable=True)                   # what the CBOM records it as
+    sort_order = Column(Integer, default=0)
+
+
+class InventorySource(Base):
+    __tablename__ = "inventory_sources"
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    category_id  = Column(Integer, ForeignKey("inventory_categories.id"), nullable=False, index=True)
+    code         = Column(String(50), unique=True, nullable=False)    # "github", "postgresql", "mssql"
+    label        = Column(String(100), nullable=False)
+    enabled      = Column(Boolean, default=False)                     # False: shown as "later"
+    default_port = Column(Integer, nullable=True)
+    sort_order   = Column(Integer, default=0)
+
+
+class InventoryAsset(Base):
+    __tablename__ = "inventory_assets"
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    scope         = Column(String(20), nullable=False, default="session")   # "session" | "org"
+    session_id    = Column(String(100), nullable=True, index=True)          # set when scope is "session"
+    name          = Column(String(200), nullable=False)
+    category_id   = Column(Integer, ForeignKey("inventory_categories.id"), nullable=False)
+    source_id     = Column(Integer, ForeignKey("inventory_sources.id"), nullable=False)
+    url           = Column(Text, nullable=True)            # repository URL
+    branch        = Column(String(200), nullable=True)
+    host          = Column(String(300), nullable=True)     # database host
+    port          = Column(Integer, nullable=True)
+    database_name = Column(String(200), nullable=True)
+    username      = Column(String(200), nullable=True)     # service account (databases)
+    secret_enc    = Column(Text, nullable=True)            # token or password, encrypted (inventory/secrets.py)
+    mfa_disabled  = Column(Boolean, default=False)         # the account is a service account without MFA
+    created_by    = Column(String(100), nullable=True)
+    created_at    = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    updated_at    = Column(DateTime, nullable=True)
+    is_deleted    = Column(Boolean, default=False, server_default="false")
+
+
+class InventoryDiscovery(Base):
+    """One discovery of one asset for one session: its progress, then what it read."""
+    __tablename__ = "inventory_discoveries"
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    asset_id     = Column(Integer, index=True)
+    session_id   = Column(String(100), index=True)
+    framework    = Column(String(50), nullable=True)       # the profile it pulled for, e.g. "PQC"
+    status       = Column(String(20), default="running")   # running | done | failed
+    progress     = Column(Integer, default=0)
+    step         = Column(String(300), nullable=True)
+    error        = Column(Text, nullable=True)
+    records_json = Column(Text, nullable=True)             # the CBOM records read (inventory/records.py)
+    summary_json = Column(Text, nullable=True)             # counts by status
+    evidence_ids = Column(Text, nullable=True)             # JSON list of evidence_files.id it wrote
+    started_by   = Column(String(100), nullable=True)      # a username, or "schedule"
+    started_at   = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    finished_at  = Column(DateTime, nullable=True)
+
+
+class InventorySchedule(Base):
+    """When a session's assets are discovered again by themselves."""
+    __tablename__ = "inventory_schedules"
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    session_id  = Column(String(100), unique=True, index=True)
+    mode        = Column(String(20), default="ondemand")   # ondemand | schedule
+    frequency   = Column(String(20), default="daily")      # daily | weekly | monthly
+    weekday     = Column(Integer, default=0)               # 0 = Monday (weekly)
+    time_hhmm   = Column(String(5), default="02:00")       # in the auditor's time zone
+    tz_offset   = Column(Integer, default=0)               # minutes east of UTC, as the browser said
+    next_run_at = Column(DateTime, nullable=True)          # UTC
+    last_run_at = Column(DateTime, nullable=True)
+    updated_by  = Column(String(100), nullable=True)
+    updated_at  = Column(DateTime, nullable=True)
+
+
 def _log_db_event(event_type: str, meta: dict = None, severity: str = "ERROR"):
     """
     Write a SystemEvent directly using the master engine.

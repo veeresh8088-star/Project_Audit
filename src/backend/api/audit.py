@@ -1146,7 +1146,9 @@ async def api_upload_evidence(
             _assert_session_not_running(session_id, "add evidence")
             report_id = report.id
             _fw = (report.framework or "").upper()
-            vapt_upload = "VAPT" in _fw and "PQC" not in _fw
+            # A PQC zip keeps every member too: its configs are .conf, .cfg, .yaml,
+            # .pem, sshd_config ..., which the list below the VAPT rule never had.
+            vapt_upload = "VAPT" in _fw or "PQC" in _fw
 
         # ── REQUEST-LEVEL LIMITS: cap file count and total bytes per upload request.
         # The per-file check below doesn't stop e.g. 50 files at 99MB each (~5GB)
@@ -1511,6 +1513,20 @@ def _assert_session_access(db, report, auth_user):
     raise HTTPException(status_code=403, detail="Access denied. You do not have access to this session.")
 
 
+def _refuse_while_discovering(session_id: str):
+    """Raises 409 while this session's assets are being discovered. Call holding _bg_lock.
+
+    Real-time inventory (src/backend/inventory): an audit started now would read
+    the evidence before discovery has written it. Discovery starts under the same
+    lock, asking the same running set, so the two can never overlap.
+    """
+    from src.backend.inventory.jobs import discovery_active_locked
+    if discovery_active_locked(session_id):
+        raise HTTPException(status_code=409, detail=(
+            "Assets are still being discovered for this session. Run Audit Scan when discovery "
+            "finishes (Real-time Inventory shows its progress)."))
+
+
 def _finding_label(f):
     """A finding as one line: its control and name, each said once."""
     cid = str(f.control_id or "").strip()
@@ -1742,6 +1758,12 @@ def api_get_session_evidence(session_id: str, request: Request):
                 EvidenceFile.report_id == report.id,
                 (EvidenceFile.is_deleted == False) | (EvidenceFile.is_deleted.is_(None))
             ).order_by(EvidenceFile.uploaded_at.desc()).all()
+            # Files a real-time discovery wrote: the page shows them with their asset.
+            try:
+                from src.backend.api.inventory import realtime_evidence
+                _realtime = realtime_evidence(db, report.id, session_id)
+            except Exception:
+                _realtime = {}
             result = []
             for f in files:
                 size_str = "0 KB"
@@ -1759,7 +1781,8 @@ def api_get_session_evidence(session_id: str, request: Request):
                     "size_str": size_str,
                     "is_auditor": bool(f.is_auditor_uploaded),
                     "assigned_auditor": f.assigned_auditor_username or report.assigned_auditor_username,
-                    "created_at": str(f.uploaded_at)
+                    "created_at": str(f.uploaded_at),
+                    "realtime": _realtime.get(f.id),
                 })
             return {"success": True, "files": result}
     finally:
@@ -1899,6 +1922,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
         if bg_key in _bg_running:
             return {"success": True, "status": "already_running", "message": "Audit is already running."}
 
+        # Before anything below is reserved.
+        _refuse_while_discovering(req.session_id)
+
         # ── Per-Auditor Concurrent Limit ──────────────────────────────────────────
         # Clean up finished sessions from this auditor's active set
         _auditor_sessions[auditor_id] = {
@@ -2028,21 +2054,21 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                         "scan, then upload the retest and run it as a retest."))
 
             # ── VAPT: the severities this run brings in, and adding to a version ──
-            # (src/backend/vapt/severities.py). Only a VAPT scanner session reads
-            # them: any other run -- ISO, PQC, a resume -- is exactly as it was.
+            # (src/backend/vapt/severities.py). Only a VAPT or PQC scanner session
+            # reads them: any other run -- ISO, a resume -- is exactly as it was.
             from src.backend.vapt import severities as _sv
             _fw_sv = (report_framework or req.current_framework or "").upper()
-            _vapt_scanner = ("VAPT" in _fw_sv and "PQC" not in _fw_sv
+            _vapt_scanner = (("VAPT" in _fw_sv or "PQC" in _fw_sv)
                              and req.audit_mode in ("VAPT validation", "Technical findings only"))
             _vapt_sevs = None
             _vapt_add_round = None
             _vapt_add_entry = None
             if _vapt_scanner and not req.is_resume:
                 try:
-                    _vapt_sevs = _sv.chosen(req.vapt_severities)
+                    _vapt_sevs = _sv.chosen(req.vapt_severities, pqc="PQC" in _fw_sv)
                 except ValueError as _sv_err:
                     raise HTTPException(status_code=400, detail=str(_sv_err))
-                if req.vapt_add and not _vapt_retest:
+                if req.vapt_add and not _vapt_retest and "PQC" not in _fw_sv:
                     _rounds_add = (_vapt_rounds(db, report)
                                    if db.query(Finding.id).filter(Finding.report_id == report_id).first() is not None
                                    else [])
@@ -2109,7 +2135,11 @@ def api_start_audit(req: StartAuditRequest, request: Request):
 
             # A retest keeps every finding: they are what it compares with. A run
             # added to a version keeps them too: it only adds to them.
-            if not req.is_resume and not _vapt_retest and not _vapt_add_round:
+            # A PQC run only adds (the owner, 2026-11-06: "just keep append option only"): what the
+            # session holds stays, saved or not, and the worker leaves out what it holds already.
+            # "Clear Draft Findings" on Audit Records is the way to scan a session afresh.
+            _pqc_append = _vapt_scanner and "PQC" in _fw_sv and not req.is_resume
+            if not req.is_resume and not _vapt_retest and not _vapt_add_round and not _pqc_append:
                 try:
                     deleted_drafts = db.query(Finding).filter(
                         Finding.report_id == report_id,
@@ -2136,6 +2166,9 @@ def api_start_audit(req: StartAuditRequest, request: Request):
             elif _vapt_add_round:
                 print(f"[START AUDIT] VAPT run added to v{_vapt_add_round} of session {req.session_id} -- "
                       f"keeping every finding it holds.", flush=True)
+            elif _pqc_append:
+                print(f"[START AUDIT] PQC run for session {req.session_id} adds to what it holds -- "
+                      f"keeping every finding.", flush=True)
             else:
                 print(f"[START AUDIT] Resuming interrupted scan for session {req.session_id} — preserving existing findings.", flush=True)
             # ──────────────────────────────────────────────────────────────────
@@ -2184,7 +2217,7 @@ def api_start_audit(req: StartAuditRequest, request: Request):
                 _add_keys = [_sv.file_key(ev.id, ev.filename) for ev in ev_files]
                 _add_cov = _sv.with_ids(_sv.covered_of(_vapt_add_entry), [(ev.id, ev.filename) for ev in ev_files])
                 if not ev_files or not _sv.anything_to_add(_add_cov, _add_keys, _vapt_sevs):
-                    _held = ", ".join(_sv.LABELS[x] for x in _sv.held_by_all(_add_cov, _add_keys))
+                    _held = _sv.names(_sv.held_by_all(_add_cov, _add_keys), pqc="PQC" in _fw_sv)
                     raise HTTPException(status_code=400, detail=(
                         f"v{_vapt_add_round} already holds every severity you ticked"
                         + (f" ({_held})" if _held else "") + " for its files. Tick a severity it does not "
@@ -2575,6 +2608,19 @@ def _is_vapt_only(report):
     return "VAPT" in fw and "PQC" not in fw
 
 
+def _is_pqc(report):
+    return "PQC" in (getattr(report, "framework", "") or "").upper()
+
+
+def _has_versions(report):
+    """A VAPT or PQC session: Audit Records as VAPT has them -- screenshots, runs by
+    severity, Open / Closed (the owner, 2026-11-06), without Others, and an
+    informational PQC finding is PQC-ready, so Compliant. Not PQC's: findings by
+    hand, and scan versions and retests ("dont want v1 v2 versioning"): a PQC run
+    only adds what the session does not hold yet (_is_vapt_only keeps those)."""
+    return _is_vapt_only(report) or _is_pqc(report)
+
+
 def _knowledge_loop_notes(db, findings, report):
     """{finding id: [notes]} -- this session's earlier rejections of each
     finding's control, newest first, at most three.
@@ -2686,8 +2732,9 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
         result = []
         _fw_api = (report.framework or "").upper()
         _vapt_only_api = "VAPT" in _fw_api and "PQC" not in _fw_api
+        _pqc_api = "PQC" in _fw_api
         _loop_notes = _knowledge_loop_notes(db, findings, report)
-        _image_evidence = _vapt_image_evidence(db, report) if _vapt_only_api else {}
+        _image_evidence = _vapt_image_evidence(db, report) if (_vapt_only_api or _pqc_api) else {}
         for f in findings:
             cid_clean = (f.control_id or "").strip().upper()
             uc_info = control_catalog.get(cid_clean) or control_catalog.get(cid_clean.split()[0]) or {}
@@ -2804,7 +2851,7 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 # fetches each from /findings/{id}/snapshots/{snap id}.
                 "poc_snapshots": ([{k: v for k, v in e.items() if k != "path"}
                                    for e in _vapt_snapshot_entries(f, _image_evidence)]
-                                  if _vapt_only_api else []),
+                                  if (_vapt_only_api or _pqc_api) else []),
                 # The validator can hold a finding -- most often because the quoted
                 # value contradicts the evidence it was drawn from (Gate 4). That
                 # decision was being made, stored, and then never sent, so the card
@@ -2934,14 +2981,28 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
                 # 800-53, ISO 27001 A.8.24) from cwe_nist_mappings.json.
                 try:
                     from src.backend.vapt import pqc_refs as _pqc_refs
-                    _o25 = _pqc_refs.owasp_2025()
-                    result[-1]["owasp_category"] = _pqc_refs.OWASP_2021
-                    result[-1]["owasp_2025"] = _o25["label"]
-                    result[-1]["owasp_2025_definition"] = _o25["definition"]
+                    # A quantum-safe algorithm is no cryptographic failure: no OWASP failure class.
+                    if str(f.quantum_status or "").upper() in ("VULNERABLE", "WEAK"):
+                        _o25 = _pqc_refs.owasp_2025()
+                        result[-1]["owasp_category"] = _pqc_refs.OWASP_2021
+                        result[-1]["owasp_2025"] = _o25["label"]
+                        result[-1]["owasp_2025_definition"] = _o25["definition"]
+                    else:
+                        result[-1].update(owasp_category="", owasp_2025="", owasp_2025_definition="")
                     result[-1]["pqc_standards"] = _pqc_refs.standards(dict(
                         result[-1], title=f.control_name or "", evidence_snippet=f.evidence_snippet or ""))
                 except Exception as _pq_err:
                     print(f"[FINDINGS API] PQC references not derived: {_pq_err}", flush=True)
+            if _pqc_api:
+                # What the card and the Modify dialog read, as in a VAPT session.
+                # No severity_source: a PQC session has no "Others"; and no versions.
+                result[-1].update(
+                    target=getattr(f, "target", None) or "",
+                    source_tool=getattr(f, "source_tool", None) or "",
+                    confidence=getattr(f, "confidence", None) or "",
+                    cvss_vector=getattr(f, "cvss_vector", None) or "",
+                    cve_refs=getattr(f, "cve_refs", None) or "",
+                    severity_source="")
         # A PQC session: each control PQC-1 to PQC-12 with the knowledge file's
         # two questions answered from the findings (vapt/pqc_refs.coverage).
         _pqc_coverage = []
@@ -3005,8 +3066,9 @@ def api_vapt_readers(request: Request, session_id: str):
                 return {"vapt": False}
             _assert_session_access(db, report, auth_user)
             fw = (report.framework or "").upper()
-            if "VAPT" not in fw or "PQC" in fw:
+            if "VAPT" not in fw and "PQC" not in fw:
                 return {"vapt": False}
+            _pqc = "PQC" in fw
             ev_files = db.query(EvidenceFile).filter(
                 EvidenceFile.report_id == report.id,
                 (EvidenceFile.is_deleted == False) | (EvidenceFile.is_deleted.is_(None))  # noqa: E712
@@ -3017,16 +3079,17 @@ def api_vapt_readers(request: Request, session_id: str):
             new_ids = {ev.id for ev in _vapt_unscanned_files(db, report, ev_files)} if has_findings else None
     finally:
         db.close()
-    from src.backend.vapt.readers import reader_status, session_counts
+    from src.backend.vapt.readers import pqc_reader_status, reader_status, session_counts
+    _status_of = pqc_reader_status if _pqc else reader_status
     out = []
     for fid, name, path in files:
         try:
             st = os.stat(path)
-            key = (fid, st.st_size, int(st.st_mtime))
+            key = (fid, st.st_size, int(st.st_mtime), _pqc)
             status = _VAPT_READER_CACHE.get(key)
             if status is None:
                 with open(path, "rb") as fh:
-                    status = reader_status(name or "", fh.read())
+                    status = _status_of(name or "", fh.read())
                 _VAPT_READER_CACHE[key] = status
         except Exception as e:
             print(f"[VAPT READERS] '{name}' not checked: {type(e).__name__}: {e}", flush=True)
@@ -3039,7 +3102,7 @@ def api_vapt_readers(request: Request, session_id: str):
     # ("ocr") are counted during the scan.
     new = [f for f in out if new_ids is not None and f["id"] in new_ids]
     files_out = [{k: v for k, v in f.items() if k != "kept"} for f in out]
-    return {"vapt": True, "files": files_out, "counts": session_counts(out), "ocr": any(f.get("ocr") for f in out),
+    return {"vapt": True, "pqc": _pqc, "files": files_out, "counts": session_counts(out), "ocr": any(f.get("ocr") for f in out),
             "new": {"counts": session_counts(new), "ocr": any(f.get("ocr") for f in new),
                     "files": [f["name"] for f in new]}}
 
@@ -3064,9 +3127,14 @@ def api_vapt_retest_info(request: Request, session_id: str):
                 return {"vapt": False}
             _assert_session_access(db, report, auth_user)
             fw = (report.framework or "").upper()
-            if "VAPT" not in fw or "PQC" in fw:
+            if "VAPT" not in fw and "PQC" not in fw:
                 return {"vapt": False}
             has_findings = db.query(Finding.id).filter(Finding.report_id == report.id).first() is not None
+            if "PQC" in fw:
+                # No versions (the owner, 2026-11-06): each run only adds what the session does not
+                # hold yet. Asked by the page for the Run pop-up and the note about adding.
+                return {"vapt": True, "pqc": True, "has_findings": has_findings, "rounds": [], "next_round": 1,
+                        "new_files": [], "held": [], "unsaved": 0}
             rounds = _vapt_rounds(db, report) if has_findings else []
             ev_files = db.query(EvidenceFile).filter(
                 EvidenceFile.report_id == report.id,
@@ -3124,8 +3192,8 @@ def _vapt_finding_for(db, finding_id, auth_user):
     if not report:
         raise HTTPException(status_code=404, detail="Audit session not found.")
     _assert_session_access(db, report, auth_user)
-    if not _is_vapt_only(report):
-        raise HTTPException(status_code=400, detail="Screenshots are kept for VAPT findings.")
+    if not _has_versions(report):
+        raise HTTPException(status_code=400, detail="Screenshots are kept for VAPT and PQC findings.")
     return finding, report
 
 
@@ -3932,6 +4000,21 @@ def api_update_finding(finding_id: int, req: UpdateFindingRequest, request: Requ
                     _score = _calculate_cvss_score(finding.cvss_vector) or 0.0
                 finding.severity_score = _score
 
+            # A PQC finding's quantum status and risk follow the auditor's call: a
+            # Compliant finding is not counted as vulnerable by the reports, and a
+            # risk score is its severity times its impact.
+            if report and _is_pqc(report) and (finding.quantum_status or ""):
+                from src.backend.vapt.parsers.control_mapper import compute_pqc_risk_score
+                from src.backend.shared.finding_status import normalise_status as _norm_status
+                _new_status = _norm_status(req.status)
+                if _new_status == "INFORMATIONAL":
+                    finding.quantum_status = "SAFE"
+                    finding.risk_score, finding.risk_band = None, ""
+                elif _new_status in ("NON_COMPLIANT", "NON COMPLIANT"):
+                    if str(finding.quantum_status).upper() == "SAFE":
+                        finding.quantum_status = "VULNERABLE"
+                    finding.risk_score, finding.risk_band = compute_pqc_risk_score(finding)
+
             # Explicitly mark as reviewed and saved to Shakthi DB
             finding.is_saved_to_shakthi = True
             finding.human_verified = True
@@ -4156,11 +4239,17 @@ def api_commit_session_findings(session_id: str, request: Request, force: bool =
             # failed audit. It is reported by what is still open.
             _fw_u = str(report.framework or "").upper()
             if "PQC" in _fw_u:
-                # A PQC scan grades each algorithm, as its report does.
-                _qs = [str(f.quantum_status or "").strip().upper() for f in findings]
-                _commit_msg = (f"Successfully committed {total_ctrls} finding(s) to Shakthi DB "
+                # A PQC scan grades each algorithm, as its report does: every one it
+                # holds (its quantum-safe ones are not in `findings`, which leaves INFO
+                # out), and a closed one is not a current risk.
+                from src.backend.reports.export import _vapt_is_closed, _excluded_from_report
+                _held = [f for f in all_findings if not _excluded_from_report({"status": f.status})]
+                _closed_q = [f for f in _held if _vapt_is_closed({"status": f.status, "final_result": f.final_result})]
+                _qs = [str(f.quantum_status or "").strip().upper() for f in _held if f not in _closed_q]
+                _commit_msg = (f"Successfully committed {len(_held)} finding(s) to Shakthi DB "
                                f"({_qs.count('VULNERABLE')} quantum-vulnerable, {_qs.count('WEAK')} weak, "
-                               f"{_qs.count('SAFE')} quantum-safe).")
+                               f"{_qs.count('SAFE')} compliant"
+                               + (f", {len(_closed_q)} closed" if _closed_q else "") + ").")
             elif "VAPT" in _fw_u:
                 from src.backend.reports.export import _vapt_is_closed
                 _closed_n = sum(1 for f in findings if _vapt_is_closed({"status": f.status, "final_result": f.final_result}))
@@ -5236,9 +5325,9 @@ def api_export_docx(
                     # (the scan image itself is poc_image above).
                     "poc_snapshots": ([{"path": e["path"], "description": e.get("description") or ""}
                                        for e in _vapt_snapshot_entries(f, {}) if e.get("path")]
-                                      if _is_vapt_only(report) else []),
+                                      if _has_versions(report) else []),
                     # The auditor's description of the scan image (poc_image).
-                    "poc_source_caption": _vapt_source_caption(f) if _is_vapt_only(report) else "",
+                    "poc_source_caption": _vapt_source_caption(f) if _has_versions(report) else "",
                     # Policy vs Evidence split (RAG accuracy overhaul, Phase 5/6/7)
                     "policy_status": f.policy_status,
                     "policy_assessment": f.policy_assessment,
@@ -5997,9 +6086,9 @@ def api_export_pdf(
                     # (the scan image itself is poc_image above).
                     "poc_snapshots": ([{"path": e["path"], "description": e.get("description") or ""}
                                        for e in _vapt_snapshot_entries(f, {}) if e.get("path")]
-                                      if _is_vapt_only(report) else []),
+                                      if _has_versions(report) else []),
                     # The auditor's description of the scan image (poc_image).
-                    "poc_source_caption": _vapt_source_caption(f) if _is_vapt_only(report) else "",
+                    "poc_source_caption": _vapt_source_caption(f) if _has_versions(report) else "",
                     # Policy vs Evidence split (RAG accuracy overhaul, Phase 5/6/7)
                     "policy_status": f.policy_status,
                     "policy_assessment": f.policy_assessment,
@@ -6583,6 +6672,7 @@ def api_resume_checkpoint(req: dict, background_tasks: BackgroundTasks, request:
                 if bg_key in _bg_running:
                     return {"success": True, "status": "already_running",
                             "message": "This audit is already running.", "session_id": session_id}
+                _refuse_while_discovering(session_id)
                 _bg_stop_flags.pop(bg_key, None)
                 _bg_stop_flags.pop(f"bg_{session_id}", None)
                 _bg_running.add(bg_key)

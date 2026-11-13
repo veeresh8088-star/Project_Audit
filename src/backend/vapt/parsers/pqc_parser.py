@@ -889,8 +889,13 @@ _ASSET_HEADING_RE = re.compile(
 def _find_asset_context(content: str, match_start: int, filename: str) -> str:
     """Best-effort surrounding asset/heading context for a match -- looks
     backward up to ~800 chars for the nearest 'Host:'/'Target:'/'System:'-style
-    line. Falls back to the filename when no such heading is found."""
+    line. Falls back to the filename when no such heading is found.
+
+    The window starts at the beginning of a line. Cut mid-line, the rest of a
+    comment ("# Asset: payments-api ...") read as a heading of its own, and the
+    same algorithm on the same asset came out twice."""
     window_start = max(0, match_start - 800)
+    window_start = content.rfind("\n", 0, window_start) + 1        # whole lines only
     window = content[window_start:match_start]
     hits = list(_ASSET_HEADING_RE.finditer(window))
     if hits:
@@ -1378,6 +1383,14 @@ def _is_suite_token(tok: str) -> bool:
     return len(parts) >= 3 and parts[0] in _SUITE_KEX_PREFIX and bool(_SUITE_CIPHERS.search(t))
 
 
+def _is_tls_suite(tok: str) -> bool:
+    """A TLS cipher-suite name, and not an X.509 signature algorithm ("ecdsa-with-SHA256")."""
+    t = (tok or "").upper().replace("_", "-")
+    if "-WITH-" in t:
+        return t.startswith(("TLS-", "SSL-"))
+    return _is_suite_token(tok)
+
+
 def _code_part(line: str) -> str:
     """The line without a trailing comment."""
     for mark in (" #", "\t#", " //"):
@@ -1441,6 +1454,35 @@ def _is_negated(rule_id: str, text: str, start: int, line: str) -> bool:
     return False
 
 
+# ── Discovery's own files (src/backend/inventory) ─────────────────────────────
+# Real-time discovery knows what a config file has to be read for: what kind of
+# asset this is, and where each statement was found. It says so in two comment
+# forms only its files carry, so every other file is read exactly as before:
+#   # @asset category=Source Code; platform=source-code; exposure=unknown; name=...
+#   # @ jwt/algorithms.py:156  "RS256": RSAAlgorithm(...)      (above a statement)
+# A "# @ " line says WHERE, so it reaches the finding's evidence and never its
+# judgement: a path like src/sign/Hash.java must not make an MD5 hash a signature.
+_DECLARED_ASSET_RE = re.compile(r'^# @asset (.+)$', re.MULTILINE)
+_PROVENANCE = "# @ "
+
+
+def _declared_asset(content: str) -> Dict[str, str]:
+    m = _DECLARED_ASSET_RE.search(content[:2000])
+    if not m:
+        return {}
+    parts = (p.partition("=") for p in m.group(1).split(";"))
+    return {k.strip(): v.strip() for k, _, v in parts if k.strip()}
+
+
+def _provenance(content: str, start: int) -> str:
+    """The "# @ " line heading the paragraph a match is in, without its marker."""
+    para = content.rfind("\n\n", 0, start)
+    para = 0 if para == -1 else para + 2
+    end = content.find("\n", para)
+    first = content[para:end if end != -1 else len(content)]
+    return first[len(_PROVENANCE):].strip() if first.startswith(_PROVENANCE) else ""
+
+
 def _context(text: str, start: int, lines_around: int = 2) -> str:
     """The match's line with up to `lines_around` lines either side."""
     ls = text.rfind("\n", 0, start) + 1
@@ -1453,7 +1495,10 @@ def _context(text: str, start: int, lines_around: int = 2) -> str:
     for _ in range(lines_around):
         n = text.find("\n", e + 1)
         e = len(text) if n == -1 else n
-    return text[s:e]
+    around = text[s:e]
+    if _PROVENANCE in around:
+        around = "\n".join(ln for ln in around.split("\n") if not ln.startswith(_PROVENANCE))
+    return around
 
 
 def _role_of(rule_id: str, text: str, start: int, end: int, line: str) -> str:
@@ -1682,7 +1727,7 @@ _MARKER = "The applicable post-quantum replacement standard is"
 
 
 def _describe(rule_id: str, role: str, qs: str, algo: str, category: str, filename: str, bits: Optional[int],
-              fips: str, long_lived: Tuple[bool, bool], extra: str = "") -> str:
+              fips: str, long_lived: Tuple[bool, bool], extra: str = "", suite: bool = False) -> str:
     where = f"Evidence in '{filename}' shows {algo}"
     if category == "Asymmetric Encryption (RSA)":
         category = "RSA public-key algorithm"
@@ -1723,6 +1768,7 @@ def _describe(rule_id: str, role: str, qs: str, algo: str, category: str, filena
     short = (f" At {bits} bits it is also breakable today, before any quantum computer (below 112 bits of "
              f"security; NIST SP 800-131A Rev. 2 disallows it)." if bits and bits < 2048 else "")
     if role == "fallback":
+        where = where.replace(" (classical fallback)", "")      # the title's tag; the sentence says it
         return (f"{where} ({category}) offered as a classical fallback after a hybrid post-quantum group on the "
                 f"same line, for clients that cannot negotiate the hybrid yet. Sessions with up-to-date clients "
                 f"use the hybrid group; sessions that fall back are exposed to 'harvest now, decrypt later'. "
@@ -1738,6 +1784,15 @@ def _describe(rule_id: str, role: str, qs: str, algo: str, category: str, filena
                 f"runs Shor's algorithm.{short} {_MARKER} {fips}.")
     if role == "sig":
         ca, codesign = long_lived
+        if suite and not (ca or codesign):
+            # Named only by the cipher suites ("ECDHE-RSA-..."): what the server accepts, not a certificate
+            # anyone has seen (the owner's Mozilla config, 2026-11-06: "/path/to/signed_cert_plus_intermediates").
+            base = re.sub(r"\s*\((?:key size not shown|unspecified key size)\)", "", algo).strip()
+            return (f"{where} in the enabled cipher suites ({category}): the server accepts {base} certificates to "
+                    f"authenticate itself, and which certificate is installed is not in this evidence. A large "
+                    f"enough quantum computer running Shor's algorithm could forge these signatures and impersonate "
+                    f"the server; traffic recorded today is not exposed by this (that depends on the key exchange)."
+                    f"{short} {_MARKER} {fips}.")
         lead = ("A CA key signs for years, so its replacement has to start early. " if ca else
                 "Code and firmware signatures must stay valid for years, so this key's replacement has to start "
                 "early. " if codesign else "")
@@ -1745,6 +1800,10 @@ def _describe(rule_id: str, role: str, qs: str, algo: str, category: str, filena
                 f"running Shor's algorithm could forge these signatures and impersonate the signer; traffic "
                 f"recorded today is not exposed by this (that depends on the key exchange).{short} {lead}"
                 f"{_MARKER} {fips}.")
+    if extra == "wrap":
+        return (f"{where} protecting stored keys in the database ({category}). Anyone holding a copy of the database "
+                f"or a backup could use a large enough quantum computer running Shor's algorithm to recover the keys "
+                f"it protects, so what is stored today is exposed later.{short} {_MARKER} {fips}.")
     return (f"{where} ({category}). The evidence does not show whether this key establishes session keys or "
             f"signs. Either way it is quantum-vulnerable: a large enough quantum computer running Shor's "
             f"algorithm can break it, and if it establishes keys, traffic recorded today can be decrypted then "
@@ -1916,6 +1975,8 @@ class PQCParser(BaseParser):
         tls_signals: Dict[str, List[Tuple[str, str]]] = {}
         assets: Dict[str, dict] = {}
 
+        declared = _declared_asset(content)
+
         def _overlaps(start: int, end: int) -> bool:
             return any(start < e and end > s for s, e in accepted_spans)
 
@@ -1938,6 +1999,7 @@ class PQCParser(BaseParser):
             category = _classify_asset_category(asset_ctx, filename, "")
             if category == "Unknown":
                 category = _classify_asset_category("", "", text)
+            category = declared.get("category") or category
             exposure = _classify_exposure(text, 0, asset_ctx, filename) if len(text) <= 600 else ""
             if not exposure:
                 ext_hit = _EXTERNAL_SIGNAL_RE.search(f"{asset_ctx} {filename} {text}")
@@ -1951,13 +2013,15 @@ class PQCParser(BaseParser):
                     exposure, exposure_basis = "EXTERNAL", "inferred"
                 elif category in ("Database", "Server", "SSH / Remote Access"):
                     exposure, exposure_basis = "INTERNAL", "inferred"
+            if declared.get("exposure") == "unknown":
+                exposure, exposure_basis = "", "stated"     # source code: where it runs is not in the evidence
             tls13, versions = _tls_state(text)
             info = {
                 "text": text, "category": category, "exposure": exposure, "exposure_basis": exposure_basis,
                 "environment": _classify_environment(text, 0, asset_ctx, filename) if len(text) <= 600 else
                 _classify_environment_text(f"{asset_ctx} {filename} {text}"),
-                "tls13": tls13, "versions": versions, "port": _asset_port(text),
-                "platform": pqc_fixes.platform_of(text, filename),
+                "tls13": tls13, "versions": versions, "port": declared.get("port") or _asset_port(text),
+                "platform": declared.get("platform") or pqc_fixes.platform_of(text, filename),
                 "oem": _match_oem_readiness(text, filename),
             }
             assets[asset_ctx] = info
@@ -2012,10 +2076,16 @@ class PQCParser(BaseParser):
                     algo_name = f"{algo_name} (classical fallback)"
 
                 key = (asset_ctx, algo_name, role)
+                where = _provenance(content, start) if declared else ""
                 if key in by_key:
                     f0 = by_key[key]
                     f0._pqc_count += 1
-                    if line != f0.evidence and line not in f0._pqc_more and len(f0._pqc_more) < 3:
+                    if f0._pqc_suite and not _is_tls_suite(_token_at(_scan, start, end)):
+                        f0._pqc_suite = False       # a certificate or key names it too: its wording, below
+                    if where:
+                        if where != f0._pqc_where and where not in f0._pqc_more and len(f0._pqc_more) < 8:
+                            f0._pqc_more.append(where)
+                    elif line != f0.evidence and line not in f0._pqc_more and len(f0._pqc_more) < 3:
                         f0._pqc_more.append(line)
                     continue
 
@@ -2030,8 +2100,12 @@ class PQCParser(BaseParser):
                     tok = _token_at(_scan, start, end)
                     extra = "ssh" if info["platform"] == "openssh" or re.search(r'-cbc\b', line, re.I) else (
                         "tls-sha" if re.search(r'-SHA\b', line) else "tls")
+                elif info["platform"] == "mssql" and role == "pk":
+                    extra = "wrap"
+                # A signature named only by a cipher suite is what the server accepts, not a certificate seen.
+                suite = role == "sig" and not (ca or codesign) and _is_tls_suite(_token_at(_scan, start, end))
                 description = _describe(rule_id, role, quantum_status, algo_name, crypto_category, filename, bits,
-                                        fips, (ca, codesign), extra)
+                                        fips, (ca, codesign), extra, suite=suite)
                 if quantum_status == "SAFE":
                     title = f"Quantum-Safe Algorithm Confirmed: {algo_name}"
                 elif quantum_status == "WEAK":
@@ -2043,17 +2117,27 @@ class PQCParser(BaseParser):
                     cves = ["CVE-2004-2761"]
                 elif rule_id in ("md5", "sha1") and role not in ("sig",):
                     cves = []
-                if cves:
-                    description += (f" It also carries a published classical weakness: {', '.join(cves)}.")
+                cve_note = f" It also carries a published classical weakness: {', '.join(cves)}." if cves else ""
+                description += cve_note
+                facts = {"bits": bits, "tls13": info["tls13"], "ca": ca, "codesign": codesign, "line": line}
                 rec, steps = pqc_fixes.advise(rule_id, role, quantum_status, algo_name, info["platform"],
-                                              {"bits": bits, "tls13": info["tls13"], "ca": ca,
-                                               "codesign": codesign})
+                                              dict(facts, suite=suite))
                 finding = Finding(
                     title=title, severity=severity, target=asset_ctx, description=description,
-                    remediation=rec, evidence=line, plugin_id=f"PQC-{rule_id}", source_tool="PQC-Scan",
+                    remediation=rec, evidence=f"Found at: {where}\n{line}" if where else line,
+                    plugin_id=f"PQC-{rule_id}", source_tool="PQC-Scan",
                     cve_list=cves,
                 )
+                finding._pqc_where = where
+                finding._pqc_declared_asset = bool(declared.get("category"))
                 finding.remediation_actionable = steps
+                finding._pqc_suite = suite
+                if suite:
+                    # Should a certificate or key name it later in the file, its own wording replaces this.
+                    finding._pqc_cert_texts = (
+                        _describe(rule_id, role, quantum_status, algo_name, crypto_category, filename, bits,
+                                  fips, (ca, codesign), extra) + cve_note,
+                    ) + tuple(pqc_fixes.advise(rule_id, role, quantum_status, algo_name, info["platform"], facts))
                 finding.pqc_role = role
                 finding.nist_80053_controls = _nist_80053_role(crypto_category, role)
                 finding.asset_name = asset_ctx
@@ -2079,6 +2163,11 @@ class PQCParser(BaseParser):
                         finding.asset_name = heading
                 by_key[key] = finding
                 findings.append(finding)
+
+        # A signature first met in a cipher suite, then on a certificate or key: the certificate's wording.
+        for f in findings:
+            if getattr(f, "_pqc_cert_texts", None) and not f._pqc_suite:
+                f.description, f.remediation, f.remediation_actionable = f._pqc_cert_texts
 
         # ── Same fact, one finding ────────────────────────────────────────────
         def _rules_in(asset, rules, roles=None):
@@ -2120,7 +2209,11 @@ class PQCParser(BaseParser):
 
         # Repeats and further lines, stated on the finding they belong to.
         for f in findings:
-            if f._pqc_more:
+            if f._pqc_more and f._pqc_where:
+                rest = f._pqc_count - 1 - len(f._pqc_more)
+                f.description += (" Also found at: " + "; ".join(l[:120] for l in f._pqc_more)
+                                  + (f"; and {rest} more." if rest > 0 else "."))
+            elif f._pqc_more:
                 f.description += (f" Also configured on: " + "; ".join(f"'{l[:120]}'" for l in f._pqc_more) + ".")
             if f._pqc_rule_id == "cbc-mode":
                 pass
@@ -2315,6 +2408,12 @@ class PQCParser(BaseParser):
                     and getattr(f, "_pqc_exposure_basis", "") == "inferred":
                 f.description += (" Rated as internet-facing because the configuration serves TLS for a web or "
                                   "network service; confirm the exposure.")
+
+        if declared.get("name"):
+            for f in findings:
+                f.asset_name = declared["name"]
+                f._pqc_declared_asset = bool(declared.get("category"))
+                f.pqc_platform = declared.get("platform") or ""
 
         actionable = [f for f in findings if f.severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW")]
         info_findings = [f for f in findings if f.severity not in ("CRITICAL", "HIGH", "MEDIUM", "LOW")]

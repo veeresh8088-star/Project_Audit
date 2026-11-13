@@ -195,7 +195,8 @@ def _run(expr, framework="VAPT"):
     if not node:
         pytest.skip("node not available")
     src = _src()
-    names = ("vaptSeverityWord", "vaptDialogState", "vaptDialogSave", "isVaptOnlySession",
+    names = ("vaptSeverityWord", "vaptDialogState", "vaptDialogSave", "isVaptOnlySession", "isPqcSession",
+             "hasVaptRecords", "isPqcCompliant", "isFindingInformational",
              "isFindingClosed", "statusBeforeReview", "deriveFinalResult")
     consts = "\n".join(src[src.index(c):src.index(";", src.index(c)) + 1]
                        for c in ("const _ACCEPTING_STATUSES", "const _AFFIRMING_STATUSES",

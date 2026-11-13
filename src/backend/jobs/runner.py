@@ -3096,7 +3096,9 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
     # of their own (src/backend/vapt/severities.py). Added to a retest's
     # version (2 and on), what it brings in is decided by the same comparison
     # the retest made.
-    _sevs = tuple(severities) if (severities and _versions) else None
+    # A PQC run honours the ticks too. It has no version: what it brings in is only
+    # added to the session (its findings already held are left out by the dedup keys).
+    _sevs = tuple(severities) if severities else None
     _add_round = int(add_round) if (add_round and _versions and not _retest) else None
     _add_compare = bool(_add_round and _add_round >= 2)
     from src.backend.vapt import severities as _sv
@@ -3700,7 +3702,7 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # is limited here. A run added to a retest's version is compared the
         # same way, as of that version, and keeps only what is new.
         _covered_before, _covered_after, _add_entry, _add_state = {}, None, None, None
-        if _versions:
+        if _versions or _sevs:
             if _add_round:
                 _add_entry, _covered_before = _vapt_round_coverage(bg_key, _add_round)
                 _covered_before = _sv.with_ids(_covered_before, [(e.get("id"), e.get("name"))
@@ -4171,9 +4173,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                 + ".")
         else:
             # The severities it brought in, when not all of them (vapt/severities.py).
-            _sev_note = (" (" + ", ".join(_sv.LABELS[s] for s in _sevs) + ")") if _sevs else ""
+            _sev_note = (" (" + _sv.names(_sevs, pqc=_dispatch_framework == "pqc") + ")") if _sevs else ""
             if _add_round:
                 _vapt_progress(100, f"Added to v{_add_round} -- {len(all_findings)} finding(s){_sev_note}.")
+            elif _dispatch_framework == "pqc":
+                _vapt_progress(100, f"Scan complete -- {len(all_findings)} new finding(s) added{_sev_note}; "
+                                    f"the findings this session already held stay.")
             else:
                 _vapt_progress(100, f"Scan complete -- {len(all_findings)} finding(s){_sev_note}.")
 
