@@ -49,3 +49,11 @@ _merge_knowledge_base(USE_CASES, "xbom_sbom_knowledge.json")
 _merge_knowledge_base(USE_CASES, "iso27001_knowledge.json")
 _merge_knowledge_base(USE_CASES, "vapt_knowledge.json")
 _merge_knowledge_base(USE_CASES, "pqc_knowledge.json")
+
+# ISO/IEC 42001 is added after the merges above, and its own knowledge file is merged
+# into its own entries only: its numbers 5.1, 6.1.2, 7.2, 8.2 ... are also ISO 27001
+# numbers, and the merge keys on the number alone.
+from src.backend.iso.controls_iso42001 import ISO42001_USE_CASES  # noqa: E402
+
+_merge_knowledge_base(ISO42001_USE_CASES, "iso42001_knowledge.json")
+USE_CASES.extend(ISO42001_USE_CASES)

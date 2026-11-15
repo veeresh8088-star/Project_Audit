@@ -137,6 +137,11 @@ src/backend/prompts/            EVERY prompt sent to the model, one file per are
                                 __init__.py); text pinned by test_prompts_in_one_place.py
 src/backend/iso/prompts.py      the audit chains: fill the judging prompts; XML reply parsing
 src/backend/iso/checker.py      grounding gates + post_process (the COMPLIANT rule)
+src/backend/iso/controls_iso42001.py  ISO/IEC 42001: 27 clause requirements + 38 Annex A controls (sl 218-282),
+                                our own words; knowledge/iso42001_knowledge.json merged into these only
+src/backend/reports/soa.py      ISO 42001 Statement of Applicability: 38 Annex A rows (assessed / left out
+                                with the auditor's reason / not assessed); /api/audit/soa/{sid}, the Report
+                                Exporter card, and the end of the ISO Word report (so its PDF too)
 src/backend/iso/search.py       embeddings, chunk retrieval, .embeddings_cache.pkl
 src/backend/jobs/runner.py      ISO worker (_run_ollama_bg); VAPT/PQC (_run_fast_technical_vapt_bg)
 src/backend/jobs/running.py     MAX_CONCURRENT_AUDITS = max(2, min(16, physical//2)), env wins
@@ -226,6 +231,16 @@ reports/export.py; change content there, never in one report. Word keeps full ce
 
 Discovered assets are evidence files of the session (`realtime_a<id>_...`), so one Run Audit Scan reads uploads and assets
 together. An audit and a discovery of one session never overlap: both check under `jobs/running._bg_lock`.
+
+### ISO/IEC 42001 shares numbers with ISO 27001 (2026-11-13)
+
+5.1, 5.2, 5.3, 6.2, 6.3, 7.1-7.5 and 8.1-8.4 are controls of both. Every lookup by number keeps the first
+holder (ISO 27001, as before) and lets the full name decide ("5.1 Leadership and commitment"): the findings
+catalogue in api/audit.py, the chat catalogue, `_build_scope_payload` (the row's label). Excel sheets narrow
+to the session's framework first (`_STANDARD_ALIASES`: ISO 42001 before ISO 27001, whose alias "iso"
+matches both); "A.5.1" in an ISO 27001 sheet still means 5.1. Excel rows carry `standard`, and the runner
+judges an ISO 42001 row as ISO 42001 (every other row keeps the "ISO 27001" it always sent). The licence
+name is ISO42001 (`licence_check._normalise`). Pinned by dev_only/tests/test_iso42001_framework.py.
 
 ### Validator gates
 

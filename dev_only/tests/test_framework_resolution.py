@@ -25,10 +25,14 @@ import collections
 import pytest
 
 from src.backend.iso.controls import USE_CASES
-from src.backend.iso.excel import _resolve_control, _resolve_control_by_id
+from src.backend.iso.excel import _resolve_control, _resolve_control_by_id, filter_use_cases_by_framework
 
 
-def _framework_of(use_case: str) -> str:
+def _framework_of(use_case: str, standard: str = "") -> str:
+    # ISO 42001 is told by its standard: its numbers (4.1, 6.1.2, A.6.2.4) have
+    # ISO 27001's shape, and 14 of them are ISO 27001 numbers too.
+    if str(standard or "").strip() == "ISO 42001":
+        return "ISO42001"
     u = str(use_case or "")
     if u.startswith("VAPT"):
         return "VAPT"
@@ -44,19 +48,37 @@ def _framework_of(use_case: str) -> str:
     return "OTHER"
 
 
-_ALL = [(str(uc["use_case"]).split(" ")[0], uc.get("label", "") or "", str(uc["use_case"]))
+_ALL = [(str(uc["use_case"]).split(" ")[0], uc.get("label", "") or "", str(uc["use_case"]), uc.get("standard", ""))
         for uc in USE_CASES]
 
-_FRAMEWORKS = sorted({_framework_of(full) for _, _, full in _ALL})
+_FRAMEWORKS = sorted({_framework_of(full, std) for _, _, full, std in _ALL})
+
+# ISO 42001 resolves inside its own controls, as the app does (the Excel parser
+# narrows to the session's framework first): a bare "5.2" is ISO 27001's in an
+# unnarrowed list, as it was before ISO 42001 existed. Every other framework is
+# still resolved against the whole catalogue, ISO 42001 included.
+_CANDIDATES = {"ISO42001": filter_use_cases_by_framework(USE_CASES, "ISO 42001")}
+
+
+def _rows(framework):
+    return [(cid, label, full) for cid, label, full, std in _ALL if _framework_of(full, std) == framework]
+
+
+def _fw_of_id(cid, framework):
+    """The framework of a resolved id, as seen from the candidates it came from."""
+    for c, _l, f, std in _ALL:
+        if c == cid and (framework != "ISO42001" or std == "ISO 42001"):
+            return _framework_of(f, std)
+    return "UNKNOWN"
 
 
 def test_every_framework_is_represented():
     """Guards the parametrised tests below: if a framework is dropped from
     USE_CASES its coverage would vanish silently rather than fail."""
     assert set(_FRAMEWORKS) == {
-        "BCMS", "DPDP", "ISO27001", "NIST-CSF", "PQC", "SOC2", "VAPT", "XBOM"
+        "BCMS", "DPDP", "ISO27001", "ISO42001", "NIST-CSF", "PQC", "SOC2", "VAPT", "XBOM"
     }
-    assert len(_ALL) == 217
+    assert len(_ALL) == 282
 
 
 @pytest.mark.parametrize("framework", _FRAMEWORKS)
@@ -65,11 +87,10 @@ def test_id_only_resolution(framework):
 
     Was 1/15 for DPDP, 1/12 for PQC, 1/23 for XBOM, 1/4 for BCMS, 9/33 for SOC 2.
     """
-    rows = [(cid, label, full) for cid, label, full in _ALL
-            if _framework_of(full) == framework]
+    rows = _rows(framework)
     failures = []
     for cid, _label, _full in rows:
-        got = (_resolve_control(id_text=cid, use_cases=USE_CASES) or {}).get("control_id")
+        got = (_resolve_control(id_text=cid, use_cases=_CANDIDATES.get(framework, USE_CASES)) or {}).get("control_id")
         if got != cid:
             failures.append((cid, got))
     assert not failures, f"{framework}: {len(failures)}/{len(rows)} unresolved -> {failures[:5]}"
@@ -79,22 +100,32 @@ def test_id_only_resolution(framework):
 def test_combined_resolution_never_crosses_frameworks(framework):
     """With id + name + question supplied -- the realistic Excel path -- a control
     must resolve to itself, and never into another framework."""
-    rows = [(cid, label, full) for cid, label, full in _ALL
-            if _framework_of(full) == framework]
+    rows = _rows(framework)
     crossings = []
-    for cid, label, _full in rows:
-        got = (_resolve_control(id_text=cid, name_text=label, q_text=label,
-                                use_cases=USE_CASES) or {}).get("control_id")
-        if got != cid:
-            got_fw = next((_framework_of(f) for c, _l, f in _ALL if c == got), "UNKNOWN")
-            crossings.append((cid, got, got_fw))
+    for cid, label, full in rows:
+        uc = _resolve_control(id_text=cid, name_text=label, q_text=label,
+                              use_cases=_CANDIDATES.get(framework, USE_CASES)) or {}
+        got = uc.get("control_id")
+        if got != cid or uc.get("control_label") != full:
+            crossings.append((cid, got, _fw_of_id(got, framework)))
     assert not crossings, f"{framework} mis-resolved: {crossings[:5]}"
 
 
 def test_control_ids_are_unique():
-    """Resolution is only meaningful if IDs identify a single control."""
-    dupes = [cid for cid, n in collections.Counter(c for c, _, _ in _ALL).items() if n > 1]
-    assert not dupes, f"duplicate control IDs: {dupes}"
+    """Resolution is only meaningful if IDs identify a single control: unique
+    within each framework, and shared across frameworks only by the 14 numbers
+    ISO 42001 and ISO 27001 both use (resolved inside the session's framework)."""
+    for fw in _FRAMEWORKS:
+        ids = [c for c, _l, f, s in _ALL if _framework_of(f, s) == fw]
+        dupes = [cid for cid, n in collections.Counter(ids).items() if n > 1]
+        assert not dupes, f"{fw}: duplicate control IDs: {dupes}"
+    shared = collections.defaultdict(set)
+    for c, _l, f, s in _ALL:
+        shared[c].add(_framework_of(f, s))
+    across = {c: fws for c, fws in shared.items() if len(fws) > 1}
+    assert sorted(across) == ["5.1", "5.2", "5.3", "6.2", "6.3", "7.1", "7.2", "7.3", "7.4", "7.5",
+                              "8.1", "8.2", "8.3", "8.4"], sorted(across)
+    assert all(fws == {"ISO27001", "ISO42001"} for fws in across.values()), across
 
 
 @pytest.mark.parametrize("raw,expected_prefix", [

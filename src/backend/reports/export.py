@@ -144,6 +144,7 @@ def severity_sort_key(item):
 _FRAMEWORK_DISPLAY_NAMES = {
     "SOC2": "SOC 2 Type II", "DPDP": "DPDP / GDPR",
     "BCMS": "ISO 22301 BCMS", "XBOM": "X-BOM / SBOM",
+    "ISO 42001": "ISO/IEC 42001:2023 AI Management System",
 }
 
 
@@ -5186,6 +5187,89 @@ def _evidence_meta_summary(f):
     return " | ".join(parts)
 
 
+def _docx_add_soa(doc, findings, meta, heading_style="Heading 1", heading_suffix=":"):
+    """ISO 42001 only: the Statement of Applicability (reports/soa.py) at the end of
+    the report, one row per Annex A control. Other frameworks: nothing."""
+    from src.backend.reports import soa as _soa
+    if not _soa.is_iso42001((meta or {}).get("framework")):
+        return
+    from docx.enum.text import WD_BREAK
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+
+    rows = _soa.table_rows(_soa.rows(findings, (meta or {}).get("soa_exclusions") or {}))
+    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    try:
+        doc.add_paragraph(_soa.TITLE + heading_suffix, style=heading_style)
+    except KeyError:
+        doc.add_paragraph().add_run(_soa.TITLE + heading_suffix).bold = True
+    doc.add_paragraph(_soa.INTRO)
+    table = doc.add_table(rows=1, cols=len(_soa.HEADERS))
+    try:
+        table.style = "Table Grid"
+    except (KeyError, ValueError):
+        pass
+    # Shares of the text width of the section the table lands in (the report ends
+    # on a landscape page); the grid widths are what LibreOffice and Word honour.
+    from docx.shared import Emu
+    _sec = doc.sections[-1]
+    _usable = int(_sec.page_width - _sec.left_margin - _sec.right_margin)
+    widths = [Emu(int(_usable * share)) for share in (0.09, 0.25, 0.11, 0.15, 0.40)]
+    table.autofit = False
+    for _gc, _w in zip(table._tbl.tblGrid.findall(qn("w:gridCol")), widths):
+        _gc.set(qn("w:w"), str(int(_w.twips)))
+    for i, h in enumerate(_soa.HEADERS):
+        cell = table.rows[0].cells[i]
+        cell.text = ""
+        run = cell.paragraphs[0].add_run(h)
+        run.bold = True
+        run.font.size = Pt(9)
+        shd = OxmlElement("w:shd")
+        shd.set(qn("w:val"), "clear")
+        shd.set(qn("w:color"), "auto")
+        shd.set(qn("w:fill"), "D9D9D9")
+        cell._tc.get_or_add_tcPr().append(shd)
+    header_flag = OxmlElement("w:tblHeader")
+    header_flag.set(qn("w:val"), "true")
+    table.rows[0]._tr.get_or_add_trPr().append(header_flag)
+    for values in rows:
+        cells = table.add_row().cells
+        for i, v in enumerate(values):
+            cells[i].text = ""
+            cells[i].paragraphs[0].add_run(xml_safe(str(v))).font.size = Pt(9)
+    for row in table.rows:
+        row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+        for i, cell in enumerate(row.cells):
+            cell.width = widths[i]
+
+
+def _pdf_add_soa(pdf, findings, meta, clean_text):
+    """The same Statement of Applicability in the fpdf fallback PDF."""
+    from src.backend.reports import soa as _soa
+    if not _soa.is_iso42001((meta or {}).get("framework")):
+        return
+    from fpdf.enums import XPos, YPos
+    from fpdf.fonts import FontFace
+    rows = _soa.table_rows(_soa.rows(findings, (meta or {}).get("soa_exclusions") or {}))
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, clean_text(_soa.TITLE), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_font("Helvetica", "", 9)
+    pdf.multi_cell(0, 5, clean_text(_soa.INTRO), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.ln(2)
+    pdf.set_font("Helvetica", "", 8)
+    with pdf.table(col_widths=(18, 52, 20, 24, 56), text_align="L",
+                   headings_style=FontFace(emphasis="B", fill_color=(217, 217, 217))) as table:
+        head = table.row()
+        for h in _soa.HEADERS:
+            head.cell(clean_text(h))
+        for values in rows:
+            r = table.row()
+            for v in values:
+                r.cell(clean_text(str(v)))
+
+
 def _export_iso_template_docx(session_title, findings, resolved_list, status, comments="", custom_logo=None, metadata=None):
     """
     Generates an ISO audit DOCX report using `VAPT/Sample report.docx` as the master template.
@@ -6126,6 +6210,9 @@ def _export_iso_template_docx(session_title, findings, resolved_list, status, co
             )
             sno_counter += 1
 
+    # ISO 42001: the Statement of Applicability after the observations.
+    _docx_add_soa(doc, findings, meta)
+
     # ── Recalculate the contents page on open ────────────────────────────────
     # The template carries a real TOC field but no w:updateFields, so its cached
     # page numbers -- taken from the 31-page document this template was made
@@ -6737,6 +6824,9 @@ def export_docx_report(session_title, findings, resolved_list, status, comments=
     for col_i, width in enumerate(col_widths_cm):
         for cell in tbl_obs.columns[col_i].cells:
             cell.width = Cm(width)
+
+    # ISO 42001: the Statement of Applicability, as in the template report.
+    _docx_add_soa(doc, findings, metadata)
 
     buf = _io.BytesIO()
     doc.save(buf)
@@ -7513,6 +7603,9 @@ def _export_pdf_report(session_title, findings, resolved_list, status, comments=
             if ev_meta:
                 ev_text = f"{ev_text}\n{ev_meta}"
             r.cell(clean_text(truncate_cell_text(ev_text, 500)), style=cell_style)
+
+    # ISO 42001: the Statement of Applicability, as in the Word report.
+    _pdf_add_soa(pdf, findings, metadata, clean_text)
 
     pdf_bytes = pdf.output()
     return bytes(pdf_bytes)

@@ -1380,6 +1380,8 @@ function _frameworkFamily(value) {
     if (v.includes("SOC")) return "SOC";
     // Checked before ISO: "ISO 22301 BCMS" contains both.
     if (v.includes("BCMS") || v.includes("22301")) return "BCMS";
+    // Checked before ISO too: ISO 42001 is not ISO 27001.
+    if (v.includes("42001")) return "ISO42001";
     if (v.includes("XBOM") || v.includes("X-BOM") || v.includes("SBOM")) return "XBOM";
     if (v.includes("ISO")) return "ISO";
     return "";
@@ -3058,7 +3060,8 @@ async function loadFrameworkControls() {
         // matched as a word.
         const _STD_FAMILY = {
             "ISO27001": "iso", "SOC2": "soc2", "NISTCSF2.0": "nist", "NIST": "nist", "VAPT": "vapt",
-            "DPDP": "dpdp", "GDPR": "dpdp", "BCMS": "bcms", "XBOM": "xbom", "PQC": "pqc"
+            "DPDP": "dpdp", "GDPR": "dpdp", "BCMS": "bcms", "XBOM": "xbom", "PQC": "pqc",
+            "ISO42001": "iso42001"
         };
         const filtered = controlsToRender.filter(c => {
             const cat = (c.category || "").toUpperCase();
@@ -3070,13 +3073,14 @@ async function loadFrameworkControls() {
             let isXbom = cat.includes("X-BOM") || cat.includes("SBOM") || useCase.includes("X-BOM") || useCase.includes("XBOM");
             let isNist = cat.includes("NIST");
             let isPqc = cat.includes("PQC") || useCase.includes("PQC") || useCase.startsWith("PQC-");
+            let isIso42001 = cat.includes("42001");
             const family = _STD_FAMILY[String(c.standard || "").toUpperCase().replace(/\s+/g, "")];
             if (family) {
                 isVapt = family === "vapt"; isDpdp = family === "dpdp"; isSoc2 = family === "soc2";
                 isBcms = family === "bcms"; isXbom = family === "xbom"; isNist = family === "nist";
-                isPqc = family === "pqc";
+                isPqc = family === "pqc"; isIso42001 = family === "iso42001";
             }
-            const isIso = !isVapt && !isDpdp && !isSoc2 && !isBcms && !isXbom && !isNist && !isPqc;
+            const isIso = !isVapt && !isDpdp && !isSoc2 && !isBcms && !isXbom && !isNist && !isPqc && !isIso42001;
 
             if (selectedStd === "All Standards") return true;
             if (selectedStd === "ISO 27001") return isIso;
@@ -3087,11 +3091,14 @@ async function loadFrameworkControls() {
             if (selectedStd === "XBOM") return isXbom;
             if (selectedStd === "NIST CSF 2.0") return isNist;
             if (selectedStd === "PQC") return isPqc;
+            if (selectedStd === "ISO 42001") return isIso42001;
             return true;
         });
 
         // Group into Clause Categories matching Streamlit UI
         const clauseMap = {
+            "ISO 42001 — Clauses 4-10 (AI management system)": [],
+            "ISO 42001 — Annex A (AI controls)": [],
             "Clause 5 — Organizational Controls": [],
             "Clause 6 — People Controls": [],
             "Clause 7 — Physical Controls": [],
@@ -3109,8 +3116,15 @@ async function loadFrameworkControls() {
         filtered.forEach(c => {
             const cid = (c.control_id || c.use_case || c.sl || "").toString().toUpperCase();
             const cat = (c.category || "").toUpperCase();
+            // First: ISO 42001's 5.1, 6.2, 7.2 ... are not ISO 27001's clauses 5-8.
+            const is42001 = String(c.standard || "").replace(/\s+/g, "").toUpperCase() === "ISO42001"
+                || cat.includes("42001");
 
-            if (cid.startsWith("5.") || cat.includes("ORGANIZATIONAL")) {
+            if (is42001) {
+                clauseMap[cid.startsWith("A.") || cat.includes("ANNEX")
+                    ? "ISO 42001 — Annex A (AI controls)"
+                    : "ISO 42001 — Clauses 4-10 (AI management system)"].push(c);
+            } else if (cid.startsWith("5.") || cat.includes("ORGANIZATIONAL")) {
                 clauseMap["Clause 5 — Organizational Controls"].push(c);
             } else if (cid.startsWith("6.") || cat.includes("PEOPLE")) {
                 clauseMap["Clause 6 — People Controls"].push(c);
@@ -5319,12 +5333,89 @@ async function resetAuditeeLogo(event) {
     showToast("Auditee logo removed.", "info");
 }
 
+// ISO 42001 sessions: the Statement of Applicability card of the Report Exporter
+// tab. The Word and PDF report print the same rows (src/backend/reports/soa.py).
+// Any other framework: the card stays hidden and nothing is asked of the server.
+async function loadSoaCard(framework) {
+    const card = document.getElementById("soa-card");
+    if (!card) return;
+    if (!activeSessionId || !String(framework || "").includes("42001")) {
+        card.style.display = "none";
+        return;
+    }
+    let data = null;
+    try {
+        const res = await authFetch(`${API_BASE}/audit/soa/${encodeURIComponent(activeSessionId)}`);
+        if (res.ok) data = await res.json();
+    } catch (e) { data = null; }
+    if (!data || !data.rows) {
+        card.style.display = "none";
+        return;
+    }
+    const rows = data.rows;
+    const canEdit = !(currentUser && currentUser.role === "auditee");
+    const cell = "padding: 6px 8px; border-top: 1px solid var(--border-color); vertical-align: top;";
+    const body = rows.map(r => {
+        const why = r.assessed
+            ? `<span style="color: var(--text-muted);">Assessed in this audit</span>`
+            : `<input type="text" class="soa-reason" data-id="${escapeHtml(r.id)}" maxlength="500"
+                 value="${escapeHtml(r.reason || "")}" placeholder="Reason for leaving it out"
+                 ${canEdit ? "" : "disabled"}
+                 style="width: 100%; padding: 5px 8px; font-size: 0.76rem; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-main);">`;
+        const shown = r.assessed ? r.result : (r.reason ? "Left out" : "Not assessed");
+        const colour = r.result === "Compliant" ? "#10b981" : (r.result === "Not compliant" ? "#ef4444" : "var(--text-muted)");
+        return `<tr><td style="${cell} white-space: nowrap; font-weight: 700;">${escapeHtml(r.id)}</td>`
+            + `<td style="${cell}">${escapeHtml(r.title)}</td>`
+            + `<td style="${cell} white-space: nowrap; font-weight: 700; color: ${colour};">${escapeHtml(shown)}</td>`
+            + `<td style="${cell} min-width: 220px;">${why}</td></tr>`;
+    }).join("");
+    document.getElementById("soa-table").innerHTML =
+        `<table style="width: 100%; border-collapse: collapse; font-size: 0.78rem; color: var(--text-main);">`
+        + `<thead><tr style="text-align: left; color: var(--text-muted);"><th style="padding: 6px 8px;">Control</th>`
+        + `<th style="padding: 6px 8px;">Title</th><th style="padding: 6px 8px;">In this audit</th>`
+        + `<th style="padding: 6px 8px;">Justification</th></tr></thead><tbody>${body}</tbody></table>`;
+    const btn = document.getElementById("soa-save-btn");
+    if (btn) btn.style.display = canEdit ? "" : "none";
+    const assessed = rows.filter(r => r.assessed).length;
+    const leftOut = rows.filter(r => !r.assessed && r.reason).length;
+    document.getElementById("soa-status").textContent =
+        `${assessed} of ${rows.length} controls assessed; ${leftOut} left out with a reason.`;
+    card.style.display = "";
+}
+
+async function saveSoa() {
+    if (!activeSessionId) return;
+    const exclusions = {};
+    document.querySelectorAll("#soa-table .soa-reason").forEach(inp => {
+        const v = inp.value.trim();
+        if (v) exclusions[inp.dataset.id] = v;
+    });
+    const status = document.getElementById("soa-status");
+    try {
+        const res = await authFetch(`${API_BASE}/audit/soa/${encodeURIComponent(activeSessionId)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ exclusions })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            if (status) status.textContent = data.detail || "The reasons were not saved.";
+            return;
+        }
+        await loadSoaCard("ISO 42001");
+        if (status) status.textContent = "Saved. " + status.textContent;
+    } catch (e) {
+        if (status) status.textContent = "The reasons were not saved: the server did not answer.";
+    }
+}
+
 async function renderAuditReportPreview() {
     const container = document.getElementById("report-preview-container");
     if (!container) return;
 
     if (!activeSessionId) {
         container.innerHTML = `<div class="empty-state">No active audit session selected.</div>`;
+        loadSoaCard("");
         return;
     }
 
@@ -5341,6 +5432,7 @@ async function renderAuditReportPreview() {
         }
 
         const findings = (data.success && data.findings) ? data.findings : [];
+        loadSoaCard(data.framework);
 
         // Placeholders for an empty field. These were the firm, people, document
         // number and e-mail of a real past audit by another company, shown on

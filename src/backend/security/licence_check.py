@@ -95,12 +95,15 @@ def _normalise(framework: str) -> str:
 
     "ISO/IEC 27001:2022" -> "ISO27001"      "PQC Framework Controls" -> "PQC"
     "VAPT Framework Controls" -> "VAPT"     "SOC 2" -> "SOC2"
+    "ISO/IEC 42001:2023" -> "ISO42001"      (its own entitlement, never ISO 27001's)
     """
     raw = str(framework or "").upper()
     keep = "".join(ch for ch in raw if ch.isalnum())
-    for token in ("ISO27001", "ISO27002", "SOC2", "DPDP", "BCMS", "PQC", "VAPT", "XBOM"):
+    for token in ("ISO27001", "ISO27002", "ISO42001", "SOC2", "DPDP", "BCMS", "PQC", "VAPT", "XBOM"):
         if token in keep:
             return token
+    if "42001" in keep:                     # "ISOIEC420012023": not ISO 27001
+        return "ISO42001"
     if keep.startswith("ISO"):
         return "ISO27001"
     return keep

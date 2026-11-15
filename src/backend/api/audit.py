@@ -37,6 +37,7 @@ from src.backend.shared.file_reader import extract_text
 from src.backend.iso.search import save_document_chunks
 from src.backend.ai.client import query_llm
 from src.backend.api.login import _require_auth
+from src.backend.reports import soa as _soa
 from src.backend.security.privacy import redact_pii
 # One vocabulary for the statuses a finding can be moved to. Three layers have
 # to agree on it -- this endpoint, src/backend/iso/feedback.py, and the mirror in
@@ -2685,7 +2686,13 @@ def api_get_findings(request: Request, session_id: str, saved_only: bool = False
             u_case = uc.get("use_case", "")
             parts = u_case.split()
             cid = parts[0].upper() if parts else str(uc.get("sl"))
-            control_catalog[cid] = uc
+            # The number alone is not unique across frameworks (ISO 42001's 5.1 is
+            # not ISO 27001's 5.1): the first holder keeps it, as it did before
+            # ISO 42001 existed, and the full "5.1 Leadership and commitment"
+            # names each control exactly.
+            control_catalog.setdefault(cid, uc)
+            if u_case:
+                control_catalog[u_case.strip().upper()] = uc
             control_catalog[str(uc.get("sl"))] = uc
 
         with force_master():
@@ -5381,6 +5388,9 @@ def api_export_docx(
                 # Actual audited standard (e.g. "NIST CSF 2.0"), so report_exporter.py can
                 # replace its ISO 27001-branded reference text/clause labels accordingly.
                 "framework": report.framework or "ISO 27001",
+                # ISO 42001: the auditor's reasons for Annex A controls left out
+                # (Statement of Applicability, reports/soa.py).
+                "soa_exclusions": _soa.load_exclusions(getattr(report, "soa_json", None)),
                 # Scan-specific executive summary / tactical recommendations, when the
                 # auditor opted into AI recommendations. Absent -> the exporters keep
                 # their standard wording, so this can only ever add specificity.
@@ -5469,7 +5479,9 @@ def _chat_control_reference(message, limit=6):
     catalogue = {}
     for uc in USE_CASES:
         cid = str(uc.get("use_case") or "").split(" ")[0].upper()
-        if cid:
+        # First holder keeps a number: "8.2" in a chat question stays ISO 27001's,
+        # not ISO 42001's clause 8.2, which came later.
+        if cid and cid not in catalogue:
             expected = str(uc.get("expected") or "").strip()
             catalogue[cid] = (f"{uc['use_case']} ({uc.get('standard') or 'catalogue'})"
                               + (f". Evidence an auditor looks for: {expected}" if expected else ""))
@@ -6142,6 +6154,9 @@ def api_export_pdf(
                 # Actual audited standard (e.g. "NIST CSF 2.0"), so report_exporter.py can
                 # replace its ISO 27001-branded reference text/clause labels accordingly.
                 "framework": report.framework or "ISO 27001",
+                # ISO 42001: the auditor's reasons for Annex A controls left out
+                # (Statement of Applicability, reports/soa.py).
+                "soa_exclusions": _soa.load_exclusions(getattr(report, "soa_json", None)),
                 # Scan-specific executive summary / tactical recommendations, when the
                 # auditor opted into AI recommendations. Absent -> the exporters keep
                 # their standard wording, so this can only ever add specificity.

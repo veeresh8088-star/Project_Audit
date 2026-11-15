@@ -40,7 +40,7 @@ def test_every_control_is_sent_with_its_framework(panel):
 def test_the_counts_are_the_catalogs(panel):
     assert Counter(c["standard"] for c in panel) == {
         "ISO 27001": 93, "SOC2": 33, "XBOM": 23, "NIST CSF 2.0": 22,
-        "VAPT": 15, "DPDP": 15, "PQC": 12, "BCMS": 4}
+        "VAPT": 15, "DPDP": 15, "PQC": 12, "BCMS": 4, "ISO 42001": 65}
 
 
 @pytest.mark.parametrize("use_case,standard", [

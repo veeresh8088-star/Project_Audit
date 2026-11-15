@@ -901,7 +901,9 @@ def _build_controls_for_audit(selected_sls=None, custom_evidence=None, scoping_m
                     "expected": item.get("expected_evidence") or q_text,
                     "prompt_hint": item.get("prompt_hint") or f"Evaluate evidence for: {q_text}",
                     "severity": item.get("severity", "MEDIUM"),
-                    "standard": "ISO 27001",
+                    # ISO 42001 rows are judged as ISO 42001; every other row keeps
+                    # the "ISO 27001" this has always sent.
+                    "standard": "ISO 42001" if item.get("standard") == "ISO 42001" else "ISO 27001",
                     "recommendation": f"Establish, document, and implement procedures to satisfy {ctrl_full_label}.",
                     "evidence_location": primary_file,
                     "evidence_source_file": primary_file,

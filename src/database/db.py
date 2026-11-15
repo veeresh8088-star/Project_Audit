@@ -53,6 +53,9 @@ class AuditReport(Base):
     # VAPT sessions: one entry per scan version (date, files, hosts, counts),
     # JSON, written by the worker. See src/backend/vapt/retest.py.
     vapt_rounds_json       = Column(Text, nullable=True)
+    # ISO 42001 sessions: the auditor's reasons for Annex A controls left out of
+    # the audit, {"exclusions": {"A.4.4": "reason"}}. See src/backend/reports/soa.py.
+    soa_json               = Column(Text, nullable=True)
     assigned_auditor_id     = Column(Integer, nullable=True)
     assigned_auditor_username = Column(String(100), nullable=True, index=True)
 
