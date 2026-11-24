@@ -98,6 +98,11 @@ with, or nothing connects.
 caches baked into the app image so OCR works offline. Copy it if you will build
 images.
 
+**4. The report templates in the repo root** — `Sample report.docx` (ISO Word report)
+and `VAPT report Sample.docx` (VAPT Word/PDF report). `*.docx` is gitignored, and
+`Dockerfile.app` COPYs both, so an image build fails without them.
+Also copy `_manual_work/` and Claude's memory folder (see "Outside git" below).
+
 Then:
 
 ```bash
@@ -314,7 +319,108 @@ These cost real time on this project; don't repeat them.
 
 ---
 
-## State as of 2026-09-30 — what to continue
+## State as of 2026-11-24 — read this first
+
+**Branches.** Remote `testing`. The owner names the branches for each push; since
+November the work is on `pqc` / `dhi`, not Developer. Check `git status` and
+`git log` before trusting this list.
+
+- **`dhi`** (the working branch): `pqc`'s 0fa1d41 plus the framework lists cut to
+  ISO 27001 / ISO 42001 / VAPT / PQC in `src/frontend/index.html` (uncommitted on
+  2026-11-24). Never pushed.
+- **`pqc`**: 605de38 (PQC lead-auditor rework), e88f71a (Real-time Inventory, PQC
+  Audit Records as VAPT's, PQC Word = PDF), 0fa1d41 (ISO 42001 + Statement of
+  Applicability). `testing/pqc` is at e88f71a: 0fa1d41 is not pushed.
+- **`testing/main`** ff020ea and **`feature/vapt-retest`** 266fb09 (same tree): VAPT
+  template report, Executive Summary, OWASP 2025, the rename. No pqc/dhi work.
+- **`Developer`**: `testing/Developer` e8622cb, not synced since October. Ask first.
+- The local branch `main` (ccba02e) has diverged from `testing/main`; main's merges
+  were made in the worktree `_restructure_work/wtc_main`. Do not push local `main`.
+
+**App patch 1.1.** The owner keeps one app patch, 1.1, rebuilt under the same number
+each time (the old image and tar are deleted). Current: `aicyberauditbox-app:1.1` =
+fa7cd4a0f637 (2026-11-16) = the `dhi` working tree above. Tar:
+`Desktop\AICyberAuditBox_Builds\v1.1\aicyberauditbox-app-1.1.tar`, SHA256
+5ae01698c3042364da90912666c92a0fcc060c5c562796db647ef6ea953dda53; the `.sha256`
+holds only the hash (`apply_update.sh` keeps every hex character in the file, so a
+"hash  filename" line breaks it). Built as `Dockerfile.app.rebase` on the previous
+1.1 plus `_manual_work/patch11/Dockerfile.pymssql` (pymssql 2.4.6, installed as root
+with PYTHONUSERBASE=/home/appuser/.local, which is root-owned), because a full
+`Dockerfile.app` build writes 8-12 GB into Docker's disk and C: had 5.6 GB free. Not
+published to the registry. E2E: `_manual_work/patch11/run_e2e5.py` and
+`run_inventory_e2e.py` (the inventory harnesses against the container), logs in
+`patch11/r1116`.
+
+**Checked facts. Answer from these; do not guess.**
+
+- PQC verdicts are rule-based (`vapt/parsers/pqc_parser.py`); no AI decides them.
+  Vulnerable = public-key crypto Shor's algorithm breaks (RSA, ECC incl. X25519 and
+  Ed25519, DH, DSA): NIST IR 8547 (deprecated after 2030, disallowed after 2035),
+  replacements FIPS 203/204/205, also CNSA 2.0. Weak = classically weak (MD5, SHA-1,
+  3DES, DES, RC4, SSLv2/3, TLS 1.0/1.1, CBC): NIST SP 800-131A Rev 2, SP 800-52
+  Rev 2, RFC 8996. The severity scale is ours (role and exposure), not NIST's. The
+  AI only writes the optional "AI-tailored recommendations".
+- ISO audits: a fixed checklist per control (for 42001 `iso/controls_iso42001.py` +
+  `knowledge/iso42001_knowledge.json`), the AI reads the retrieved passages,
+  `checker.post_process` gives the verdict. Quote grounding: verbatim, else an 85%
+  fuzzy window (not 95%). Quick vs Deep (`iso/search.py`): Deep raises top_k to at
+  least 30 and uses the BGE reranker, Quick keeps the config and MiniLM; both get one
+  reflection retry; Deep adds no extra self-check.
+- Timings measured 2026-11-23 on the Azure VM (4 cores / 8 threads, 32 GB, no GPU,
+  12B Q8 on CPU) by `_manual_work/latency/measure.py`: PQC scan about 1 s (1 file,
+  or 13 files / 60 findings); discovery GitHub public repo 2.2 s, PostgreSQL 0.5 s,
+  SQL Server 0.5 s, all three 2.1 s; PDF 4.5 s / Word 2.2 s for 60 findings; lists
+  about 30 ms; AI recommendations on: 8.4 min for 7 findings; ISO 42001 2 controls
+  in Quick mode: 37 and 55 min; the 12B writes about 2.7 tokens/s alone. Measure
+  again on another machine before quoting numbers for it.
+- Real-time Inventory ("MCP" is the owner's word for it; the tool has no MCP
+  server): GitHub (a public repo needs no token; GitHub allows 60 unauthenticated
+  requests an hour, a discovery uses about 3), PostgreSQL and SQL Server (user and
+  password mandatory; Save needs the "MFA disabled" tick, Test connection does not).
+  Bitbucket / Git / SVN are listed as "later". Every `/api/inventory` call needs a
+  signed-in user (401 otherwise, checked). "Recorded" = a fact with no verdict. The
+  pg_hba note is information (it needs superuser GRANTs), not an error. Not built:
+  a credential-less network/TLS probe (of a website or a database), password-less
+  database logins (certificate, Kerberos, cloud IAM, Vault), more connectors.
+- Found, not fixed (owner to decide): an uploaded raw SQL Server key list (`sqlcmd`
+  output) in a PQC session is misread (TRIPLE_DES comes out as "DES, CRITICAL");
+  discovery reads the same keys right. `.pem` / `.crt` uploads give no PQC findings.
+  The harnesses v60/v61/v62/v63 pin old `app.js?v=` keys, v61 expects OWASP on
+  Compliant PQC findings and v63 an old Word heading: stale tests, not app bugs.
+
+**Outside git (copy them when moving machines).**
+
+- `Desktop\AICYBERAUDITBOX\_manual_work`: every harness, e2e, demo and document
+  script (patch11, demo_video, demo_guide, summit_guide, latency, inventory_live,
+  iso42001_e2e ...). They find the repo as `../audit test_box`: keep both side by side.
+- Documents in `Desktop\AICYBERAUDITBOX` (`AISecurityAuditOps_*`): AI Summit booth
+  guide, Demo Guide PQC + ISO 42001 (PDF and docx), Walkthrough videos (1080p, 4K)
+  and script, vs AC Scanner comparison, AI Audit Build Plan, ISO42001 / CERT-In AI
+  audit effort, PQC Flow Explained, PQC Sample Report, Union Bank PQC RFP comparison.
+  On the Desktop itself: user manual, registry runbook, VAPT parser support.
+- Demo server: `_manual_work/demo_video/run` on :8020 (SQLite, `demo_creds.json`;
+  the start command is on page 1 of the demo guide). Demo databases `inv_pg_test`
+  (15499) and `inv_mssql_test` (15433) are Docker containers made by
+  `_manual_work/inventory_live/setup_pg.py` / `setup_mssql.py` (made-up data; random
+  passwords, new on every setup run, in `pg_creds.json` / `mssql_creds.json`).
+- Claude's memory: `%USERPROFILE%\.claude\projects\<project path>\memory\`.
+
+**Working with the owner.**
+
+- Chat answers short; "tell in 2 lines" means two lines. Documents: plain typed look
+  (Calibri, Table Grid), PDF and docx on the Desktop; "brief" content means detailed
+  and point-wise.
+- Explain a plan in plain words with an example and get an OK before building;
+  report bugs before fixing them.
+- Claim only what was checked; say what was not.
+- Never touch the owner's :8000 app or its database. Every full pytest run:
+  `--ignore=dev_only/tests/test_session_lifecycle_api.py
+  --ignore=dev_only/tests/test_e2e_live_audit.py` (both write to whatever runs on :8000).
+- Auditors may register auditor accounts themselves; do not propose admin approval.
+
+---
+
+## State as of 2026-09-30 (older; not rechecked since)
 
 **Branches** (all pushed to `testing`; customer versions are now 1.x: app
 1.2.4, llm 1.1 → 1.2, shakthidb 1.1 on Artifact Registry):
