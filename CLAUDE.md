@@ -325,12 +325,12 @@ These cost real time on this project; don't repeat them.
 November the work is on `pqc` / `dhi`, not Developer. Check `git status` and
 `git log` before trusting this list.
 
-- **`dhi`** (the working branch): `pqc`'s 0fa1d41 plus the framework lists cut to
-  ISO 27001 / ISO 42001 / VAPT / PQC in `src/frontend/index.html` (uncommitted on
-  2026-11-24). Never pushed.
+- **`dhi`** (the working branch): `pqc`'s 0fa1d41, then 4c07a4c (the framework lists
+  cut to ISO 27001 / ISO 42001 / VAPT / PQC in `src/frontend/index.html`) and this
+  CLAUDE.md. Pushed to `testing/dhi` on 2026-11-24.
 - **`pqc`**: 605de38 (PQC lead-auditor rework), e88f71a (Real-time Inventory, PQC
   Audit Records as VAPT's, PQC Word = PDF), 0fa1d41 (ISO 42001 + Statement of
-  Applicability). `testing/pqc` is at e88f71a: 0fa1d41 is not pushed.
+  Applicability). Pushed to `testing/pqc` (0fa1d41) on 2026-11-24.
 - **`testing/main`** ff020ea and **`feature/vapt-retest`** 266fb09 (same tree): VAPT
   template report, Executive Summary, OWASP 2025, the rename. No pqc/dhi work.
 - **`Developer`**: `testing/Developer` e8622cb, not synced since October. Ask first.
