@@ -142,7 +142,7 @@ def severity_sort_key(item):
 # display name for report body text ("...ISMS under SOC 2 Type II Standard..." instead
 # of the literal short code).
 _FRAMEWORK_DISPLAY_NAMES = {
-    "SOC2": "SOC 2 Type II", "DPDP": "DPDP / GDPR",
+    "SOC2": "SOC 2 Type II", "DPDP": "DPDP Act 2023",
     "BCMS": "ISO 22301 BCMS", "XBOM": "X-BOM / SBOM",
     "ISO 42001": "ISO/IEC 42001:2023 AI Management System",
 }
@@ -2364,10 +2364,11 @@ _PQC_COVERAGE_NOTE = (
     "Each control's audit questions, answered from the evidence that was uploaded. 'Not evidenced' "
     "means nothing was uploaded for the control; 'Manual review' is a governance document the "
     "scanner does not judge.")
-_PQC_CBOM_NOTE = ("The Cryptographic Bill of Materials (CBOM) lists all discovered cryptographic assets, "
-                  "their algorithms, protocols, and post-quantum readiness status.")
-_PQC_QBOM_NOTE = ("The QBOM maps each discovered algorithm to its quantum readiness status, risk band, "
-                  "and business priority to support migration planning.")
+_PQC_CBOM_NOTE = ("The Cryptographic Bill of Materials (CBOM) lists every algorithm found in the evidence, the "
+                  "asset it was found on, what it is used for there, and its post-quantum readiness status.")
+_PQC_QBOM_NOTE = ("The QBOM maps each discovered algorithm to its quantum readiness status, risk score, risk band "
+                  "and business priority to support migration planning. Severity rates the algorithm in its role; "
+                  "the risk score (0-100) and band also weigh the asset's business impact, so the two can differ.")
 _PQC_DEP_NOTE = ("Assets below have downstream dependencies that are also quantum-vulnerable. "
                  "Migration must follow the dependency chain from leaf nodes upward.")
 _PQC_OEM_LEAD = ("The post-quantum readiness stated by the vendors of products named in the evidence, as of the date "
@@ -2398,7 +2399,7 @@ _PQC_DISCLAIMER = (
     "cryptographic assets immediately regardless of quantum computing timelines.")
 _PQC_END_LINE = "*** End of PQC Readiness Assessment Report ***"
 _PQC_TIER_ORDER = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
-_PQC_CBOM_HEADERS = ["Asset Category", "Asset", "CA Algorithm", "Key Algorithm",
+_PQC_CBOM_HEADERS = ["Asset Category", "Asset", "Algorithm", "Used For",
                      "Protocol", "Quantum Status", "Exposure", "Port", "Environment", "Severity"]
 _PQC_QBOM_HEADERS = ["Asset", "Algorithm (Detected)", "Quantum Status",
                      "Risk Score", "Risk Band", "Business Priority", "OEM Readiness"]
@@ -2495,7 +2496,7 @@ def _pqc_summary_text(data, client, metadata):
     narr = (metadata or {}).get("report_narrative") or {}
     overview = str(narr.get("overview") or "").strip()
     n = data["n_assets"]
-    return (f"AISecurityAuditOps performed a comprehensive Post-Quantum Cryptography (PQC) Readiness "
+    return (f"AISecurityAuditOps performed a Post-Quantum Cryptography (PQC) Readiness "
             f"Assessment on the cryptographic infrastructure of {client}. "
             f"The assessment identified {len(data['vuln'])} quantum-vulnerable, {len(data['weak'])} "
             f"classically-weak, and {len(data['safe'])} quantum-safe algorithm instances across "
@@ -2538,12 +2539,53 @@ def _pqc_coverage_row(row, clean):
     return [clean(row["control"]), clean(row["label"]), clean(qa), clean(f"{row['status']}\n{row['result']}")]
 
 
+def _pqc_algorithm(f):
+    """The algorithm a finding is about: its signature/certificate or key-exchange algorithm, else the
+    name its title gives after "Detected:" / "Confirmed:" (ciphers, MACs, hashes, readiness gaps)."""
+    algo = str(f.get("ca_algorithm") or f.get("key_algorithm") or "").strip()
+    if algo:
+        return algo
+    title = str(f.get("control_name") or f.get("title") or "")
+    if title.startswith("PQC Readiness Gap"):       # "...: MySQL TLS - post-quantum key exchange not evidenced"
+        gap = title.split(" - ", 1)[1].strip() if " - " in title else ""
+        return gap[:1].upper() + gap[1:] if gap else "Post-quantum key exchange not evidenced"
+    return title.split(":", 1)[1].strip() if ":" in title else title
+
+
+def _pqc_algorithm_use(f):
+    """What the algorithm does on the asset, as the scanner classified it."""
+    if str(f.get("ca_algorithm") or "").strip():
+        return "Signature / certificate"
+    if str(f.get("key_algorithm") or "").strip():
+        return "Key exchange"
+    if str(f.get("control_name") or f.get("title") or "").startswith("PQC Readiness Gap"):
+        return "TLS configuration"
+    return "Cipher / MAC / hash"
+
+
+def _pqc_scope_text(data):
+    """The scope: what this assessment actually read, by asset category and asset."""
+    by_cat = {}
+    for f in data["pqc"]:
+        cat = str(f.get("asset_category") or "Other")
+        by_cat.setdefault(cat, set()).add(str(f.get("asset_name") or f.get("target") or "-"))
+    lines = "\n".join(f"  * {c}: {', '.join(sorted(a))}" for c, a in sorted(by_cat.items()))
+    return ("This report covers the Post-Quantum Cryptography (PQC) Readiness Assessment of the "
+            "cryptographic configuration evidence provided for this assessment. The assets assessed, by "
+            "category:\n" + lines + "\n\n"
+            "Findings are limited to what this evidence states. Assets, keys and services for which no "
+            "evidence was provided are outside this assessment.\n\n"
+            "Algorithms are evaluated against NIST Post-Quantum Cryptography standards (FIPS 203 ML-KEM, "
+            "FIPS 204 ML-DSA, FIPS 205 SLH-DSA) and classified as VULNERABLE (quantum-breakable by "
+            "Shor's algorithm), WEAK (classically deprecated), or SAFE (quantum-resistant).")
+
+
 def _pqc_cbom_row(f, clean, cut):
     cat = str(f.get("asset_category") or "Unknown")
     proto_val = str(f.get("protocol_version") or "").strip()
     proto_clean = re.sub(r'\s*\([^)]*\)', '', proto_val).strip()
-    return [clean(cut(cat, 20)), clean(cut(str(f.get("asset_name") or ""), 22)), clean(cut(str(f.get("ca_algorithm") or ""), 18)),
-            clean(cut(str(f.get("key_algorithm") or ""), 18)), clean(cut(proto_clean or proto_val, 20)),
+    return [clean(cut(cat, 30)), clean(cut(str(f.get("asset_name") or ""), 60)), clean(cut(_pqc_algorithm(f), 70)),
+            clean(_pqc_algorithm_use(f)), clean(cut(proto_clean or proto_val, 30)),
             clean(cut(_pqc_qs(f), 18)), clean(cut(str(f.get("exposure_context") or ""), 15)),
             clean(cut(str(f.get("port") or ""), 8)), clean(cut(str(f.get("environment") or ""), 16)),
             clean(cut(str(_pqc_severity_word(f.get("severity"))), 12))]
@@ -2551,10 +2593,9 @@ def _pqc_cbom_row(f, clean, cut):
 
 def _pqc_qbom_row(f, clean, cut):
     rs = f.get("risk_score")
-    algo = (f.get("ca_algorithm") or f.get("key_algorithm") or f.get("protocol_version") or f.get("control_name") or "")
-    return [clean(cut(str(f.get("asset_name") or ""), 28)), clean(cut(str(algo), 32)), clean(cut(_pqc_qs(f), 22)),
+    return [clean(cut(str(f.get("asset_name") or ""), 60)), clean(cut(_pqc_algorithm(f), 70)), clean(cut(_pqc_qs(f), 22)),
             str(rs) if rs is not None else "-", clean(cut(str(f.get("risk_band") or "").upper(), 18)),
-            clean(cut(_priority_shown(f), 22)), clean(cut(str(f.get("oem_readiness_status") or ""), 20))]
+            clean(cut(_priority_shown(f), 22)), clean(cut(str(f.get("oem_readiness_status") or ""), 60))]
 
 
 def _pqc_detail(f, idx, clean, cut):
@@ -2817,7 +2858,7 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
     draw_section_banner("SCOPE OF ASSESSMENT")
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(*BODY_TEXT)
-    pdf.multi_cell(0, 4.5, clean_text(_PQC_SCOPE_TEXT), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.multi_cell(0, 4.5, clean_text(_pqc_scope_text(data)), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
 
     # ══════════════════════════════════════════════════════════════
     # PAGE 3: EXECUTIVE SUMMARY
@@ -3605,7 +3646,7 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
     for lbl, val in _pqc_version_rows(brand, status, clean):
         row(vc, [lbl, val], 8.5, {0: "lbl"})
     heading("SCOPE OF ASSESSMENT", new_page=False, before=6)
-    para(clean(_PQC_SCOPE_TEXT), line_mm=4.5)
+    para(clean(_pqc_scope_text(data)), line_mm=4.5)
 
     # ── 1. Executive summary ──────────────────────────────────────────────
     heading("1. EXECUTIVE SUMMARY")

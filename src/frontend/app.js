@@ -3106,7 +3106,7 @@ async function loadFrameworkControls() {
             "VAPT Framework Controls": [],
             "NIST CSF 2.0 Core Controls": [],
             "SOC 2 Type II Controls": [],
-            "DPDP / GDPR Privacy Controls": [],
+            "DPDP Act 2023 Controls": [],
             "ISO 22301 BCMS Controls": [],
             "X-BOM / SBOM Controls": [],
             "PQC Framework Controls": [],
@@ -3139,7 +3139,7 @@ async function loadFrameworkControls() {
             } else if (cat.includes("SOC") || cid.startsWith("CC")) {
                 clauseMap["SOC 2 Type II Controls"].push(c);
             } else if (cat.includes("DPDP") || cat.includes("GDPR")) {
-                clauseMap["DPDP / GDPR Privacy Controls"].push(c);
+                clauseMap["DPDP Act 2023 Controls"].push(c);
             } else if (cat.includes("BCMS") || cat.includes("BUSINESS CONTINUITY")) {
                 clauseMap["ISO 22301 BCMS Controls"].push(c);
             } else if (cat.includes("X-BOM") || cat.includes("SBOM")) {

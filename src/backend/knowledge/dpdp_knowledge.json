@@ -1,0 +1,193 @@
+{
+  "DPDP-1": {
+    "sub_questions": [
+      "Is every processing activity of personal data tied to a stated, lawful purpose?",
+      "For each activity, is the ground recorded: the Data Principal's consent, or a legitimate use under Section 7?",
+      "Is personal data processed only in digital form, or digitised later, as the Act covers?"
+    ],
+    "remediation_guidance": "Record each processing activity with its lawful purpose and its ground (consent or a Section 7 legitimate use), and stop any processing that has neither."
+  },
+  "DPDP-2": {
+    "sub_questions": [
+      "Is a consent notice given before or when consent is requested, separate from other terms?",
+      "Does it itemise the personal data and state the specific purpose of processing?",
+      "Does it explain how to withdraw consent, how to exercise rights and how to complain to the Data Protection Board?",
+      "Is it in clear and plain language that a Data Principal can understand on its own?"
+    ],
+    "remediation_guidance": "Issue a standalone consent notice in plain language itemising the data and the specific purpose, with the ways to withdraw consent, exercise rights and complain to the Data Protection Board."
+  },
+  "DPDP-3": {
+    "sub_questions": [
+      "Is consent given by a clear affirmative action (no pre-ticked boxes or silence)?",
+      "Is consent specific to a purpose and limited to the personal data needed for it?",
+      "Are consent records kept per Data Principal: who consented, when, to which notice and purpose?",
+      "Is consent free and unconditional, not bundled with unrelated terms?"
+    ],
+    "remediation_guidance": "Capture consent by a clear affirmative action for each specific purpose, collect only the data needed, and keep retrievable consent records per Data Principal."
+  },
+  "DPDP-4": {
+    "sub_questions": [
+      "Can a Data Principal withdraw consent as easily as it was given (same channel, same effort)?",
+      "After withdrawal, does processing stop within a reasonable time, also at Data Processors?",
+      "Is the consequence of withdrawal explained, and are withdrawals recorded?"
+    ],
+    "remediation_guidance": "Provide a withdrawal option as easy as giving consent, stop processing (including at processors) after withdrawal, and record each withdrawal."
+  },
+  "DPDP-5": {
+    "sub_questions": [
+      "Does the organisation use a Consent Manager to collect or manage consent?",
+      "If so, is the Consent Manager registered with the Data Protection Board?",
+      "Are consents and withdrawals received through the Consent Manager honoured and recorded?"
+    ],
+    "remediation_guidance": "Where a Consent Manager is used, confirm it is registered with the Data Protection Board and that consents and withdrawals through it are honoured; mark this control not applicable otherwise."
+  },
+  "DPDP-6": {
+    "sub_questions": [
+      "Is each processing activity done without consent mapped to a specific legitimate use in Section 7?",
+      "Is the scope of each such use documented and kept to what the use requires?",
+      "Where data was given voluntarily for a specified purpose, is it used only for that purpose?"
+    ],
+    "remediation_guidance": "Document each processing activity carried out without consent against the Section 7 legitimate use it relies on, and keep the processing within that use."
+  },
+  "DPDP-7": {
+    "sub_questions": [
+      "Is there an approved privacy / data protection policy covering the DPDP Act?",
+      "Are named owners responsible for DPDP compliance, including processing done by processors?",
+      "Is there a record of processing activities (data, purpose, ground, systems, processors, retention)?",
+      "Is staff trained on handling personal data?"
+    ],
+    "remediation_guidance": "Approve a DPDP privacy policy, assign compliance owners, maintain a record of processing activities and train staff who handle personal data."
+  },
+  "DPDP-8": {
+    "sub_questions": [
+      "Is there a list of all Data Processors that process personal data on the organisation's behalf?",
+      "Is a valid contract in place with each, limiting processing to the organisation's instructions?",
+      "Do the contracts require security safeguards, breach reporting to the organisation and deletion at the end of service?"
+    ],
+    "remediation_guidance": "Put a valid contract in place with every Data Processor binding it to the organisation's instructions, security safeguards, breach reporting and erasure, and keep a list of processors."
+  },
+  "DPDP-9": {
+    "sub_questions": [
+      "Where personal data is used to make a decision about the Data Principal, is its accuracy and completeness checked?",
+      "Where personal data is disclosed to another Data Fiduciary, is it accurate and consistent?",
+      "Can Data Principals' updates be applied to every system that uses the data?"
+    ],
+    "remediation_guidance": "Validate the accuracy and completeness of personal data used for decisions or disclosed to other fiduciaries, and propagate updates to every system that uses it."
+  },
+  "DPDP-10": {
+    "sub_questions": [
+      "Is personal data protected by encryption, masking, obfuscation or tokenisation?",
+      "Is access to personal data restricted to authorised people and systems (access control)?",
+      "Is access to personal data logged and monitored, with logs kept for at least one year?",
+      "Are backups or other measures in place to keep personal data available after an incident?",
+      "Do processor contracts require the same safeguards?"
+    ],
+    "remediation_guidance": "Apply encryption or masking, restrict and log access to personal data (keeping logs at least one year), maintain backups, and require the same safeguards from processors."
+  },
+  "DPDP-11": {
+    "sub_questions": [
+      "Is there a documented personal data breach response procedure?",
+      "Does it inform each affected Data Principal without delay, in plain language: what happened, likely impact, steps taken, what they can do, and a contact?",
+      "Does it inform the Data Protection Board without delay and send a detailed report within 72 hours?",
+      "Are breaches and the intimations sent recorded?"
+    ],
+    "remediation_guidance": "Adopt a breach procedure that informs affected Data Principals without delay with the required content, informs the Data Protection Board without delay with a detailed report within 72 hours, and records every breach."
+  },
+  "DPDP-12": {
+    "sub_questions": [
+      "Is there a retention schedule stating how long each category of personal data is kept and why?",
+      "Is personal data erased once consent is withdrawn or the purpose is served, unless a law requires retention?",
+      "Are Data Processors required to erase the data too?",
+      "Does the organisation know which Third Schedule time limits apply to its class, if any?"
+    ],
+    "remediation_guidance": "Adopt a retention schedule, erase personal data (also at processors) when consent is withdrawn or the purpose is served unless law requires retention, and apply the Third Schedule limits where relevant."
+  },
+  "DPDP-13": {
+    "sub_questions": [
+      "Is the business contact of a Data Protection Officer or designated person published on the website or app?",
+      "Is this contact given in responses to Data Principals' questions?",
+      "Does the person actually answer questions about personal data processing?"
+    ],
+    "remediation_guidance": "Publish prominently the business contact of the DPO or a designated person who answers Data Principals' questions, and include it in every response."
+  },
+  "DPDP-14": {
+    "sub_questions": [
+      "Is there a published, accessible way for Data Principals to raise grievances?",
+      "Are grievances recorded and answered within the set period, at most ninety days?",
+      "Is the grievance route explained before a Data Principal approaches the Board?"
+    ],
+    "remediation_guidance": "Publish a grievance redressal mechanism, record grievances and answer each within the prescribed period of at most ninety days."
+  },
+  "DPDP-15": {
+    "sub_questions": [
+      "Does the organisation know whether it processes children's personal data (under 18)?",
+      "Is verifiable consent of a parent or lawful guardian obtained, with age and identity checks?",
+      "Are children excluded from tracking, behavioural monitoring and targeted advertising?",
+      "Where an exemption is relied on (for example health or education services), is it documented?"
+    ],
+    "remediation_guidance": "Identify processing of children's data, obtain verifiable parental consent with age and identity checks, and stop tracking, behavioural monitoring and targeted advertising directed at children."
+  },
+  "DPDP-16": {
+    "sub_questions": [
+      "Is there a process for persons with disability who cannot decide even with support?",
+      "Is consent taken from the lawful guardian, and is the guardianship verified?"
+    ],
+    "remediation_guidance": "Obtain consent from the verified lawful guardian for a person with disability who cannot decide even with support, and keep the verification record."
+  },
+  "DPDP-17": {
+    "sub_questions": [
+      "Is there a register of personal data transferred outside India: data, destination, recipient?",
+      "Are transfers checked against countries restricted by the Central Government?",
+      "Are sector rules (for example RBI data localisation) on keeping data in India followed?"
+    ],
+    "remediation_guidance": "Keep a register of cross-border transfers and check each against Central Government restrictions and sector localisation rules before transferring."
+  },
+  "DPDP-18": {
+    "sub_questions": [
+      "Can a Data Principal request a summary of their personal data and the processing done?",
+      "Does the response name the fiduciaries and processors the data was shared with?",
+      "Are access requests recorded and answered within the prescribed period?"
+    ],
+    "remediation_guidance": "Provide a request process giving Data Principals a summary of their data, the processing done and the recipients, answered within the prescribed period."
+  },
+  "DPDP-19": {
+    "sub_questions": [
+      "Can a Data Principal request correction, completion, updating or erasure of their data?",
+      "Are such requests acted on, and recorded, within the prescribed period (at most 90 days)?",
+      "Where erasure is refused because a law requires retention, is the reason recorded and told to the Data Principal?"
+    ],
+    "remediation_guidance": "Provide a process to correct, complete, update or erase personal data on request, act on it within the prescribed period, and record each request and outcome."
+  },
+  "DPDP-20": {
+    "sub_questions": [
+      "Can a Data Principal nominate another person to exercise their rights in case of death or incapacity?",
+      "Are nominations recorded and honoured?"
+    ],
+    "remediation_guidance": "Offer Data Principals a way to nominate a person to exercise their rights, and record and honour nominations."
+  },
+  "DPDP-21": {
+    "sub_questions": [
+      "Has the organisation been notified as a Significant Data Fiduciary? If not, this control is not applicable.",
+      "Is a Data Protection Officer appointed who is based in India?",
+      "Does the DPO report to the Board of Directors or governing body, and is the DPO's contact published?"
+    ],
+    "remediation_guidance": "If notified as a Significant Data Fiduciary, appoint a Data Protection Officer based in India who reports to the board, and publish the DPO's contact."
+  },
+  "DPDP-22": {
+    "sub_questions": [
+      "Has the organisation been notified as a Significant Data Fiduciary? If not, this control is not applicable.",
+      "Is an independent data auditor appointed, and is a data audit carried out every twelve months?",
+      "Are significant observations of the audit reported to the Data Protection Board?"
+    ],
+    "remediation_guidance": "If notified as a Significant Data Fiduciary, appoint an independent data auditor, audit every twelve months and report significant observations to the Board."
+  },
+  "DPDP-23": {
+    "sub_questions": [
+      "Has the organisation been notified as a Significant Data Fiduciary? If not, this control is not applicable.",
+      "Is a Data Protection Impact Assessment carried out every twelve months?",
+      "Is algorithmic software checked so it does not risk Data Principals' rights?",
+      "Are any Central Government directions to keep specified personal data in India followed?"
+    ],
+    "remediation_guidance": "If notified as a Significant Data Fiduciary, carry out a DPIA every twelve months, check algorithmic software for risks to Data Principals' rights, and follow localisation directions."
+  }
+}

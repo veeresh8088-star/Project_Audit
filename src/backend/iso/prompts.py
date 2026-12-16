@@ -460,7 +460,7 @@ class NativeOllamaChain:
         # `standard` so app.js's category filters keep working -- expand it to a readable
         # display name here so the persona line doesn't read "specializing in XBOM".
         _framework_display_names = {
-            "SOC2": "SOC 2 Type II", "DPDP": "DPDP / GDPR",
+            "SOC2": "SOC 2 Type II", "DPDP": "DPDP Act 2023 (India's Digital Personal Data Protection Act and Rules 2025)",
             "BCMS": "ISO 22301 BCMS", "XBOM": "X-BOM / SBOM",
             "PQC": "Post-Quantum Cryptography (PQC) Readiness",
             "ISO 42001": "ISO/IEC 42001:2023 AI Management System",

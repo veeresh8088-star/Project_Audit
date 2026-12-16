@@ -78,7 +78,7 @@ def test_every_framework_is_represented():
     assert set(_FRAMEWORKS) == {
         "BCMS", "DPDP", "ISO27001", "ISO42001", "NIST-CSF", "PQC", "SOC2", "VAPT", "XBOM"
     }
-    assert len(_ALL) == 282
+    assert len(_ALL) == 290      # 2026-12-14: DPDP 15 -> 23 (the Act and Rules)
 
 
 @pytest.mark.parametrize("framework", _FRAMEWORKS)
