@@ -57,10 +57,10 @@ def test_iso42001_has_27_clause_requirements_and_38_annex_a_controls():
 
 
 def test_other_frameworks_keep_their_controls():
-    counts = {s: len(_std(s)) for s in ("ISO 27001", "SOC2", "XBOM", "NIST CSF 2.0", "VAPT", "DPDP", "PQC", "BCMS")}
+    counts = {s: len(_std(s)) for s in ("ISO 27001", "SOC2", "XBOM", "NIST CSF 2.0", "VAPT", "PQC", "BCMS")}
     assert counts == {"ISO 27001": 93, "SOC2": 33, "XBOM": 23, "NIST CSF 2.0": 22,
-                      "VAPT": 15, "DPDP": 15, "PQC": 12, "BCMS": 4}
-    assert USE_CASES[:217] == [u for u in USE_CASES if u["standard"] != "ISO 42001"]
+                      "VAPT": 15, "PQC": 12, "BCMS": 4}
+    assert USE_CASES[:202] == [u for u in USE_CASES if u["standard"] != "ISO 42001"]
 
 
 def test_sl_numbers_stay_unique_and_iso42001_comes_after_the_rest():

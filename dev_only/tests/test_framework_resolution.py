@@ -76,9 +76,9 @@ def test_every_framework_is_represented():
     """Guards the parametrised tests below: if a framework is dropped from
     USE_CASES its coverage would vanish silently rather than fail."""
     assert set(_FRAMEWORKS) == {
-        "BCMS", "DPDP", "ISO27001", "ISO42001", "NIST-CSF", "PQC", "SOC2", "VAPT", "XBOM"
+        "BCMS", "ISO27001", "ISO42001", "NIST-CSF", "PQC", "SOC2", "VAPT", "XBOM"
     }
-    assert len(_ALL) == 282
+    assert len(_ALL) == 267
 
 
 @pytest.mark.parametrize("framework", _FRAMEWORKS)
@@ -129,7 +129,6 @@ def test_control_ids_are_unique():
 
 
 @pytest.mark.parametrize("raw,expected_prefix", [
-    ("DPDP-3", "DPDP-3"), ("dpdp 3", "DPDP-3"), ("DPDP - 3", "DPDP-3"),
     ("PQC-5", "PQC-5"), ("pqc5", "PQC-5"),
     ("XBOM-7", "XBOM-7"), ("BCMS-2", "BCMS-2"),
     ("VAPT-3", "VAPT-3"), ("vapt 3", "VAPT-3"),

@@ -41,9 +41,9 @@ def test_the_word_report_names_each_algorithm():
     d = Document(io.BytesIO(rx.export_docx_report("t", [dict(f) for f in FINDINGS], [], "FINAL", audit_type="pqc")))
     qbom = next(t for t in d.tables if [c.text.strip() for c in t.rows[0].cells] == rx._PQC_QBOM_HEADERS)
     algos = [r.cells[1].text.strip() for r in qbom.rows[1:]]
-    assert algos == [f["control_name"] for f in FINDINGS]
-    assert [a.split(": ", 1)[1] for a in algos] == ["Curve25519 / X25519", "SHA-1", "X25519MLKEM768",
-                                                    "ML-DSA-65 (Dilithium3)"]
+    # The algorithm itself, not the finding's title (2026-12-08: the column read
+    # "Quantum-Vulnerable Algorithm Detected: ..." or a protocol version).
+    assert algos == ["Curve25519 / X25519", "SHA-1", "X25519MLKEM768", "ML-DSA-65 (Dilithium3)"]
 
 
 def test_the_pdf_export_keeps_a_pqc_sessions_quantum_safe_findings():
