@@ -607,6 +607,9 @@ class InventoryAsset(Base):
     username      = Column(String(200), nullable=True)     # service account (databases)
     secret_enc    = Column(Text, nullable=True)            # token or password, encrypted (inventory/secrets.py)
     mfa_disabled  = Column(Boolean, default=False)         # the account is a service account without MFA
+    path          = Column(Text, nullable=True)            # a folder in a repository, or a config path
+    type_label    = Column(String(200), nullable=True)     # what an "Other ..." asset is, as typed
+    details_json  = Column(Text, nullable=True)            # vendor, model, version, ... (inventory/asset_types.py)
     created_by    = Column(String(100), nullable=True)
     created_at    = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     updated_at    = Column(DateTime, nullable=True)
@@ -955,6 +958,7 @@ def reconcile_schemas(engine):
         "token_usage_logs", "admin_audit_logs",
         "audit_checkpoints",   # ← per-control checkpoint columns
         "vapt_suppressions",   # reason / comment of a thrown-out VAPT finding
+        "inventory_assets",    # path / type_label / details_json (2026-12-16)
     ]
     
     # We want to check columns for each table

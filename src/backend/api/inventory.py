@@ -13,25 +13,33 @@ api/audit.py's /start. Discovery is framework-selective: only a PQC session can
 discover (inventory/profiles.py).
 """
 import json
+import logging
 import re
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
+from pydantic import BaseModel, Field, ValidationError
 
 from src.backend.api.login import _require_auth
 from src.backend.inventory import catalog as cat
-from src.backend.inventory import jobs, secrets
+from src.backend.inventory import asset_types, importer, jobs, secrets
 from src.backend.inventory.collectors import CollectorError, for_source
 from src.backend.inventory.profiles import profile_for
 from src.database.db import (SessionLocal, force_master, AuditReport, EvidenceFile, InventoryAsset,
                              InventoryDiscovery, InventorySchedule, InventorySource)
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
+_log = logging.getLogger(__name__)
 
 _HOST_RE = re.compile(r"^[A-Za-z0-9.\-:\[\]_]{1,253}$")
 _BRANCH_RE = re.compile(r"^[\w./\-]{1,200}$")
+# A repository or service address: a URL with a scheme, or git's user@host:path.
+_URL_RE = re.compile(r"^(?:(?:https?|ssh|git|svn|svn\+ssh)://\S{1,490}|[\w.\-]{1,64}@[\w.\-]{1,253}:\S{1,400})$")
 _NAME_MAX = 120
 
 
@@ -79,11 +87,16 @@ def _visible_assets(db, session_id: Optional[str]) -> List[InventoryAsset]:
     return q.order_by(InventoryAsset.scope.desc(), InventoryAsset.id).all()
 
 
+def _details(a) -> Dict[str, str]:
+    try:
+        return json.loads(getattr(a, "details_json", None) or "{}") or {}
+    except ValueError:
+        return {}
+
+
 def _location(a, source_code: str) -> str:
-    if source_code == "github":
-        url = re.sub(r"^https?://", "", a.url or "")
-        return f"{url} · {a.branch or 'default branch'}"
-    return f"{a.host}:{a.port}/{a.database_name or ''}"
+    return asset_types.location(source_code, a.url, a.branch, getattr(a, "path", None), a.host, a.port,
+                                a.database_name, getattr(a, "type_label", None), _details(a))
 
 
 def _asset_view(db, a, sources: dict, cats: dict, discovery: dict, user: dict) -> dict:
@@ -93,7 +106,10 @@ def _asset_view(db, a, sources: dict, cats: dict, discovery: dict, user: dict) -
     return {
         "id": a.id, "name": a.name, "scope": a.scope, "session_id": a.session_id,
         "category": c.code if c else "", "category_label": c.label if c else "",
-        "source": src.code if src else "", "source_label": src.label if src else "",
+        "source": src.code if src else "",
+        "source_label": (src.label if src else "") + (f" · {a.type_label}" if getattr(a, "type_label", None) else ""),
+        "type_label": getattr(a, "type_label", None) or "", "path": getattr(a, "path", None) or "",
+        "details": _details(a), "reader": bool(src and for_source(src.code)),
         "url": a.url, "branch": a.branch, "host": a.host, "port": a.port, "database": a.database_name,
         "username": a.username, "has_secret": bool(a.secret_enc), "mfa_disabled": bool(a.mfa_disabled),
         "location": _location(a, src.code if src else ""), "created_by": a.created_by,
@@ -135,51 +151,118 @@ class AssetIn(BaseModel):
     port: Optional[int] = None
     database: Optional[str] = None
     username: Optional[str] = None
-    secret: Optional[str] = Field(None, max_length=4096)
+    secret: Optional[str] = Field(None, max_length=8192)      # an SSH key or a cloud JSON key fits
     mfa_disabled: bool = False
+    path: Optional[str] = None
+    type_label: Optional[str] = None
+    details: Optional[Dict[str, Optional[str]]] = None         # vendor, model, version, ... (asset_types)
 
 
 def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
+    """(source row, the asset's columns) from what was typed; 400 with the reason otherwise.
+
+    Every type of inventory/asset_types.py can be saved. A type with a reader needs
+    what the reader logs in with (GitHub: a valid repository URL; PostgreSQL and
+    SQL Server: host, user, password, the MFA tick). A type without one needs its
+    fields marked required; a login it is given is stored, encrypted, for later.
+    """
     from src.backend.security.clean_text import clean_safe_text
     src = cat.source_row(db, body.source)
     if src is None:
-        raise HTTPException(status_code=400, detail="Unknown asset source.")
+        raise HTTPException(status_code=400, detail="Unknown asset type.")
     if not src.enabled:
-        raise HTTPException(status_code=400, detail=f"{src.label} is not available yet.")
+        raise HTTPException(status_code=400, detail=f"{src.label} is turned off on this appliance.")
+    spec = asset_types.spec(src.code) or {"fields": [], "login": "password"}
+    labels = {f["key"]: f["label"] for f in spec["fields"]}
+    required = {f["key"] for f in spec["fields"] if f["required"]}
+    reader = for_source(src.code) is not None
+
+    def clean(value, what, limit):
+        try:
+            return clean_safe_text(value, what, limit) or None
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    def need(key, value):
+        if key in required and not value:
+            if key == "type_label":
+                raise HTTPException(status_code=400, detail="Say what the asset is ('What it is', e.g. SCADA gateway).")
+            label = re.sub(r"\s*\(optional\)$", "", labels[key])
+            raise HTTPException(status_code=400, detail=f"Enter the {label[0].lower() + label[1:]}.")
+
     try:
         name = clean_safe_text(body.name, "The asset name", _NAME_MAX, required=True)
-        db_name = clean_safe_text(body.database, "The database name", 200)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     fields = {"name": name, "source_id": src.id, "category_id": src.category_id,
               "url": None, "branch": None, "host": None, "port": None, "database_name": None, "username": None,
-              "mfa_disabled": bool(body.mfa_disabled)}
-    if src.code == "github":
-        from src.backend.inventory.collectors.github import parse_repo_url
-        try:
-            parse_repo_url(body.url or "")
-        except CollectorError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
+              "path": None, "type_label": None, "details_json": None, "mfa_disabled": bool(body.mfa_disabled)}
+
+    if "type_label" in labels:
+        fields["type_label"] = clean(body.type_label, "What it is", _NAME_MAX)
+        need("type_label", fields["type_label"])
+    if "url" in labels:
+        url = (body.url or "").strip()
+        if src.code == "github":
+            from src.backend.inventory.collectors.github import parse_repo_url
+            try:
+                parse_repo_url(url)
+            except CollectorError as exc:
+                raise HTTPException(status_code=400, detail=str(exc))
+        elif url and (len(url) > 500 or not _URL_RE.match(url)):
+            raise HTTPException(status_code=400, detail=(
+                f"Enter the {labels['url'].lower()} as https://..., ssh://... or user@host:path."))
+        need("url", url)
+        fields["url"] = url or None
+    if "branch" in labels:
         branch = (body.branch or "").strip()
         if branch and not _BRANCH_RE.match(branch):
             raise HTTPException(status_code=400, detail="The branch name has characters a branch cannot have.")
-        fields.update(url=(body.url or "").strip(), branch=branch or None, mfa_disabled=False)
-    else:
+        fields["branch"] = branch or None
+    if "path" in labels:
+        path = clean(body.path, "The path", 500)
+        if path and ".." in re.split(r"[\\/]", path):
+            raise HTTPException(status_code=400, detail="The path may not contain '..'.")
+        fields["path"] = path
+    if "host" in labels:
         host = (body.host or "").strip()
-        if not host or not _HOST_RE.match(host):
+        if reader and not host:
             raise HTTPException(status_code=400, detail="Enter the database host (a name or an IP address).")
+        if host and not _HOST_RE.match(host):
+            raise HTTPException(status_code=400, detail="The host must be a name or an IP address.")
+        need("host", host)
+        fields["host"] = host or None
+    if "port" in labels:
         port = int(body.port or src.default_port or 0)
-        if not 0 < port < 65536:
+        if (reader or body.port) and not 0 < port < 65536:
             raise HTTPException(status_code=400, detail="The port must be between 1 and 65535.")
-        user = (body.username or "").strip()
-        if not user:
+        fields["port"] = port or None
+    if "database" in labels:
+        fields["database_name"] = clean(body.database, "The " + labels["database"].lower(), 200)
+        need("database", fields["database_name"])
+    details = {}
+    for k in asset_types.DETAIL_KEYS:
+        if k in labels:
+            v = clean((body.details or {}).get(k), labels[k], 200)
+            need(k, v)
+            if v:
+                details[k] = v
+    fields["details_json"] = json.dumps(details) if details else None
+
+    login = asset_types.login(src.code)
+    has_secret = bool(body.secret or (existing is not None and existing.secret_enc))
+    if login["user"]:
+        user = clean(body.username, "The user ID", 200)
+        if reader and not user:
             raise HTTPException(status_code=400, detail="Enter the service account's user ID.")
-        if not body.mfa_disabled and not for_test:
-            raise HTTPException(status_code=400, detail="Use a service account with MFA disabled (tick the box): "
-                                                        "discovery runs unattended and cannot answer an MFA prompt.")
-        fields.update(host=host, port=port, database_name=db_name or None, username=user[:200])
-        if not (body.secret or (existing is not None and existing.secret_enc)):
-            raise HTTPException(status_code=400, detail="Enter the service account's password.")
+        fields["username"] = user
+    if reader and login["user"] and not has_secret:
+        raise HTTPException(status_code=400, detail="Enter the service account's password.")
+    if not login["mfa"]:
+        fields["mfa_disabled"] = False
+    elif asset_types.needs_mfa_tick(src.code, has_secret) and not body.mfa_disabled and not for_test:
+        raise HTTPException(status_code=400, detail="Use a service account with MFA disabled (tick the box): "
+                                                    "discovery runs unattended and cannot answer an MFA prompt.")
     return src, fields
 
 
@@ -263,7 +346,7 @@ def _refuse_retarget(a, fields: dict, new_secret: Optional[str]) -> None:
 
 
 # What decides where an asset's records come from: another value here is another place.
-_PLACE_FIELDS = ("source_id", "url", "branch", "host", "port", "database_name")
+_PLACE_FIELDS = ("source_id", "url", "branch", "host", "port", "database_name", "path")
 
 
 def _forget_discoveries(db, a, moved: bool) -> None:
@@ -362,6 +445,10 @@ def api_delete_asset(asset_id: int, request: Request, session_id: Optional[str] 
 
 # ── Test connection ───────────────────────────────────────────────────────────
 
+_NO_READER = ("{} has no automatic reader yet, so there is nothing to test: save it to the inventory and "
+              "upload its configuration or a scan as evidence.")
+
+
 class TestIn(AssetIn):
     asset_id: Optional[int] = None
     name: str = "connection test"
@@ -379,6 +466,8 @@ def api_test_connection(body: TestIn, request: Request):
             elif body.session_id:
                 _session_report(db, body.session_id, user)
             src, fields = _validate(db, body, existing=existing, for_test=True)
+            if for_source(src.code) is None:
+                return {"success": True, "ok": None, "reader": False, "message": _NO_READER.format(src.label)}
             if existing is not None:
                 _refuse_retarget(existing, fields, body.secret)
             secret = body.secret or (secrets.decrypt(existing.secret_enc) if existing is not None and existing.secret_enc else "")
@@ -389,7 +478,7 @@ def api_test_connection(body: TestIn, request: Request):
     collector = for_source(src.code)
     asset = {"id": body.asset_id or 0, "name": fields["name"], "url": fields["url"], "branch": fields["branch"],
              "host": fields["host"], "port": fields["port"], "database": fields["database_name"],
-             "username": fields["username"]}
+             "username": fields["username"], "path": fields["path"]}
     try:
         return {"success": True, "ok": True, "message": collector.test_connection(asset, secret)}
     except CollectorError as exc:
@@ -419,10 +508,17 @@ def api_discover(body: DiscoverIn, request: Request):
                     "Real-time inventory pulls what the selected framework needs, and only PQC has a "
                     "discovery profile so far. Select PQC, or upload evidence files for this framework."))
             _not_while_audit(body.session_id, "discover assets")
-            visible = {a.id for a in _visible_assets(db, body.session_id)}
+            sources, _cats = _lookups(db)
+            assets = _visible_assets(db, body.session_id)
+            visible = {a.id for a in assets}
+            readable = {a.id for a in assets if a.source_id in sources and for_source(sources[a.source_id].code)}
             wanted = [i for i in (body.asset_ids if body.asset_ids is not None else sorted(visible)) if i in visible]
             if not wanted:
                 raise HTTPException(status_code=400, detail="No asset to discover. Add an asset first.")
+            wanted = [i for i in wanted if i in readable]
+            if not wanted:
+                raise HTTPException(status_code=400, detail=(
+                    "These assets have no automatic reader yet: upload their configuration or a scan as evidence."))
             report_id = report.id
     finally:
         db.close()
@@ -523,6 +619,398 @@ def api_set_schedule(body: ScheduleIn, request: Request):
             return {"success": True, "schedule": _schedule_view(sch)}
     finally:
         db.close()
+
+
+# ── Import many assets from Excel / CSV ───────────────────────────────────────
+#
+# template -> preview (nothing saved) -> fix a row -> test -> save the ticked rows.
+# Between the steps the rows wait here, in memory, under a random token that only
+# the user who uploaded them can use, for IMPORT_TTL seconds. A token or password
+# from the file (or typed in the preview) is encrypted the moment it arrives and
+# is never sent back to the page: rows go out with has_secret only. The uploaded
+# file is read in memory and not stored.
+
+IMPORT_TTL = 30 * 60
+IMPORT_TEST_WORKERS = 4
+IMPORT_TEST_WAIT = 45            # seconds a row's test may take (GitHub's own timeout is 30)
+_imports: dict = {}
+_imports_lock = threading.Lock()
+
+
+def _import_prune():
+    now = time.time()
+    with _imports_lock:
+        for k in [k for k, v in _imports.items() if v["expires"] < now]:
+            _imports.pop(k, None)
+
+
+def _import_get(token: str, user: dict) -> dict:
+    _import_prune()
+    with _imports_lock:
+        job = _imports.get(token or "")
+    if job is None or job["user"] != user.get("username"):
+        raise HTTPException(status_code=404, detail="This import has expired. Upload the file again.")
+    job["expires"] = time.time() + IMPORT_TTL
+    return job
+
+
+def _import_scope(db, user: dict, scope: str, session_id: Optional[str]):
+    """('org', None) for an admin's client-wide import, else ('session', id), with the same checks as Add asset."""
+    if scope == "org":
+        if not _is_admin(user):
+            raise HTTPException(status_code=403, detail="Only an admin adds client-wide assets.")
+        return "org", None
+    report = _session_report(db, session_id or "", user)
+    _not_while_audit(report.session_id, "add assets")
+    return "session", report.session_id
+
+
+def _row_body(row: dict) -> AssetIn:
+    port = None
+    if str(row.get("port") or "").strip():
+        port = int(str(row["port"]).strip())
+    details = {k: row.get(k) for k in asset_types.DETAIL_KEYS if row.get(k)}
+    return AssetIn(name=row.get("name") or "", source=row.get("source") or "", url=row.get("url") or None,
+                   branch=row.get("branch") or None, host=row.get("host") or None, port=port,
+                   database=row.get("database") or None, username=row.get("username") or None,
+                   path=row.get("path") or None, type_label=row.get("type_label") or None,
+                   details=details or None,
+                   secret="(kept)" if row.get("secret_enc") else None, mfa_disabled=True)
+
+
+def _place(code, url, branch, host, port, database, path, details, type_label, name) -> tuple:
+    ident = (details or {}).get("account") or f"{type_label or ''} {name or ''}"
+    return importer.place_key(code, url, branch, host, port, database, path, ident)
+
+
+def _row_place(db, row: dict) -> tuple:
+    src = cat.source_row(db, row.get("source") or "")
+    port = row.get("port") or (src.default_port if src else None)
+    details = {k: row.get(k) for k in asset_types.DETAIL_KEYS if row.get(k)}
+    return _place(row.get("source") or "", row.get("url"), row.get("branch"), row.get("host"), port,
+                  row.get("database"), row.get("path"), details, row.get("type_label"), row.get("name"))
+
+
+def _assess(db, job: dict) -> None:
+    """Each row's state: ready / error (with the reason) / exists (an asset reads that place already)."""
+    existing = {}
+    for a in _visible_assets(db, job["session_id"]):
+        src = db.query(InventorySource).filter(InventorySource.id == a.source_id).first()
+        if src is None:
+            continue
+        existing[_place(src.code, a.url, a.branch, a.host, a.port, a.database_name, a.path, _details(a),
+                        a.type_label, a.name)] = a
+    seen = {}
+    for row in job["rows"]:
+        row["exists_id"] = None
+        row["can_update"] = False
+        if row.get("problem"):
+            row["state"], row["message"] = "error", row["problem"]
+            continue
+        if not row.get("source"):
+            word = row.get("source_word") or ""
+            row["state"], row["message"] = "error", (
+                f"Unknown asset type '{word}'." if word
+                else "The asset type is empty. Pick one from the list (see the 'Asset types' sheet).")
+            continue
+        try:
+            body = _row_body(row)
+        except ValidationError as exc:                          # a value too long for its field
+            bad = ", ".join(str(e.get("loc", ("",))[0]) for e in exc.errors())
+            row["state"], row["message"] = "error", f"Too long or not valid: {bad}."
+            continue
+        except (ValueError, TypeError):
+            row["state"], row["message"] = "error", "The port must be a number between 1 and 65535."
+            continue
+        key = _row_place(db, row)
+        if not body.secret and getattr(existing.get(key), "secret_enc", None):
+            body.secret = "(kept)"              # already saved with one: a blank cell keeps it
+        try:
+            _validate(db, body, for_test=True)
+        except HTTPException as exc:
+            row["state"], row["message"] = "error", str(exc.detail)
+            continue
+        if key in seen:
+            row["state"], row["message"] = "error", f"The same asset as {seen[key]}: only the first is added."
+            continue
+        seen[key] = row["where"]
+        a = existing.get(key)
+        if a is not None:
+            row["exists_id"] = a.id
+            row["can_update"] = a.scope == job["scope"]
+            row["state"] = "exists"
+            row["message"] = (f"Already saved as '{a.name}'." + ("" if row["can_update"] else
+                              " It is a client-wide asset from the Admin portal: change it there."))
+            continue
+        row["state"], row["message"] = "ready", row.get("note") or ""
+
+
+def _row_view(db, row: dict) -> dict:
+    src = cat.source_row(db, row.get("source") or "")
+    code = row.get("source") or ""
+    details = {k: row.get(k) or "" for k in asset_types.DETAIL_KEYS}
+    port = row.get("port") or (src.default_port if src else "")
+    location = asset_types.location(code, row.get("url"), row.get("branch"), row.get("path"), row.get("host"),
+                                    port, row.get("database"), row.get("type_label"), details)
+    label = src.label if src else (row.get("source_word") or "")
+    if row.get("type_label") and src:
+        label += f" · {row['type_label']}"
+    return dict({"id": row["id"], "where": row["where"], "category": row.get("category") or "",
+                 "source": code, "source_label": label,
+                 "name": row.get("name") or "", "url": row.get("url") or "", "branch": row.get("branch") or "",
+                 "host": row.get("host") or "", "port": str(row.get("port") or ""),
+                 "database": row.get("database") or "", "path": row.get("path") or "",
+                 "type_label": row.get("type_label") or "",
+                 "username": row.get("username") or "", "has_secret": bool(row.get("secret_enc")),
+                 "reader": bool(src and for_source(src.code)),
+                 "location": location, "state": row.get("state"), "message": row.get("message") or "",
+                 "exists_id": row.get("exists_id"), "can_update": bool(row.get("can_update")),
+                 "test": row.get("test")}, **details)
+
+
+def _import_view(db, token: str, job: dict) -> dict:
+    rows = [_row_view(db, r) for r in job["rows"]]
+    counts = {s: sum(1 for r in rows if r["state"] == s) for s in ("ready", "error", "exists")}
+    return {"success": True, "token": token, "scope": job["scope"], "rows": rows, "counts": counts}
+
+
+@router.get("/import/template")
+def api_import_template(request: Request):
+    _auth(request)
+    return Response(content=importer.template(),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="asset_import_template.xlsx"'})
+
+
+@router.post("/import/preview")
+async def api_import_preview(request: Request, file: UploadFile = File(...),
+                             session_id: Optional[str] = Form(None), scope: str = Form("session")):
+    user = _auth(request)
+    data = await file.read(importer.MAX_BYTES + 1)
+    try:
+        raw = importer.read_rows(file.filename or "", data)
+    except importer.ImportFileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        del data
+    db = SessionLocal()
+    try:
+        with force_master():
+            scope, sid = _import_scope(db, user, "org" if scope == "org" else "session", session_id)
+            rows = []
+            for i, r in enumerate(raw, start=1):
+                secret = (r.pop("secret", "") or "").strip()
+                r["id"] = i
+                r["secret_enc"] = secrets.encrypt(secret) if secret else None
+                r["test"] = None
+                rows.append(r)
+            token = uuid.uuid4().hex
+            job = {"user": user.get("username"), "scope": scope, "session_id": sid, "rows": rows,
+                   "expires": time.time() + IMPORT_TTL}
+            _assess(db, job)
+            _import_prune()
+            with _imports_lock:
+                _imports[token] = job
+            return _import_view(db, token, job)
+    finally:
+        db.close()
+
+
+def importer_keys() -> tuple:
+    return tuple(k for k in asset_types.ALL_KEYS)
+
+
+class ImportRowIn(BaseModel):
+    token: str
+    id: int
+    name: Optional[str] = Field(None, max_length=_NAME_MAX)
+    source: Optional[str] = None
+    url: Optional[str] = Field(None, max_length=500)
+    branch: Optional[str] = Field(None, max_length=200)
+    host: Optional[str] = Field(None, max_length=253)
+    port: Optional[str] = Field(None, max_length=10)
+    database: Optional[str] = Field(None, max_length=200)
+    username: Optional[str] = Field(None, max_length=200)
+    path: Optional[str] = Field(None, max_length=500)
+    type_label: Optional[str] = Field(None, max_length=200)
+    vendor: Optional[str] = Field(None, max_length=200)
+    model: Optional[str] = Field(None, max_length=200)
+    version: Optional[str] = Field(None, max_length=200)
+    protocol: Optional[str] = Field(None, max_length=200)
+    region: Optional[str] = Field(None, max_length=200)
+    account: Optional[str] = Field(None, max_length=200)
+    tenant: Optional[str] = Field(None, max_length=200)
+    secret: Optional[str] = Field(None, max_length=8192)       # blank keeps what the row has
+
+
+@router.post("/import/row")
+def api_import_row(body: ImportRowIn, request: Request):
+    """Fix one row in the preview, or type its missing password / token."""
+    user = _auth(request)
+    job = _import_get(body.token, user)
+    row = next((r for r in job["rows"] if r["id"] == body.id), None)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Row not found.")
+    for k in ("name", "username") + importer_keys():
+        v = getattr(body, k)
+        if v is not None:
+            row[k] = v.strip()
+    if body.source is not None:
+        row["source_word"] = body.source
+        row["source"] = importer.source_code(body.source) or body.source.strip().lower()
+        spec = asset_types.spec(row["source"])
+        if spec:
+            row["category"] = spec["category"]
+        row["note"] = ""
+    if body.secret:
+        row["secret_enc"] = secrets.encrypt(body.secret)
+    row["problem"] = ""                     # a formula cell is now typed text
+    row["test"] = None
+    db = SessionLocal()
+    try:
+        with force_master():
+            _assess(db, job)
+            return _import_view(db, body.token, job)
+    finally:
+        db.close()
+
+
+class ImportIdsIn(BaseModel):
+    token: str
+    ids: List[int] = Field(default_factory=list, max_length=importer.MAX_ROWS)
+
+
+def _test_one(code: str, asset: dict, secret: str) -> dict:
+    try:
+        return {"ok": True, "message": for_source(code).test_connection(asset, secret)}
+    except CollectorError as exc:
+        return {"ok": False, "message": str(exc)}
+    except Exception as exc:
+        return {"ok": False, "message": f"The test failed: {type(exc).__name__}: {str(exc)[:200]}"}
+
+
+@router.post("/import/test")
+def api_import_test(body: ImportIdsIn, request: Request):
+    """Test the chosen rows' connections, IMPORT_TEST_WORKERS at a time."""
+    user = _auth(request)
+    job = _import_get(body.token, user)
+    wanted = set(body.ids)
+    db = SessionLocal()
+    plans = []
+    try:
+        with force_master():
+            for row in job["rows"]:
+                if row["id"] not in wanted or row.get("state") not in ("ready", "exists"):
+                    continue
+                try:
+                    src, fields = _validate(db, _row_body(row), for_test=True)
+                    if for_source(src.code) is None:
+                        row["test"] = {"ok": None, "message": "No automatic reader yet: nothing to test."}
+                        continue
+                    secret = secrets.decrypt(row["secret_enc"]) if row.get("secret_enc") else ""
+                    if not secret and row.get("exists_id"):
+                        a = db.query(InventoryAsset).filter(InventoryAsset.id == row["exists_id"]).first()
+                        secret = secrets.decrypt(a.secret_enc) if a is not None and a.secret_enc else ""
+                except (HTTPException, secrets.SecretUnreadable, ValueError) as exc:
+                    row["test"] = {"ok": False, "message": str(getattr(exc, "detail", exc))}
+                    continue
+                asset = {"id": 0, "name": fields["name"], "url": fields["url"], "branch": fields["branch"],
+                         "host": fields["host"], "port": fields["port"], "database": fields["database_name"],
+                         "username": fields["username"], "path": fields["path"]}
+                plans.append((row, src.code, asset, secret))
+    finally:
+        db.close()
+    pool = ThreadPoolExecutor(max_workers=IMPORT_TEST_WORKERS, thread_name_prefix="inv-import-test")
+    try:
+        futures = [(row, pool.submit(_test_one, code, asset, secret)) for row, code, asset, secret in plans]
+        deadline = time.time() + IMPORT_TEST_WAIT * max(1, -(-len(plans) // IMPORT_TEST_WORKERS))
+        for row, fut in futures:
+            try:
+                row["test"] = fut.result(timeout=max(1.0, deadline - time.time()))
+            except FutureTimeout:
+                row["test"] = {"ok": False, "message": f"No answer within {IMPORT_TEST_WAIT} seconds."}
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    db = SessionLocal()
+    try:
+        with force_master():
+            view = _import_view(db, body.token, job)
+            tested = [r for r in view["rows"] if r["id"] in wanted and r["test"]]
+            view["tested"] = {"ok": sum(1 for r in tested if r["test"]["ok"] is True),
+                              "failed": sum(1 for r in tested if r["test"]["ok"] is False),
+                              "no_reader": sum(1 for r in tested if r["test"]["ok"] is None)}
+            return view
+    finally:
+        db.close()
+
+
+class ImportSaveIn(BaseModel):
+    token: str
+    ids: List[int] = Field(default_factory=list, max_length=importer.MAX_ROWS)
+    update_ids: List[int] = Field(default_factory=list, max_length=importer.MAX_ROWS)
+    mfa_disabled: bool = False
+
+
+@router.post("/import/save")
+def api_import_save(body: ImportSaveIn, request: Request):
+    """Add the ticked Ready rows; update the ticked Already-exists rows named in update_ids."""
+    user = _auth(request)
+    job = _import_get(body.token, user)
+    wanted, updates = set(body.ids), set(body.update_ids)
+    db = SessionLocal()
+    try:
+        with force_master():
+            _import_scope(db, user, job["scope"], job["session_id"])
+            _assess(db, job)                    # the session may have changed since the preview
+            chosen = [r for r in job["rows"] if r["id"] in wanted]
+            if not chosen:
+                raise HTTPException(status_code=400, detail="Tick at least one row to save.")
+            if not body.mfa_disabled and any(
+                    r["state"] in ("ready", "exists")
+                    and asset_types.needs_mfa_tick(r.get("source") or "", bool(r.get("secret_enc"))) for r in chosen):
+                raise HTTPException(status_code=400, detail=(
+                    "Confirm that the accounts in the ticked rows are service accounts with MFA disabled "
+                    "(tick the box): discovery runs unattended and cannot answer an MFA prompt."))
+            added, updated, skipped = [], [], []
+            for row in chosen:
+                if row["state"] == "error":
+                    skipped.append({"id": row["id"], "where": row["where"], "reason": row["message"]})
+                    continue
+                if row["state"] == "exists" and not (row["id"] in updates and row["can_update"]):
+                    skipped.append({"id": row["id"], "where": row["where"], "reason": row["message"]})
+                    continue
+                try:
+                    b = _row_body(row)
+                    b.mfa_disabled = bool(body.mfa_disabled)
+                    if row["state"] == "exists":
+                        a = _own_asset(db, row["exists_id"], user, job["session_id"])
+                        src, fields = _validate(db, b, existing=a)
+                        new_secret = secrets.decrypt(row["secret_enc"]) if row.get("secret_enc") else None
+                        _refuse_retarget(a, fields, new_secret)
+                        _forget_discoveries(db, a, moved=False)
+                        for k, v in fields.items():
+                            setattr(a, k, v)
+                        if row.get("secret_enc"):
+                            a.secret_enc = row["secret_enc"]
+                        a.updated_at = _now()
+                        updated.append(row["id"])
+                    else:
+                        src, fields = _validate(db, b)
+                        db.add(InventoryAsset(scope=job["scope"], session_id=job["session_id"],
+                                              created_by=user.get("username"), created_at=_now(),
+                                              secret_enc=row.get("secret_enc"), **fields))
+                        added.append(row["id"])
+                except HTTPException as exc:
+                    skipped.append({"id": row["id"], "where": row["where"], "reason": str(exc.detail)})
+            db.commit()
+    finally:
+        db.close()
+    with _imports_lock:
+        _imports.pop(body.token, None)
+    _log.info("Inventory import by %s (%s%s): %d added, %d updated, %d skipped",
+              user.get("username"), job["scope"], f" {job['session_id']}" if job["session_id"] else "",
+              len(added), len(updated), len(skipped))
+    return {"success": True, "added": len(added), "updated": len(updated), "skipped": skipped}
 
 
 # ── For the evidence list (api/audit.py /evidence) ────────────────────────────

@@ -91,6 +91,15 @@
 .inv-badge{flex:none;font-size:.62rem;font-weight:800;border-radius:8px;padding:8px 5px;min-width:26px;text-align:center}
 .inv-badge.git{color:#7c3aed;background:rgba(124,58,237,.12)}
 .inv-badge.db{color:#0d9488;background:rgba(13,148,136,.12)}
+.inv-badge.web{color:#2563eb;background:rgba(37,99,235,.12)}
+.inv-badge.net{color:#dc2626;background:rgba(220,38,38,.10)}
+.inv-badge.key{color:#b45309;background:rgba(217,119,6,.12)}
+.inv-badge.srv{color:#475569;background:rgba(71,85,105,.14)}
+.inv-badge.cloud{color:#0284c7;background:rgba(2,132,199,.12)}
+.inv-badge.oth{color:#6b7280;background:rgba(107,114,128,.14)}
+.inv-need{border:1px solid rgba(37,99,235,.35);background:rgba(37,99,235,.06);border-radius:10px;padding:8px 10px;font-size:.74rem;line-height:1.45}
+.inv-cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media (max-width:760px){.inv-cats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .inv-pill{font-size:.66rem;font-weight:700;border-radius:999px;padding:2px 8px;border:1px solid var(--border-color);color:var(--text-muted)}
 .inv-pill.org{color:#7c3aed;border-color:rgba(124,58,237,.35)}
 .inv-mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.68rem;color:var(--text-muted);word-break:break-all}
@@ -130,6 +139,8 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
 .inv-grid3{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,2fr);gap:10px}
 .inv-grid-url{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:10px}
 @media (max-width:640px){.inv-grid2,.inv-grid3,.inv-grid-url{grid-template-columns:1fr}}
+.inv-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.inv-fields .wide,.inv-grid2 .wide{grid-column:1/-1}
 `;
         document.head.appendChild(st);
     }
@@ -326,7 +337,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         const overall = running.length ? Math.round(running.reduce((t, a) => t + (a.discovery.progress || 0), 0) / running.length) : 0;
         const sch = inv.schedule || { mode: "ondemand", frequency: "daily", weekday: 0, time: "02:00" };
         const sched = sch.mode === "schedule";
-        const discoverable = inv.assets.filter(a => !(a.discovery && a.discovery.status === "running"));
+        const discoverable = inv.assets.filter(a => a.reader !== false && !(a.discovery && a.discovery.status === "running"));
         const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
         const nextTxt = sch.next_run_at ? new Date(sch.next_run_at).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
@@ -378,16 +389,18 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         html += `<div class="inv-card" style="flex:1;">
           <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;">
             <span class="inv-h">Connected assets</span>
-            <span class="inv-muted">Client-wide assets come from the Admin portal</span>
+            <span class="inv-muted">Client-wide assets come from the Admin portal ·
+              <button type="button" class="inv-link" id="inv-import-link" onclick="invOpenImport('session')" ${locked ? "disabled" : ""}>Import from Excel</button></span>
           </div>`;
         if (!inv.assets.length) {
             html += `<div style="border:1.5px dashed var(--border-color);border-radius:10px;padding:22px 14px;text-align:center;" class="inv-muted">
-                No assets yet. Press <b>+ Add asset</b> to connect a GitHub repository or a database (PostgreSQL, SQL Server).</div>`;
+                No assets yet. Press <b>+ Add asset</b> to add any asset: a repository, a database, a firewall or other device, a server, an HSM, a cloud account, or anything else.</div>`;
         }
         inv.assets.forEach(a => {
             const d = a.discovery || { status: "new" };
             const isRunning = d.status === "running";
-            const git = a.category === "source_code";
+            const [badgeCls, badgeTxt] = BADGES[a.category] || BADGES.other;
+            const noReader = a.reader === false;
             const failed = d.status === "failed";
             const btnLabel = failed ? (a.can_edit ? "Fix" : "Retry") : (d.status === "done" ? "Refresh" : (isRunning ? "Running…" : "Discover"));
             const btnAction = failed && a.can_edit ? `invOpenAddAsset(${a.id})` : `invDiscover([${a.id}])`;
@@ -397,7 +410,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                 ? `<button type="button" class="inv-link" style="font-size:.68rem;" onclick="invDiscover([${a.id}])" ${locked || isRunning ? "disabled" : ""}>Retry</button>`
                 : (a.scope === "session" ? `<button type="button" class="inv-link" style="font-size:.68rem;" onclick="invOpenAddAsset(${a.id})" ${locked || isRunning ? "disabled" : ""}>Edit</button>` : "");
             html += `<div class="inv-row ${inv.viewAssetId === a.id ? "sel" : ""}">
-              <span class="inv-badge ${git ? "git" : "db"}">${git ? "GIT" : "DB"}</span>
+              <span class="inv-badge ${badgeCls}">${badgeTxt}</span>
               <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                   <span style="font-size:.82rem;font-weight:700;">${esc(a.name)}</span>
@@ -405,10 +418,10 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                   <span class="inv-pill ${a.scope === "org" ? "org" : ""}">${a.scope === "org" ? "Admin portal" : "This session"}</span>
                 </div>
                 <span class="inv-mono">${esc(a.location)}</span>
-                ${discoveryLine(a)}
+                ${noReader ? `<div class="inv-muted">📋 Kept as inventory · no automatic reader for this type yet: upload its configuration or a scan as evidence (Upload Inventory) and the audit reads it.</div>` : discoveryLine(a)}
               </div>
               <div style="flex:none;width:92px;display:flex;flex-direction:column;align-items:stretch;gap:4px;">
-                <button type="button" class="inv-btn ${d.status === "new" || d.status === "failed" || d.status === "removed" ? "primary" : ""}" onclick="${btnAction}" ${locked || isRunning ? "disabled" : ""}>${btnLabel}</button>
+                ${noReader ? "" : `<button type="button" class="inv-btn ${d.status === "new" || d.status === "failed" || d.status === "removed" ? "primary" : ""}" onclick="${btnAction}" ${locked || isRunning ? "disabled" : ""}>${btnLabel}</button>`}
                 ${firstLink || a.scope === "session" ? `<div style="display:flex;justify-content:center;gap:8px;">
                   ${firstLink}
                   ${a.scope === "session" ? `<button type="button" class="inv-danger" onclick="invRemoveAsset(${a.id})" ${locked || isRunning ? "disabled" : ""}>Remove</button>` : ""}
@@ -578,12 +591,26 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     };
 
     // ── Add / edit an asset ──────────────────────────────────────────────────
+    // Every type's fields and login come from the catalog (inventory/asset_types.py),
+    // so a type added there shows here with no change to this page.
+    const BADGES = { source_code: ["git", "GIT"], database: ["db", "DB"], web: ["web", "WEB"], network: ["net", "NET"],
+                     crypto: ["key", "KEY"], server: ["srv", "SRV"], cloud: ["cloud", "CLD"], other: ["oth", "ANY"] };
+    const DETAIL_KEYS = ["vendor", "model", "version", "protocol", "region", "account", "tenant"];
+    function sourceSpec(code) {
+        for (const c of (inv.catalog || [])) {
+            const s = (c.sources || []).find(x => x.code === code);
+            if (s) return Object.assign({ category: c.code }, s);
+        }
+        return null;
+    }
     function emptyForm(scope) {
         return { id: null, scope: scope || "session", category: "source_code", source: "github", name: "", url: "", branch: "",
-                 host: "", port: "", database: "", username: "", secret: "", mfa_disabled: false, has_secret: false };
+                 host: "", port: "", database: "", username: "", secret: "", mfa_disabled: false, has_secret: false,
+                 path: "", type_label: "", details: {} };
     }
 
     window.invOpenAddAsset = async function (assetId, scope) {
+        inv.imp = null;
         await loadCatalog();
         const list = scope === "org" ? inv.adminAssets : inv.assets;
         const a = assetId ? list.find(x => x.id === assetId) : null;
@@ -591,6 +618,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             id: a.id, scope: a.scope, category: a.category, source: a.source, name: a.name, url: a.url || "",
             branch: a.branch || "", host: a.host || "", port: a.port || "", database: a.database || "",
             username: a.username || "", mfa_disabled: !!a.mfa_disabled, has_secret: a.has_secret,
+            path: a.path || "", type_label: a.type_label || "", details: Object.assign({}, a.details || {}),
         }) : emptyForm(scope);
         inv.form.test = null;
         renderModal();
@@ -603,7 +631,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
 
     function renderModal() {
         let back = document.getElementById("inv-modal-back");
-        if (!inv.form) { if (back) back.remove(); return; }
+        if (!inv.form && !inv.imp) { if (back) back.remove(); return; }
         if (!back) {
             back = document.createElement("div");
             back.id = "inv-modal-back";
@@ -611,52 +639,61 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             back.addEventListener("click", (e) => { if (e.target === back) invCloseModal(); });
             document.body.appendChild(back);
         }
+        if (inv.imp) { renderImport(back); return; }
         const f = inv.form;
-        const isCode = f.category === "source_code";
-        const src = sourcesFor(f.category).find(s => s.code === f.source) || {};
+        const src = sourceSpec(f.source) || { fields: [], login: "password" };
         const editing = !!f.id;
-        const rights = f.source === "mssql" ? "VIEW SERVER STATE and VIEW ANY DEFINITION" : "the pg_monitor role";
         const t = f.test;
-        back.innerHTML = `<div class="inv-modal" role="dialog" aria-modal="true" aria-labelledby="inv-modal-title">
+        const reader = src.reader !== false;
+        const val = (k) => k in f ? f[k] : ((f.details || {})[k] || "");
+        const fieldHtml = (fd) => {
+            const k = fd.key;
+            const wide = k === "url" || k === "type_label" ? " wide" : "";
+            const v = k === "port" ? (f.port || src.default_port || "") : val(k);
+            return `<label class="${wide.trim()}"><span>${esc(fd.label)}${fd.required ? ' <b style="color:#ef4444;">*</b>' : ""}</span>
+                <input type="text" id="inv-f-${k}" data-key="${k}" value="${esc(v)}" placeholder="${esc(fd.placeholder || "")}" ${k === "port" ? 'inputmode="numeric"' : ""} ${k === "url" ? 'inputmode="url"' : ""}></label>`;
+        };
+        const mfaBox = !!src.mfa;
+        back.innerHTML = `<div class="inv-modal" role="dialog" aria-modal="true" aria-labelledby="inv-modal-title" style="max-width:760px;">
           <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;gap:12px;">
             <div><h2 id="inv-modal-title" style="margin:0;font-size:1.02rem;font-weight:800;">${editing ? "Edit asset" : "Add asset"}</h2>
-              <p class="inv-muted" style="margin:4px 0 0;">${f.scope === "org" ? "A client-wide asset: offered in every PQC session." : "Added to this session only. A client admin adds assets for every session in the Admin portal."}</p></div>
+              <p class="inv-muted" style="margin:4px 0 0;">${f.scope === "org" ? "A client-wide asset: offered in every PQC session." : "Added to this session only. A client admin adds assets for every session in the Admin portal."}</p>
+              ${editing ? "" : `<p class="inv-muted" style="margin:4px 0 0;">Many assets? <button type="button" class="inv-link" id="inv-open-import" onclick="invOpenImport('${f.scope}')">Import from Excel</button></p>`}</div>
             <button type="button" onclick="invCloseModal()" aria-label="Close" style="border:0;background:transparent;font-size:1.1rem;cursor:pointer;color:var(--text-main);">✕</button>
           </div>
           <div style="padding:14px 20px;display:flex;flex-direction:column;gap:14px;">
             ${(inv.catalog || []).length ? "" : `<div class="inv-warn" id="inv-catalog-error">⚠ ${esc(inv.serverGap || gapMessage(0))}</div>`}
             <fieldset><legend>1 · Asset category</legend>
-              <div class="inv-grid2">
-                ${(inv.catalog || []).map(c => `<button type="button" class="inv-cat ${f.category === c.code ? "on" : ""}" onclick="invFormSet('category','${c.code}')" ${editing ? "disabled" : ""}>
-                    <span style="display:block;font-size:.84rem;font-weight:700;">${esc(c.label)}</span>
-                    <span class="inv-muted">${esc(c.cbom_field || "")}</span></button>`).join("")}
+              <div class="inv-cats">
+                ${(inv.catalog || []).map(c => `<button type="button" class="inv-cat ${f.category === c.code ? "on" : ""}" data-cat="${c.code}" onclick="invFormSet('category','${c.code}')" ${editing ? "disabled" : ""}>
+                    <span style="display:block;font-size:.8rem;font-weight:700;">${esc(c.label)}</span>
+                    <span class="inv-muted" style="font-size:.64rem;">${esc(c.cbom_field || "")}</span></button>`).join("")}
               </div></fieldset>
-            <fieldset><legend>2 · Asset source</legend>
+            <fieldset><legend>2 · Asset type</legend>
               <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                ${sourcesFor(f.category).map(s => `<button type="button" class="inv-src ${f.source === s.code ? "on" : ""}" onclick="invFormSet('source','${s.code}')" ${s.enabled && !editing ? "" : "disabled"}>${esc(s.label)}${s.enabled ? "" : " · later"}</button>`).join("")}
-              </div></fieldset>
+                ${sourcesFor(f.category).map(s => `<button type="button" class="inv-src ${f.source === s.code ? "on" : ""}" data-src="${s.code}" onclick="invFormSet('source','${s.code}')" ${s.enabled && !editing ? "" : "disabled"}>${esc(s.label)}${s.reader ? " ⚡" : ""}</button>`).join("")}
+              </div>
+              <div class="inv-muted">⚡ = discovered automatically. Every other type is kept as inventory: upload its configuration or a scan as evidence. Not listed? Pick the "Other …" type and say what it is.</div></fieldset>
             <fieldset><legend>3 · Asset path</legend>
-              <label>Asset name<input type="text" id="inv-f-name" maxlength="120" value="${esc(f.name)}" placeholder="${isCode ? "e.g. payments-api" : "e.g. core-banking-db"}"></label>
-              ${isCode ? `<div class="inv-grid-url">
-                  <label>Repository URL<input type="text" inputmode="url" id="inv-f-url" value="${esc(f.url)}" placeholder="https://github.example.com/team/payments-api"></label>
-                  <label>Branch<input type="text" id="inv-f-branch" value="${esc(f.branch)}" placeholder="default"></label></div>`
-                : `<div class="inv-grid3">
-                  <label>Host<input type="text" id="inv-f-host" value="${esc(f.host)}" placeholder="db.example.local"></label>
-                  <label>Port<input type="text" inputmode="numeric" id="inv-f-port" value="${esc(f.port || src.default_port || "")}"></label>
-                  <label>Database<input type="text" id="inv-f-db" value="${esc(f.database)}" placeholder="${f.source === "mssql" ? "master" : "postgres"}"></label></div>`}
+              <div class="inv-fields">
+                <label class="wide"><span>Asset name <b style="color:#ef4444;">*</b></span><input type="text" id="inv-f-name" maxlength="120" value="${esc(f.name)}" placeholder="e.g. ${f.category === "source_code" ? "payments-api" : (f.category === "network" ? "dc-perimeter-fw" : "core-banking-db")}"></label>
+                ${(src.fields || []).map(fieldHtml).join("")}
+              </div>
             </fieldset>
             <fieldset><legend>4 · Asset login credentials</legend>
-              ${isCode ? `<label>API key / access token${f.has_secret ? " (stored; leave blank to keep it)" : ""}
-                  <input type="password" id="inv-f-secret" autocomplete="new-password" placeholder="${f.has_secret ? "••••••••" : "A read-only token (blank for a public repository)"}"></label>
-                  <div class="inv-muted">Read-only is enough: repository Contents and Metadata (read).</div>`
-                : `<div class="inv-grid2">
-                  <label>User ID (service account)<input type="text" id="inv-f-user" value="${esc(f.username)}" autocomplete="off" placeholder="svc_pqc_audit"></label>
-                  <label>Password${f.has_secret ? " (stored; blank keeps it)" : ""}<input type="password" id="inv-f-secret" autocomplete="new-password" placeholder="${f.has_secret ? "••••••••" : ""}"></label></div>
-                  <label style="flex-direction:row;align-items:flex-start;gap:10px;font-weight:500;color:var(--text-main);cursor:pointer;">
+              <div class="inv-need" id="inv-f-need"><b>What this needs:</b> ${esc(src.need || "")}
+                ${reader ? "" : `<div style="margin-top:4px;color:#b45309;">No automatic reader for this type yet: the login is optional and, if given, stored encrypted for when one exists.</div>`}</div>
+              <div class="inv-grid2">
+                ${src.user_label ? `<label>${esc(src.user_label)}<input type="text" id="inv-f-user" value="${esc(f.username)}" autocomplete="off" placeholder="svc_pqc_audit"></label>` : ""}
+                <label class="${src.user_label ? "" : "wide"}">${esc(src.secret_label || "Password")}${f.has_secret ? " (stored; blank keeps it)" : ""}
+                  ${src.secret_label && /key/i.test(src.secret_label) && !/API/.test(src.secret_label)
+                    ? `<textarea id="inv-f-secret" rows="2" autocomplete="off" spellcheck="false" style="font-family:monospace;font-size:.72rem;-webkit-text-security:disc;" placeholder="${f.has_secret ? "••••••••" : ""}"></textarea>`
+                    : `<input type="password" id="inv-f-secret" autocomplete="new-password" placeholder="${f.has_secret ? "••••••••" : (src.login === "token" ? "blank for a public repository" : "")}">`}</label></div>
+              ${mfaBox ? `<label style="flex-direction:row;align-items:flex-start;gap:10px;font-weight:500;color:var(--text-main);cursor:pointer;">
                     <input type="checkbox" id="inv-f-mfa" ${f.mfa_disabled ? "checked" : ""} style="width:16px;height:16px;margin-top:2px;">
-                    <span>This is a <b>service account with MFA disabled</b> and read-only rights (${rights}). Discovery runs unattended, so it cannot answer an MFA prompt.</span></label>`}
+                    <span>This is a <b>service account with MFA disabled</b> and read-only rights. Discovery runs unattended, so it cannot answer an MFA prompt.</span></label>` : ""}
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-                <button type="button" class="inv-btn" onclick="invTestConnection()" ${(inv.catalog || []).length ? "" : "disabled"}>Test connection</button>
+                <button type="button" class="inv-btn" id="inv-f-test" onclick="invTestConnection()" ${(inv.catalog || []).length && reader ? "" : "disabled"} title="${reader ? "" : "No automatic reader for this type yet"}">Test connection</button>
                 ${t ? `<span role="status" style="font-size:.74rem;font-weight:700;color:${t.ok === true ? "#10b981" : (t.ok === false ? "#ef4444" : "var(--text-muted)")};">${esc(t.message)}</span>` : ""}
               </div>
               <div class="inv-muted">🔒 Stored encrypted on this appliance. Never shown again, never written to logs or reports.</div>
@@ -680,11 +717,11 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         const f = inv.form;
         const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
         if (v("inv-f-name") !== undefined) f.name = v("inv-f-name").trim();
-        if (v("inv-f-url") !== undefined) f.url = v("inv-f-url").trim();
-        if (v("inv-f-branch") !== undefined) f.branch = v("inv-f-branch").trim();
-        if (v("inv-f-host") !== undefined) f.host = v("inv-f-host").trim();
-        if (v("inv-f-port") !== undefined) f.port = v("inv-f-port");
-        if (v("inv-f-db") !== undefined) f.database = v("inv-f-db").trim();
+        document.querySelectorAll("#inv-modal-back input[data-key]").forEach(el => {
+            const k = el.dataset.key;
+            if (DETAIL_KEYS.includes(k)) { f.details = f.details || {}; f.details[k] = el.value.trim(); }
+            else f[k] = k === "port" ? el.value : el.value.trim();
+        });
         if (v("inv-f-user") !== undefined) f.username = v("inv-f-user").trim();
         if (v("inv-f-secret") !== undefined) f.secret = v("inv-f-secret");
         const mfa = document.getElementById("inv-f-mfa");
@@ -698,6 +735,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             session_id: f.scope === "org" ? null : inv.sessionId, scope: f.scope, name: f.name || "", source: f.source,
             url: f.url || null, branch: f.branch || null, host: f.host || null, port: f.port ? Number(f.port) : null,
             database: f.database || null, username: f.username || null, secret: f.secret || null, mfa_disabled: !!f.mfa_disabled,
+            path: f.path || null, type_label: f.type_label || null, details: f.details || {},
         };
     }
 
@@ -708,10 +746,11 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             f.category = value;
             const first = sourcesFor(value).find(s => s.enabled);
             f.source = first ? first.code : "";
+            f.port = first && first.default_port ? first.default_port : "";
         } else if (key === "source") {
             f.source = value;
             const s = sourcesFor(f.category).find(x => x.code === value);
-            if (s && s.default_port) f.port = s.default_port;
+            f.port = s && s.default_port ? s.default_port : "";
         }
         f.test = null;
         renderModal();
@@ -745,8 +784,250 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         }
     };
 
-    window.invCloseModal = function () { inv.form = null; renderModal(); };
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && inv.form) invCloseModal(); });
+    window.invCloseModal = function () { inv.form = null; inv.imp = null; renderModal(); };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (inv.form || inv.imp)) invCloseModal(); });
+
+    // ── Import many assets from Excel / CSV ─────────────────────────────────
+    // Template -> upload -> preview (nothing saved) -> fix a row -> test -> save the
+    // ticked rows. The rows wait on the server under a token; passwords and tokens
+    // never come back to this page (has_secret only). Server: /api/inventory/import/*.
+    const IMP_STATE = {
+        ready: ["Ready", "#10b981"], error: ["Error", "#ef4444"], exists: ["Already exists", "#d97706"],
+    };
+
+    window.invOpenImport = async function (scope) {
+        await loadCatalog();                  // each row's fields and login come from it
+        inv.form = null;
+        inv.imp = { scope: scope === "org" ? "org" : "session", token: "", rows: [], counts: {}, sel: new Set(),
+                    upd: new Set(), mfa: false, busy: "", error: "", fixId: null, fileName: "" };
+        renderModal();
+    };
+
+    window.invImportTemplate = async function () {
+        try {
+            const res = await api("/import/template");
+            if (!res.ok) { alert(await readError(res)); return; }
+            const url = URL.createObjectURL(await res.blob());
+            const a = document.createElement("a");
+            a.href = url; a.download = "asset_import_template.xlsx";
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+        } catch (e) { alert("Could not download the template: " + e); }
+    };
+
+    function impApply(d, defaults) {
+        const m = inv.imp;
+        m.token = d.token; m.rows = d.rows || []; m.counts = d.counts || {};
+        const ids = new Set(m.rows.map(r => r.id));
+        m.sel = new Set([...m.sel].filter(id => ids.has(id)));
+        if (defaults) m.rows.forEach(r => { if (r.state === "ready") m.sel.add(r.id); });
+        // A row that turned into an error cannot be saved: untick it.
+        m.rows.forEach(r => { if (r.state === "error") m.sel.delete(r.id); if (!r.can_update) m.upd.delete(r.id); });
+    }
+
+    window.invImportUpload = async function () {
+        const m = inv.imp;
+        const input = document.getElementById("inv-imp-file");
+        const file = input && input.files && input.files[0];
+        if (!file) { m.error = "Choose the filled template (.xlsx) or a .csv first."; renderModal(); return; }
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("scope", m.scope);
+        if (m.scope !== "org") fd.append("session_id", inv.sessionId);
+        m.busy = "Reading the file…"; m.error = ""; m.fileName = file.name; renderModal();
+        try {
+            const res = await api("/import/preview", { method: "POST", body: fd });
+            if (!res.ok) { m.error = await readError(res); m.busy = ""; renderModal(); return; }
+            m.sel = new Set(); m.upd = new Set();
+            impApply(await res.json(), true);
+        } catch (e) { m.error = "Upload failed: " + e; }
+        m.busy = ""; renderModal();
+    };
+
+    window.invImportToggle = function (id, on) {
+        const m = inv.imp;
+        if (on) m.sel.add(id); else m.sel.delete(id);
+        renderModal();
+    };
+    window.invImportToggleAll = function (on) {
+        const m = inv.imp;
+        m.rows.forEach(r => { if (r.state !== "error") { if (on) m.sel.add(r.id); else m.sel.delete(r.id); } });
+        renderModal();
+    };
+    window.invImportUpdate = function (id, on) {
+        const m = inv.imp;
+        if (on) { m.upd.add(id); m.sel.add(id); } else m.upd.delete(id);
+        renderModal();
+    };
+    window.invImportFix = function (id) { inv.imp.fixId = inv.imp.fixId === id ? null : id; renderModal(); };
+
+    window.invImportApplyFix = async function (id) {
+        const m = inv.imp;
+        const v = (k) => { const el = document.getElementById(`inv-imp-${k}`); return el ? el.value : undefined; };
+        const body = { token: m.token, id };
+        ["name", "source", "url", "branch", "host", "port", "database", "username", "secret", "path", "type_label",
+         ...DETAIL_KEYS].forEach(k => {
+            const x = v(k); if (x !== undefined) body[k] = x;
+        });
+        m.busy = "Checking the row…"; renderModal();
+        try {
+            const res = await api("/import/row", jsonOpts("POST", body));
+            if (!res.ok) { m.error = await readError(res); }
+            else {
+                impApply(await res.json(), false);
+                const r = m.rows.find(x => x.id === id);
+                if (r && r.state === "ready") { m.sel.add(id); m.fixId = null; }
+                m.error = "";
+            }
+        } catch (e) { m.error = String(e); }
+        m.busy = ""; renderModal();
+    };
+
+    window.invImportTest = async function () {
+        const m = inv.imp;
+        const ids = m.rows.filter(r => m.sel.has(r.id) && r.state !== "error").map(r => r.id);
+        if (!ids.length) { m.error = "Tick the rows to test."; renderModal(); return; }
+        m.busy = `Testing ${plural(ids.length, "connection", "connections")}, 4 at a time…`; m.error = ""; renderModal();
+        try {
+            const res = await api("/import/test", jsonOpts("POST", { token: m.token, ids }));
+            if (!res.ok) { m.error = await readError(res); }
+            else {
+                impApply(await res.json(), false);
+                // Rows that passed stay ticked; rows that failed are unticked until fixed.
+                m.rows.forEach(r => { if (ids.includes(r.id) && r.test && r.test.ok === false) m.sel.delete(r.id); });
+            }
+        } catch (e) { m.error = String(e); }
+        m.busy = ""; renderModal();
+    };
+
+    window.invImportSave = async function () {
+        const m = inv.imp;
+        const mfa = document.getElementById("inv-imp-mfa");
+        if (mfa) m.mfa = mfa.checked;
+        const ids = m.rows.filter(r => m.sel.has(r.id) && (r.state === "ready" || (r.state === "exists" && m.upd.has(r.id)))).map(r => r.id);
+        if (!ids.length) { m.error = "Tick at least one Ready row (or an Already-exists row set to Update)."; renderModal(); return; }
+        m.busy = "Saving…"; m.error = ""; renderModal();
+        try {
+            const res = await api("/import/save", jsonOpts("POST", { token: m.token, ids, update_ids: [...m.upd], mfa_disabled: !!m.mfa }));
+            if (!res.ok) { m.error = await readError(res); m.busy = ""; renderModal(); return; }
+            const d = await res.json();
+            const scope = m.scope;
+            inv.imp = null; renderModal();
+            if (scope === "org") loadAdmin(); else await refresh();
+            const skipped = (d.skipped || []).length;
+            if (typeof showToast === "function") {
+                showToast(`${d.added} added, ${d.updated} updated${skipped ? `, ${skipped} skipped` : ""}.`
+                    + (scope === "org" ? "" : " Discover them to pull their records."), skipped ? "warning" : "success");
+            }
+        } catch (e) { m.error = String(e); m.busy = ""; renderModal(); }
+    };
+
+    function impFixForm(r) {
+        const spec = sourceSpec(r.source);
+        const cat = (spec && spec.category) || r.category || "other";
+        const types = sourcesFor(cat);
+        const known = types.some(t => t.code === r.source);
+        const inp = (k, label, val, type, ph) => `<label>${esc(label)}<input type="${type || "text"}" id="inv-imp-${k}" value="${esc(val || "")}" placeholder="${esc(ph || "")}" ${type === "password" ? 'autocomplete="new-password"' : ""}></label>`;
+        const fields = (spec ? spec.fields : []).map(fd => inp(fd.key, fd.label + (fd.required ? " *" : ""),
+            fd.key === "port" ? r.port : r[fd.key], "text", fd.key === "port" ? (spec.default_port || "") : fd.placeholder)).join("");
+        return `<tr class="inv-imp-fix"><td colspan="8" style="background:rgba(37,99,235,.05);">
+          <div class="inv-fields" style="margin-bottom:8px;">
+            ${inp("name", "Asset name *", r.name)}
+            <label>Asset type<select id="inv-imp-source" style="padding:7px 8px;font-size:.78rem;border-radius:8px;">
+              ${known ? "" : `<option value="${esc(r.source_label)}" selected>${esc(r.source_label || "(empty)")}</option>`}
+              ${types.map(t => `<option value="${t.code}" ${t.code === r.source ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select></label>
+            ${fields}
+            ${spec && spec.user_label ? inp("username", spec.user_label, r.username) : ""}
+            ${inp("secret", ((spec && spec.secret_label) || "Password / token") + (r.has_secret ? " (stored; blank keeps it)" : ""), "", "password", r.has_secret ? "••••••••" : "")}
+          </div>
+          ${spec ? `<div class="inv-need" style="margin-bottom:8px;"><b>What this needs:</b> ${esc(spec.need || "")}</div>` : ""}
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" class="inv-btn" onclick="invImportFix(${r.id})">Close</button>
+              <button type="button" class="inv-btn primary" onclick="invImportApplyFix(${r.id})">Apply</button></div>
+          </td></tr>`;
+    }
+
+    function renderImport(back) {
+        const m = inv.imp;
+        const busy = !!m.busy;
+        const rows = m.rows || [];
+        let body = "";
+        if (!m.token) {
+            body = `<ol class="inv-muted" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;">
+                <li><b>Download the template</b>: a sheet per category (source code, databases, web servers, firewalls and other devices, key stores, servers, cloud accounts, anything else), one asset per row. Its <b>Asset types</b> sheet says what each type needs.</li>
+                <li>Fill it. Passwords and tokens may stay empty and be typed in the next step: a file holding passwords should not be emailed.</li>
+                <li>Upload it: every row is checked and nothing is saved until you press <b>Save selected</b>.</li></ol>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+                <button type="button" class="inv-btn" onclick="invImportTemplate()">⬇ Download template</button>
+                <input type="file" id="inv-imp-file" accept=".xlsx,.csv" style="font-size:.76rem;flex:1 1 220px;" ${busy ? "disabled" : ""}>
+                <button type="button" class="inv-btn primary" onclick="invImportUpload()" ${busy ? "disabled" : ""}>Upload and check</button>
+              </div>
+              <div class="inv-muted">.xlsx (the template) or .csv with the same columns · at most 200 assets and 2 MB · formulas are not read · the file is not stored.</div>`;
+        } else {
+            const c = m.counts || {};
+            const selectable = rows.filter(r => r.state !== "error");
+            const allOn = selectable.length && selectable.every(r => m.sel.has(r.id));
+            const nSave = rows.filter(r => m.sel.has(r.id) && (r.state === "ready" || (r.state === "exists" && m.upd.has(r.id)))).length;
+            const nTest = rows.filter(r => m.sel.has(r.id) && r.state !== "error").length;
+            const dbTicked = rows.some(r => {
+                if (!m.sel.has(r.id) || r.state === "error") return false;
+                const sp = sourceSpec(r.source);
+                return sp && sp.mfa && (sp.reader || r.has_secret);
+            });
+            body = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.76rem;">
+                <b>${esc(m.fileName || "File")}</b>
+                <span class="inv-pill" style="color:#10b981;">${c.ready || 0} ready</span>
+                <span class="inv-pill" style="color:#ef4444;">${c.error || 0} with errors</span>
+                <span class="inv-pill" style="color:#d97706;">${c.exists || 0} already exist</span>
+                <button type="button" class="inv-link" style="margin-left:auto;font-size:.74rem;" onclick="invOpenImport('${m.scope}')" ${busy ? "disabled" : ""}>Upload another file</button>
+              </div>
+              <div style="overflow:auto;max-height:52vh;border:1px solid var(--border-color);border-radius:10px;">
+              <table class="inv-table" id="inv-imp-table"><colgroup><col style="width:34px"><col style="width:13%"><col style="width:16%"><col style="width:11%"><col style="width:24%"><col style="width:11%"><col style="width:17%"><col style="width:8%"></colgroup>
+              <thead><tr><th><input type="checkbox" title="Tick all" onchange="invImportToggleAll(this.checked)" ${allOn ? "checked" : ""}></th>
+                <th>Row</th><th>Asset</th><th>Type</th><th>Path</th><th>Login</th><th>State · Test</th><th></th></tr></thead><tbody>
+              ${rows.map(r => {
+                  const [word, color] = IMP_STATE[r.state] || [r.state, "var(--text-muted)"];
+                  const t = r.test;
+                  const sp = sourceSpec(r.source) || {};
+                  const login = !sp.user_label
+                      ? (r.has_secret ? "Stored" : (sp.login === "token" ? "No token (public)" : "None"))
+                      : `${esc(r.username || "—")}<div class="inv-muted" style="font-size:.64rem;">${r.has_secret ? "Stored" : (sp.reader ? '<span style="color:#ef4444;">No password</span>' : "None")}</div>`;
+                  return `<tr data-row="${r.id}">
+                    <td><input type="checkbox" ${m.sel.has(r.id) ? "checked" : ""} ${r.state === "error" ? "disabled" : ""} onchange="invImportToggle(${r.id}, this.checked)"></td>
+                    <td class="inv-muted" style="font-size:.66rem;">${esc(r.where)}</td>
+                    <td><b>${esc(r.name || "—")}</b></td>
+                    <td>${esc(r.source_label || "—")}</td>
+                    <td class="inv-mono">${esc(r.location || "—")}</td>
+                    <td style="font-size:.7rem;">${login}</td>
+                    <td><b style="color:${color};font-size:.7rem;">${word}</b>
+                      ${r.message ? `<div class="inv-muted" style="font-size:.64rem;">${esc(r.message)}</div>` : ""}
+                      ${r.state === "exists" && r.can_update ? `<label style="display:flex;flex-direction:row;gap:4px;align-items:center;font-size:.66rem;font-weight:600;cursor:pointer;"><input type="checkbox" ${m.upd.has(r.id) ? "checked" : ""} onchange="invImportUpdate(${r.id}, this.checked)"> Update it</label>` : ""}
+                      ${r.reader === false && r.state !== "error" ? `<div class="inv-muted" style="font-size:.64rem;">Kept as inventory (no automatic reader)</div>` : ""}
+                      ${t ? `<div style="font-size:.66rem;font-weight:700;color:${t.ok === true ? "#10b981" : (t.ok === false ? "#ef4444" : "var(--text-muted)")};">${t.ok === true ? "✓" : (t.ok === false ? "✕" : "–")} ${esc(t.message)}</div>` : ""}</td>
+                    <td><button type="button" class="inv-link" style="font-size:.7rem;" onclick="invImportFix(${r.id})" ${busy ? "disabled" : ""}>${m.fixId === r.id ? "Close" : "Fix"}</button></td>
+                  </tr>${m.fixId === r.id ? impFixForm(r) : ""}`;
+              }).join("")}</tbody></table></div>
+              ${dbTicked ? `<label style="flex-direction:row;align-items:flex-start;gap:10px;font-weight:500;color:var(--text-main);cursor:pointer;">
+                  <input type="checkbox" id="inv-imp-mfa" ${m.mfa ? "checked" : ""} onchange="window._inv.imp.mfa=this.checked" style="width:16px;height:16px;margin-top:2px;">
+                  <span>The accounts in the ticked rows are <b>service accounts with MFA disabled</b> and read-only rights. Discovery runs unattended, so it cannot answer an MFA prompt.</span></label>` : ""}
+              <div class="inv-muted">🔒 Passwords and tokens are stored encrypted on this appliance and never shown again. Rows that pass the test stay ticked; failed ones are unticked until fixed.</div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;">
+                <button type="button" class="inv-btn" id="inv-imp-test" onclick="invImportTest()" ${busy || !nTest ? "disabled" : ""}>Test connections (${nTest})</button>
+                <button type="button" class="inv-btn primary" id="inv-imp-save" onclick="invImportSave()" ${busy || !nSave ? "disabled" : ""}>Save selected (${nSave})</button>
+              </div>`;
+        }
+        back.innerHTML = `<div class="inv-modal" role="dialog" aria-modal="true" aria-labelledby="inv-imp-title" style="max-width:980px;">
+          <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;gap:12px;">
+            <div><h2 id="inv-imp-title" style="margin:0;font-size:1.02rem;font-weight:800;">Import assets from Excel</h2>
+              <p class="inv-muted" style="margin:4px 0 0;">${m.scope === "org" ? "Client-wide assets: offered in every PQC session." : "Added to this session only."} One asset at a time: <button type="button" class="inv-link" onclick="invOpenAddAsset(null${m.scope === "org" ? ",'org'" : ""})">Add asset</button>.</p></div>
+            <button type="button" onclick="invCloseModal()" aria-label="Close" style="border:0;background:transparent;font-size:1.1rem;cursor:pointer;color:var(--text-main);">✕</button>
+          </div>
+          <div style="padding:14px 20px;display:flex;flex-direction:column;gap:12px;">
+            ${body}
+            ${m.busy ? `<div role="status" style="font-size:.76rem;font-weight:700;color:#2563eb;">⏳ ${esc(m.busy)}</div>` : ""}
+            <div id="inv-imp-error" class="inv-warn" style="display:${m.error ? "block" : "none"};">${esc(m.error || "")}</div>
+          </div></div>`;
+    }
 
     // ── Admin portal: client-wide assets ─────────────────────────────────────
     async function loadAdmin() {
@@ -761,7 +1042,8 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
           <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;">
             <div><div style="font-size:.95rem;font-weight:800;">Client assets</div>
               <div class="inv-muted" style="max-width:640px;">Assets added here are offered in every PQC session's Real-time Inventory. Auditors can still add assets to a single session; those stay in it. Credentials are read-only service accounts or tokens, stored encrypted.</div></div>
-            <button type="button" class="inv-btn primary" onclick="invOpenAddAsset(null,'org')">+ Add asset</button>
+            <div style="display:flex;gap:8px;"><button type="button" class="inv-btn" onclick="invOpenImport('org')">Import from Excel</button>
+              <button type="button" class="inv-btn primary" onclick="invOpenAddAsset(null,'org')">+ Add asset</button></div>
           </div>
           ${inv.adminAssets.length ? `<div style="overflow-x:auto;"><table class="inv-table"><thead><tr><th>Asset</th><th>Category · Source</th><th>Credentials</th><th>Last discovery</th><th></th></tr></thead><tbody>
             ${inv.adminAssets.map(a => {

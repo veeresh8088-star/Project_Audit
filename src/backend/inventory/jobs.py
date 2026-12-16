@@ -79,7 +79,7 @@ def _set_progress(session_id: str, asset_id: int, pct: int, step: str) -> None:
 
 def asset_dict(a) -> dict:
     return {"id": a.id, "name": a.name, "url": a.url, "branch": a.branch, "host": a.host, "port": a.port,
-            "database": a.database_name, "username": a.username}
+            "database": a.database_name, "username": a.username, "path": getattr(a, "path", None)}
 
 
 # ── Starting ──────────────────────────────────────────────────────────────────
@@ -359,11 +359,13 @@ def next_run(frequency: str, weekday: int, time_hhmm: str, tz_offset: int, after
 
 
 def session_asset_ids(db, session_id: str) -> List[int]:
-    from src.database.db import InventoryAsset
+    """The session's assets a reader can discover: one kept only as inventory has none to run."""
+    from src.database.db import InventoryAsset, InventorySource
     rows = db.query(InventoryAsset).filter(
         (InventoryAsset.is_deleted == False) | (InventoryAsset.is_deleted.is_(None)),  # noqa: E712
         ((InventoryAsset.scope == "org") | (InventoryAsset.session_id == session_id))).all()
-    return [r.id for r in rows]
+    codes = {s.id: s.code for s in db.query(InventorySource).all()}
+    return [r.id for r in rows if for_source(codes.get(r.source_id, "")) is not None]
 
 
 def scheduler_tick() -> List[str]:
