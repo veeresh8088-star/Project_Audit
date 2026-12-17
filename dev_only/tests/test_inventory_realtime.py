@@ -332,9 +332,14 @@ def test_github_repository_is_read_from_one_archive(monkeypatch, tmp_path):
 
     class _R:
         def json(self):
-            return {"sha": "abc123def4567890"}
+            return {"name": "main", "commit": {"sha": "abc123def4567890"}}   # /branches/{b}'s answer
 
-    monkeypatch.setattr(github, "_get", lambda s, url, what, **kw: _R())
+    def _fake_get(s, url, what, **kw):
+        # GitHub throttles /commits/{ref} (429) without a token: the head commit comes from /branches/{b}.
+        assert "/commits/" not in url, url
+        return _R()
+
+    monkeypatch.setattr(github, "_get", _fake_get)
     monkeypatch.setattr(github, "_download", lambda s, url, progress: str(archive))
     out = github.collect({"id": 5, "name": "payments-api", "url": "https://github.example.com/bank/payments-api",
                           "branch": None}, "token", "PQC", lambda p, s: None)
@@ -365,9 +370,14 @@ def _collect(monkeypatch, tmp_path, files: dict):
 
     class _R:
         def json(self):
-            return {"sha": "abc123def4567890"}
+            return {"name": "main", "commit": {"sha": "abc123def4567890"}}   # /branches/{b}'s answer
 
-    monkeypatch.setattr(github, "_get", lambda s, url, what, **kw: _R())
+    def _fake_get(s, url, what, **kw):
+        # GitHub throttles /commits/{ref} (429) without a token: the head commit comes from /branches/{b}.
+        assert "/commits/" not in url, url
+        return _R()
+
+    monkeypatch.setattr(github, "_get", _fake_get)
     monkeypatch.setattr(github, "_download", lambda s, url, progress: str(archive))
     return github.collect({"id": 5, "name": "payments-api", "url": "https://github.example.com/bank/payments-api",
                            "branch": None}, "token", "PQC", lambda p, s: None)

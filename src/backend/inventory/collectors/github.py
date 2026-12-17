@@ -416,7 +416,9 @@ def collect(asset: dict, secret: str, profile: str, progress) -> Collected:
     progress(5, "Connecting to GitHub (read-only)")
     info = _repo(s, api, owner, repo)
     branch = asset.get("branch") or info.get("default_branch") or "main"
-    commit = _get(s, f"{api}/repos/{owner}/{repo}/commits/{branch}", f"branch '{branch}'").json().get("sha", "")
+    # The branch's head commit from /branches/{b}: GitHub throttles /commits/{ref} (429) for requests without a token.
+    commit = ((_get(s, f"{api}/repos/{owner}/{repo}/branches/{branch}", f"branch '{branch}'").json()
+               .get("commit") or {}).get("sha", ""))
     out.meta.update({"branch": branch, "commit": commit[:12], "repository": info.get("full_name", f"{owner}/{repo}")})
     # A folder of the repository, when the asset names one: only files under it are read.
     folder = (asset.get("path") or "").strip().strip("/")
