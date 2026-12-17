@@ -160,6 +160,15 @@ class Finding:
     # "SC-12, SC-13". Populated by pqc_parser from the crypto category; blank
     # for every other parser, so nothing else changes shape.
     nist_80053_controls: str = ""
+    # What a PQC finding's algorithm does in the evidence (pqc_parser.py):
+    # "kex" key exchange, "sig" signatures, "pk" a key whose use is not shown,
+    # "fallback" a classical group offered after a hybrid one, or the kind of
+    # classical weakness ("protocol", "cipher", "mode", "mac", "hash",
+    # "password"). Decides its severity, CIA impact and advice; not saved.
+    pqc_role: str = ""
+    # What a discovered asset is (src/backend/inventory): a repository or a database
+    # says so itself. Empty for an uploaded file: its evidence says what it configures.
+    pqc_platform: str = ""
     # Why the tool, not the report, set the severity (src/backend/vapt/
     # severities.py): empty for the scanner's or tester's own severity.
     severity_source: str = ""
@@ -213,6 +222,14 @@ class Finding:
         import re as _re
         t_clean = _re.sub(r'(:\d+/(?:tcp|udp|sctp))\s*\([^)]*\)$', r'\1', t_clean)
         tool = (self.source_tool or "generic").lower().strip()
+
+        # A PQC finding is one algorithm on one asset: the scanner already made
+        # it so (pqc_parser.py). Keyed on its rule (plugin id) or its CVE, two
+        # different algorithms from one rule or with one CVE were one: "DH
+        # modp2048" was dropped as a duplicate of "DH modp1024", RSA2048 of
+        # RSA4096 in the same certificate dump, 3DES of DES (both SWEET32).
+        if tool == "pqc-scan":
+            return f"pqc:{(self.title or '').strip().lower()}|target:{t_clean}"[:480]
 
         if self.cve_list:
             # CVEs only. cve_list also carries CWE ids, and a CWE is a weakness

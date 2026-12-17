@@ -350,53 +350,64 @@ def map_finding_to_control(finding: Finding) -> str:
 
 def map_finding_to_pqc_control(finding: Finding) -> str:
     """
-    Centralized 100% Deterministic PQC (Post-Quantum Cryptography Readiness)
-    control mapper. Assigns a PQC control ID (PQC-1 .. PQC-12) based on finding
-    title/description/evidence keywords. ZERO LLM dependency.
+    PQC control (PQC-1 .. PQC-9) for a scanned PQC finding, from what the
+    scanner knows: the rule that fired, what the algorithm does (pqc_role),
+    the asset's category and the evidence line. ZERO LLM dependency.
 
-    Separate from map_finding_to_control() (VAPT-1..15-specific) -- PQC findings
-    must never be routed through that function or they'd get mis-mapped to
-    VAPT control IDs. Only PQC-1..PQC-9 (technical evidence controls) are
-    reachable from a scanned finding here; PQC-10/11/12 are governance/
-    process controls (remediation tracker, migration roadmap, final CBOM/QBOM
-    sign-off) that a raw algorithm detection can't determine on its own --
-    same as how several VAPT-* process controls (VAPT-1, VAPT-8, VAPT-15, etc.)
-    are never reached by map_finding_to_control() either.
+    Not from the description: its generated sentences ("Database TLS
+    Configuration", "the TLS handshake") sent a database's TLS key to PQC-6
+    (encryption at rest) and its certificate to PQC-5 while its TLS version
+    went to PQC-2 -- one listener in three controls. PQC-10/11/12 are
+    governance controls (tracker, roadmap, sign-off) a scan never sets.
     """
-    title_lower = (finding.title or "").lower()
-    desc_lower = (finding.description or "").lower()
-    ev_lower = (finding.evidence or "").lower()
-    combined = f"{title_lower} {desc_lower} {ev_lower}"
+    rule = getattr(finding, "_pqc_rule_id", "") or ""
+    role = getattr(finding, "pqc_role", "") or ""
+    cat = (getattr(finding, "asset_category", "") or "").lower()
+    # A discovered file (src/backend/inventory): "Found at:" says where, and a target
+    # holding an asset's own name ("my-vpn-gw") says nothing about what was found.
+    _evidence = finding.evidence or ""
+    if _evidence.startswith("Found at: "):
+        _evidence = _evidence.split("\n", 1)[-1]
+    _target = "" if getattr(finding, "_pqc_declared_asset", False) else (finding.target or "")
+    text = f"{(finding.title or '').lower()} {_evidence.lower()} {_target.lower()}"
 
-    # Narrower/more specific categories are checked before the broad TLS/SSL
-    # bucket, mirroring map_finding_to_control()'s own "specific before generic"
-    # ordering -- otherwise an SSH or IPSec finding that happens to also mention
-    # "TLS" in passing would get bucketed under the generic TLS/SSL control.
-    if any(k in combined for k in ("ssh", "sshd", "openssh")):
-        return "PQC-3"
-
-    if any(k in combined for k in ("ipsec", "vpn", " ike ", "ikev1", "ikev2", "phase 1", "phase 2", "phase1", "phase2")):
-        return "PQC-4"
-
-    if any(k in combined for k in ("certificate", "x.509", "x509", "pki", "csr", "certificate authority", " ca ")):
-        return "PQC-5"
-
-    if any(k in combined for k in ("database", "tde", "transparent data encryption", "db encryption", "at-rest", "at rest", "data at rest")):
-        return "PQC-6"
-
-    if any(k in combined for k in ("library", "dependency", "package", "sdk", "openssl version", "crypto library", "cryptographic library")):
+    # Crypto in a repository: a key or certificate is PKI, a protocol version is TLS,
+    # and the rest is what the code and its libraries use.
+    if cat == "source code":
+        if role == "protocol":
+            return "PQC-2"
+        if re.search(r'^(?:private|public) key:|public[\s-]key|signature algorithm|certificate', _evidence,
+                     re.IGNORECASE | re.MULTILINE):
+            return "PQC-5"
         return "PQC-7"
 
-    if any(k in combined for k in ("hsm", "kms", "key management", "key vault", "keystore", "key store")):
-        return "PQC-8"
-
-    if any(k in combined for k in ("code signing", "code-signing", "firmware signing", "firmware", "authenticode")):
+    if cat == "ssh / remote access" or rule in ("ssh-dh", "ssh-rsa") or re.search(
+            r'\b(?:sshd?|openssh|kexalgorithms|hostkeyalgorithms|hostkey|ssh-ed25519)\b|@openssh\.com|ssh_host_', text):
+        return "PQC-3"
+    if cat == "vpn" or rule == "ipsec-modp" or re.search(
+            r'\b(?:ipsec|ikev[12]|strongswan|swanctl|libreswan|vpn|leftcert|rightcert)\b|\bike\s*=|\besp\s*=', text):
+        return "PQC-4"
+    if re.search(r'code[\s_-]?sign|authenticode|jarsigner|signtool|firmware[\s_-]?sign', text):
         return "PQC-9"
-
-    if any(k in combined for k in ("tls", "ssl", "cipher suite", "https", "handshake")):
+    if re.search(r'\b(?:hsm|kms|keyspec|key[\s_-]?vault|key[\s_-]?management|pkcs11|luna)\b|aws_kms', text):
+        return "PQC-8"
+    if role == "password" or re.search(
+            r'\b(?:tde|transparent data encryption|encryption[\s_-]?at[\s_-]?rest|innodb_encrypt\w*|pg_tde|'
+            r'wallet_root|tde_configuration)\b', text):
+        return "PQC-6"
+    if re.search(r'\b(?:libssl|bouncycastle|boringssl|wolfssl|mbedtls|requirements\.txt|package\.json|pom\.xml|'
+                 r'dependency|dependencies)\b|\bopenssl\s+\d', text):
+        return "PQC-7"
+    if role == "sig" and re.search(
+            r'certificate|\bcert\b|\.crt\b|\.pem\b|x\.?509|signature algorithm|public[\s-]key|\bsubject\b|\bissuer\b|'
+            r'default_bits|\bcsr\b|ssl_certificate', text):
+        return "PQC-5"
+    if rule == "tls-gap" or re.search(
+            r'\b(?:tls|ssl)\b|ssl_|ssl-|cipher|https|handshake|ecdh_curve|tls_version|groups?\b|curves?\b', text) \
+            or cat in ("load balancer", "web / app", "database"):
         return "PQC-2"
-
-    # Default fallback: cryptographic asset inventory
+    if role == "sig":
+        return "PQC-5"
     return "PQC-1"
 
 
@@ -426,6 +437,8 @@ def map_finding_to_risk_category(finding: Finding) -> str:
     Returns a category string like 'Injection', 'Access Control', etc.
     100% offline — no network calls.
     """
+    if getattr(finding, "source_tool", "") == "PQC-Scan":
+        return "Cryptographic Failures"
     # Try CWE-based OWASP mapping first
     cwe_id = None
     # Extract CWE from CVE list or evidence
@@ -757,6 +770,25 @@ def evaluate_cia_and_pii_impact(finding: Finding) -> tuple:
         or bool(getattr(finding, "quantum_status", ""))
     )
     if _is_pqc_finding:
+        # By what the algorithm does (pqc_parser.py's pqc_role). Key exchange
+        # is the "harvest now, decrypt later" target: confidentiality. A
+        # signature's break is forgery: integrity, nothing recorded is exposed.
+        # Every PQC finding was C:HIGH | I:HIGH, an AES-256 (quantum-safe) one
+        # included. Availability: an algorithm's weakness alone is no DoS.
+        _role = getattr(finding, "pqc_role", "") or ""
+        _qs = (getattr(finding, "quantum_status", "") or "").upper()
+        if _qs == "SAFE":
+            return "C:NONE | I:NONE | A:NONE", False
+        if _role:
+            _c, _i = {
+                "kex": ("HIGH", "LOW"), "fallback": ("MEDIUM", "LOW"), "sig": ("LOW", "HIGH"),
+                "pk": ("HIGH", "HIGH"), "cipher": ("HIGH", "MEDIUM"), "protocol": ("HIGH", "MEDIUM"),
+                "mode": ("MEDIUM", "LOW"), "mac": ("NONE", "LOW"), "hash": ("NONE", "MEDIUM"),
+                "password": ("HIGH", "NONE"),
+            }.get(_role, ("HIGH", "HIGH"))
+            if _role == "sig" and _qs == "WEAK":
+                _c = "NONE"
+            return f"C:{_c} | I:{_i} | A:NONE", False
         c_impact = "HIGH"   # HNDL: data captured today decrypted post-Q-day
         i_impact = "HIGH"   # Signature forgery: ECC/RSA signatures are breakable
         # a_impact stays NONE — algorithm weakness alone doesn't cause DoS
@@ -1226,53 +1258,17 @@ def get_actionable_remediation(finding: Finding) -> str:
     # look identical -- no value. Instead emit a concise per-algorithm action.
     # (_title_low and _is_pqc are set at the top of this function.)
     if _is_pqc:
-        # Pick the shortest meaningful dev action by algorithm class
-        if "rsa" in _title_low:
-            return (
-                "1. Audit all RSA key usages in this asset (TLS cert, SSH, JWT, S/MIME). "
-                "2. Disable static-RSA cipher suites — keep only ECDHE-* (PFS) as interim. "
-                "3. Re-issue the TLS certificate as ECDSA P-256 (short-term) or ML-DSA-65/FIPS-204 (post-quantum). "
-                "4. Re-run the PQC scanner after each change to confirm the finding is resolved."
-            )
-        if "ecdsa" in _title_low:
-            return (
-                "1. Replace ECDSA TLS/SSH certificates with ML-DSA (FIPS 204) once your CA supports it. "
-                "2. Interim: add X25519MLKEM768 to ssl_ecdh_curve to harden the key-exchange layer now. "
-                "3. Migrate JWT / code-signing keys to ML-DSA-44 or ML-DSA-65. "
-                "4. Re-run the PQC scanner after migration to confirm."
-            )
-        if "x25519" in _title_low or "curve25519" in _title_low:
-            return (
-                "1. Set ssl_ecdh_curve X25519MLKEM768:X25519; in NGINX — one config change enables hybrid PQC. "
-                "2. For SSH: add sntrup761x25519-sha512@openssh.com to KexAlgorithms in sshd_config (OpenSSH 9.0+). "
-                "3. Re-run the PQC scanner to confirm X25519MLKEM768 is detected as the active KEM."
-            )
-        if "secp384" in _title_low or "ecc" in _title_low or "elliptic" in _title_low:
-            return (
-                "1. Replace secp384r1 with X25519MLKEM768 hybrid in ssl_ecdh_curve — works with current OpenSSL 3.x. "
-                "2. Plan certificate re-issuance to ML-DSA-65 (FIPS 204) once your CA supports PQC hybrids. "
-                "3. Re-run the PQC scanner after each change to confirm no classical-only curves remain."
-            )
-        if "database" in _title_low or "mysql" in _title_low or "ssl cert" in _title_low or "ssl key" in _title_low or "sql" in _title_low:
-            return (
-                "1. Set tls_ciphersuites = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256 in my.cnf. "
-                "2. Set tls_version = TLSv1.3 and remove TLSv1.2 if still listed. "
-                "3. Apply network compensating controls (private VPC, mTLS) while awaiting PQC-capable DB engine. "
-                "4. Re-run the PQC scanner after config change to confirm TLS hardening is in effect."
-            )
-        if "tls" in _title_low or "protocol" in _title_low:
-            return (
-                "1. Add X25519MLKEM768 as the first entry in ssl_ecdh_curve for hybrid PQC key exchange. "
-                "2. Ensure tls_version = TLSv1.3 only — disable TLSv1.2 if the client population allows. "
-                "3. Re-run the PQC scanner to confirm ML-KEM hybrid is active in the TLS handshake."
-            )
-        # Generic PQC fallback
-        return (
-            "1. Identify the specific algorithm in use and its role (key exchange, signature, or encryption). "
-            "2. Replace with the NIST-selected post-quantum equivalent: ML-KEM (FIPS 203) for key exchange, "
-            "ML-DSA (FIPS 204) for signatures, SLH-DSA (FIPS 205) as alternative signature scheme. "
-            "3. Re-run the PQC scanner after migration to confirm the finding is resolved."
-        )
+        # The scanner sets these itself (pqc_parser.py, by what the algorithm
+        # does and the platform); this answers only for a finding that has
+        # none, from the same table. The old per-name templates told a SHA-1
+        # or CBC finding to "replace with ML-KEM".
+        from src.backend.vapt import pqc_fixes
+        _algo = (finding.title or "").split(": ", 1)[-1]
+        _rec, _steps = pqc_fixes.advise(getattr(finding, "_pqc_rule_id", "") or "",
+                                        getattr(finding, "pqc_role", "") or "",
+                                        getattr(finding, "quantum_status", "") or "", _algo,
+                                        pqc_fixes.platform_of(finding.evidence or "", finding.target or ""), {})
+        return _steps
 
     # ── VAPT / CVE-based findings: structured actionable fallback ─────────────
     if cve_ref:
@@ -1380,9 +1376,15 @@ def _pqc_cia_scores(finding: Finding) -> "tuple":
     return (max(c, 2), max(i, 2), max(a, 1))
 
 
-def _hndl_score(exposure_context: str, quantum_status: str) -> int:
+def _hndl_score(exposure_context: str, quantum_status: str, role: str = "") -> int:
     """Harvest-Now-Decrypt-Later exposure factor (1-5), derived from
-    exposure_context + quantum_status per the fixed lookup table below."""
+    exposure_context + quantum_status per the fixed lookup table below.
+    Only key exchange is harvested: a signature, MAC or hash finding scores
+    the minimum, and a classical group behind a hybrid one 2."""
+    if role in ("sig", "mac", "hash", "mode", "password"):
+        return 1
+    if role == "fallback":
+        return 2
     exp = (exposure_context or "").strip().upper()
     qs = (quantum_status or "").strip().upper()
     if exp == "EXTERNAL" and qs == "VULNERABLE":
@@ -1409,47 +1411,45 @@ def _qv_score(quantum_status: str) -> int:
     return 1
 
 
+_LIKELIHOOD = {"CRITICAL": 5, "HIGH": 4, "MEDIUM": 3, "LOW": 2, "INFO": 1}
+
+
 def compute_pqc_risk_score(finding: Finding) -> "tuple":
     """
-    AISecurityAuditOps PQC Risk Scoring Methodology
-    ─────────────────────────────────────────────
-    This tool's own defined, deterministic risk-scoring formula for PQC
-    findings -- a weighted sum of 5 factors, each scored 1-5. It is NOT a
-    reverse-engineered external standard (not CVSS, not FAIR, not any
-    published PQC risk framework); it exists purely to give auditors a
-    consistent 0-100 composite score to sort/prioritize PQC findings by.
+    AISecurityAuditOps PQC risk score: likelihood x impact, the risk-matrix
+    method of NIST SP 800-30 and ISO/IEC 27005, on a 0-100 scale.
 
-        C    (Confidentiality impact) -- from finding.business_priority (see _pqc_cia_scores)
-        I    (Integrity impact)       -- from finding.business_priority (see _pqc_cia_scores)
-        A    (Availability impact)    -- from finding.business_priority (see _pqc_cia_scores)
-        HNDL (Harvest-Now-Decrypt-Later exposure) -- from exposure_context + quantum_status
-        QV   (Quantum Vulnerability)  -- from quantum_status
+        likelihood (1-5)  the finding's severity (CRITICAL 5 .. INFO 1). It
+                          already weighs exposure (internet-facing key exchange
+                          is HIGH, internal MEDIUM), what the algorithm does
+                          (only key exchange is "harvest now, decrypt later")
+                          and whether it is broken today.
+        impact (1-5)      the asset's business criticality as C/I/A
+                          (business_priority, see _pqc_cia_scores), else the
+                          finding's own CIA impact.
 
-        risk_score = round((C + I + A + HNDL + QV) / 25 * 100)
+        risk_score = round(likelihood / 5 * impact / 5 * 100)
+        bands: >= 60 CRITICAL, 40-59 HIGH, 20-39 MEDIUM, < 20 LOW
+               (on the 5x5 matrix: 15-25, 10-14, 5-9, 1-4)
 
-    Banding: >= 80 -> CRITICAL, 60-79 -> HIGH, 40-59 -> MEDIUM, < 40 -> LOW.
+    It replaced an average of C, I, A, an exposure factor and a quantum
+    factor, which business criticality dominated: a LOW finding (CBC suites)
+    on a HIGH-priority asset scored 60 "HIGH", above the asset's MEDIUM ones.
 
-    NOTE: requires finding.business_priority to already be set (classify_business_priority()
-    must run before this in map_pqc_findings_list() -- it does, see call order below).
-
-    Returns (risk_score: int, risk_band: str). 100% offline, deterministic --
-    no LLM involvement.
+    Returns (risk_score: int, risk_band: str). Deterministic, offline.
     """
     c, i, a = _pqc_cia_scores(finding)
-    hndl = _hndl_score(finding.exposure_context, finding.quantum_status)
-    qv = _qv_score(finding.quantum_status)
-
-    risk_score = round((c + i + a + hndl + qv) / 25 * 100)
-
-    if risk_score >= 80:
+    impact = (c + i + a) / 3
+    likelihood = _LIKELIHOOD.get(str(finding.severity or "").upper(), 3)
+    risk_score = round(likelihood / 5 * impact / 5 * 100)
+    if risk_score >= 60:
         risk_band = "CRITICAL"
-    elif risk_score >= 60:
-        risk_band = "HIGH"
     elif risk_score >= 40:
+        risk_band = "HIGH"
+    elif risk_score >= 20:
         risk_band = "MEDIUM"
     else:
         risk_band = "LOW"
-
     return risk_score, risk_band
 
 
@@ -1499,10 +1499,17 @@ def classify_business_priority(finding: Finding) -> str:
         finding.target or "",
         finding.title or "",
     ])).lower()
-    for band, keywords in _BUSINESS_PRIORITY_BUCKETS:
-        if any(kw in combined for kw in keywords):
+    for band, rx in _BUSINESS_PRIORITY_RES:
+        if rx.search(combined):
             return band
     return ""
+
+
+# Whole words: "atm" matched inside "format", "swift" inside "swiftly".
+_BUSINESS_PRIORITY_RES = [
+    (band, re.compile(r'(?<![a-z0-9])(?:' + '|'.join(re.escape(k.strip()) for k in keywords) + r')(?![a-z0-9])'))
+    for band, keywords in _BUSINESS_PRIORITY_BUCKETS
+]
 
 
 def map_pqc_findings_list(findings: List[Finding]) -> List[Finding]:

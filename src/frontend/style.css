@@ -2846,6 +2846,15 @@ body[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
     grid-template-columns: repeat(8, 1fr);
 }
 
+/* A PQC session: no Others. Its Informational box is called Compliant (app.js). */
+.kpi-row-vapt.kpi-row-pqc {
+    grid-template-columns: repeat(7, 1fr);
+}
+
+.kpi-row-pqc .others-box {
+    display: none;
+}
+
 /* VAPT "Others": severities the tool set (a view; counted under their severity too). */
 .others-box .kpi-number {
     color: #7c3aed;

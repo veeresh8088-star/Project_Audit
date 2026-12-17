@@ -1,0 +1,8 @@
+# Core banking database (internal)
+[mysqld]
+port = 3306
+require_secure_transport = ON
+ssl_ca   = /etc/mysql/ca.pem
+ssl_cert = /etc/mysql/server-cert.pem
+ssl_key  = /etc/mysql/server-key.pem
+tls_version = TLSv1.2,TLSv1.3

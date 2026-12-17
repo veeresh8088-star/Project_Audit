@@ -68,6 +68,7 @@ def summarise_findings(findings: List[Dict]) -> Dict:
     # PQC-specific: the quantum readiness split and which algorithms were seen.
     quantum_counts = {"VULNERABLE": 0, "WEAK": 0, "SAFE": 0}
     algorithms, asset_categories = set(), set()
+    roles = {}
 
     for f in findings or []:
         sev = str(f.get("severity") or "").strip().upper()
@@ -104,6 +105,13 @@ def summarise_findings(findings: List[Dict]) -> Dict:
             quantum_counts[qs] += 1
         if f.get("algorithm"):
             algorithms.add(str(f["algorithm"]))
+        elif qs and ": " in str(f.get("title") or ""):
+            # A PQC finding names its algorithm in its title ("Quantum-
+            # Vulnerable Algorithm Detected: RSA2048"); there is no
+            # "algorithm" key, so the summary's algorithm list was empty.
+            algorithms.add(str(f["title"]).split(": ", 1)[1])
+        if qs == "VULNERABLE" and f.get("pqc_role"):
+            roles[str(f["pqc_role"])] = roles.get(str(f["pqc_role"]), 0) + 1
         if f.get("asset_category"):
             asset_categories.add(str(f["asset_category"]))
 
@@ -117,6 +125,7 @@ def summarise_findings(findings: List[Dict]) -> Dict:
         "quantum_counts": quantum_counts,
         "algorithms": sorted(algorithms),
         "asset_categories": sorted(asset_categories),
+        "roles": roles,
         # True when the findings carry quantum readiness data at all -- decides
         # which report this narrative is being written for.
         "is_pqc": any(quantum_counts.values()) or bool(algorithms),
@@ -127,6 +136,10 @@ def summarise_findings(findings: List[Dict]) -> Dict:
 # prompt the app sends.
 from src.backend.prompts.vapt_report import EXECUTIVE_SUMMARY_PROMPT as _PROMPT  # noqa: E402
 from src.backend.prompts.vapt_report import PQC_EXECUTIVE_SUMMARY_PROMPT as _PQC_PROMPT  # noqa: E402
+
+# How a quantum-vulnerable finding's role reads in the summary's facts.
+_ROLE_WORDS = {"kex": "key exchange", "sig": "signature", "pk": "key of unstated use",
+               "fallback": "classical fallback behind a hybrid group"}
 
 
 def _extract_json_object(raw: str):
@@ -171,6 +184,8 @@ def generate_report_narrative(findings: List[Dict], model: str = "gemma4:e4b",
             critical=sc["CRITICAL"], high=sc["HIGH"], medium=sc["MEDIUM"],
             low=sc["LOW"], info=sc["INFO"],
             algorithms=", ".join(facts["algorithms"][:25]) or "not stated",
+            roles=", ".join(f"{n} {_ROLE_WORDS.get(r, r)}" for r, n in sorted(facts.get("roles", {}).items()))
+                  or "not stated",
             asset_categories=", ".join(facts["asset_categories"][:15]) or "not stated",
             hosts=", ".join(facts["hosts"][:20]) or "not stated in the evidence",
             titles="\n".join(f"  - {t}" for t in facts["titles"]) or "  (none)",

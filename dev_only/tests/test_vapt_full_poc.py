@@ -295,10 +295,10 @@ def test_the_card_shows_each_part_whole_in_one_scrolling_box():
     assert "END-OF-RESPONSE-2" in html                         # and nothing is cut
 
 
-def test_a_vapt_card_uses_it_and_pqc_keeps_its_box():
-    """VAPT: the screenshots, then this box (vaptPocBlockHtml); PQC its <pre>."""
+def test_a_vapt_or_pqc_card_uses_it():
+    """VAPT and PQC: the screenshots, then this box (vaptPocBlockHtml)."""
     src = io.open(APP_JS, encoding="utf-8").read()
-    assert "${isVaptOnlySession() ? vaptPocBlockHtml(f, _cleanPoc) : _cleanPoc ? `" in src
+    assert "${hasVaptRecords() ? vaptPocBlockHtml(f, _cleanPoc) : _cleanPoc ? `" in src
     block = src[src.index("function vaptPocBlockHtml("):]
     assert '(text ? pocHtml(text) : "")' in block[:block.index("\n}\n")]
 

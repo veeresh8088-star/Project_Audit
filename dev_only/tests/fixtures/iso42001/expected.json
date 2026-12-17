@@ -1,0 +1,13 @@
+{
+  "framework": "ISO 42001",
+  "controls": {
+    "A.2.2": {
+      "expected": "COMPLIANT",
+      "why": "Approved, dated AI policy (policy) and board minutes approving and communicating it (evidence)."
+    },
+    "A.6.2.4": {
+      "expected": "NON_COMPLIANT",
+      "why": "The policy requires validation against acceptance criteria, but the model card says no validation report and no acceptance criteria exist for the deployed v2.1."
+    }
+  }
+}

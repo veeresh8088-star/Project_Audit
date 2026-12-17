@@ -1,0 +1,9 @@
+{
+  "KeyMetadata": {
+    "KeyId": "1234abcd-12ab-34cd-56ef-1234567890ab",
+    "KeySpec": "RSA_3072",
+    "KeyUsage": "SIGN_VERIFY",
+    "Description": "Document signing key - production",
+    "Origin": "AWS_KMS"
+  }
+}

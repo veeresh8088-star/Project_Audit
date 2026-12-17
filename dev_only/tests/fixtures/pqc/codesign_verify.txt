@@ -1,0 +1,9 @@
+Verifying: AgentSetup.exe
+Signature Index: 0 (Primary Signature)
+Hash of file (sha1): 3F2A9C1B7E5D4F6A8B0C2D4E6F8A0B2C4D6E8F0A
+Signing Certificate Chain:
+    Issued to: Example Corp Code Signing
+    Issued by: Example Code Signing CA
+    Signature Algorithm: sha256RSA
+    Public Key: RSA (3072 Bits)
+Successfully verified: AgentSetup.exe

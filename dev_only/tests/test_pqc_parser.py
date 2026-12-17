@@ -126,14 +126,16 @@ LINE = (
     "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;"
 )
 fs = scan(LINE, "nginx.conf")
-for label in ("RSA (unspecified", "ECDSA", "ECDHE"):
+for label in ("RSA (key size not shown", "ECDSA", "ECDHE"):
     n = sum(1 for f in fs if label in (getattr(f, "title", "") or ""))
     check(n <= 1, f"'{label}' reported once, not {n} times, for one cipher list")
 
-# Two DIFFERENT lines naming the same algorithm remain two findings.
+# Two directives naming the same algorithm on one asset are one finding that
+# quotes both (lead-auditor review, 2026-11-04: one fact, one finding).
 fs = scan("ssl_ciphers ECDHE-RSA-AES256-GCM-SHA384;\nfallback_ciphers ECDHE-RSA-AES128-GCM-SHA256;")
-n_rsa = sum(1 for f in fs if "RSA (unspecified" in (getattr(f, "title", "") or ""))
-check(n_rsa == 2, "the same algorithm on two different directives stays two findings")
+rsa = [f for f in fs if "RSA (key size not shown" in (getattr(f, "title", "") or "")]
+check(len(rsa) == 1 and "fallback_ciphers" in rsa[0].description,
+      "the same algorithm on two directives is one finding that names both")
 
 
 print("\n--- 5. Config-presence rules: honest titles, and no self-contradiction ---")
@@ -192,7 +194,7 @@ for kw in ("Kyber768", "FrodoKEM-640-AES"):
     )
 
 
-print("\n--- 6. Exposure-driven severity escalation is explained, not silent ---")
+print("\n--- 6. Exposure decides key exchange's severity, and says so when inferred ---")
 EXTERNAL = (
     "server {\n  listen 443 ssl;\n  ssl_certificate /p/c;\n"
     "  ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384;\n}\n"
@@ -202,22 +204,13 @@ check(
     any(getattr(f, "exposure_context", "") == "EXTERNAL" for f in fs),
     "an internet-facing config is classified EXTERNAL",
 )
-# Only findings whose severity actually changed should carry the explanation --
-# an already-CRITICAL or INFO finding is EXTERNAL too but was never escalated.
-esc = [f for f in fs if getattr(f, "_pqc_severity_escalated", False)]
-check(bool(esc), "at least one finding is escalated on an internet-facing asset")
-check(
-    all("internet-facing" in (getattr(f, "description", "") or "") for f in esc),
-    "escalated findings say why their severity is higher",
-)
-check(
-    all(
-        "internet-facing" not in (getattr(f, "description", "") or "")
-        for f in fs
-        if not getattr(f, "_pqc_severity_escalated", False)
-    ),
-    "non-escalated findings do NOT claim an escalation",
-)
+kex = [f for f in fs if getattr(f, "pqc_role", "") == "kex" and f.quantum_status == "VULNERABLE"]
+sig = [f for f in fs if getattr(f, "pqc_role", "") == "sig"]
+check(bool(kex) and all(f.severity == "HIGH" for f in kex), "internet-facing key exchange is HIGH")
+check(all("Rated as internet-facing" in f.description for f in kex),
+      "an exposure read from the configuration's shape says so")
+check(bool(sig) and all(f.severity == "MEDIUM" and "Rated as internet-facing" not in f.description for f in sig),
+      "a signature's severity does not depend on exposure")
 
 
 print("\n--- 7. Real repo sample files still parse ---")

@@ -98,6 +98,11 @@ with, or nothing connects.
 caches baked into the app image so OCR works offline. Copy it if you will build
 images.
 
+**4. The report templates in the repo root** — `Sample report.docx` (ISO Word report)
+and `VAPT report Sample.docx` (VAPT Word/PDF report). `*.docx` is gitignored, and
+`Dockerfile.app` COPYs both, so an image build fails without them.
+Also copy `_manual_work/` and Claude's memory folder (see "Outside git" below).
+
 Then:
 
 ```bash
@@ -137,6 +142,11 @@ src/backend/prompts/            EVERY prompt sent to the model, one file per are
                                 __init__.py); text pinned by test_prompts_in_one_place.py
 src/backend/iso/prompts.py      the audit chains: fill the judging prompts; XML reply parsing
 src/backend/iso/checker.py      grounding gates + post_process (the COMPLIANT rule)
+src/backend/iso/controls_iso42001.py  ISO/IEC 42001: 27 clause requirements + 38 Annex A controls (sl 218-282),
+                                our own words; knowledge/iso42001_knowledge.json merged into these only
+src/backend/reports/soa.py      ISO 42001 Statement of Applicability: 38 Annex A rows (assessed / left out
+                                with the auditor's reason / not assessed); /api/audit/soa/{sid}, the Report
+                                Exporter card, and the end of the ISO Word report (so its PDF too)
 src/backend/iso/search.py       embeddings, chunk retrieval, .embeddings_cache.pkl
 src/backend/jobs/runner.py      ISO worker (_run_ollama_bg); VAPT/PQC (_run_fast_technical_vapt_bg)
 src/backend/jobs/running.py     MAX_CONCURRENT_AUDITS = max(2, min(16, physical//2)), env wins
@@ -152,6 +162,26 @@ src/backend/reports/vapt_template.py  VAPT Word/PDF = "VAPT report Sample.docx" 
 src/backend/vapt/owasp2025.py   a finding's OWASP Top 10:2025 category + OWASP's first sentence for it
                                 (knowledge/owasp_top10_2025.json, CC BY-SA 4.0: the report credits OWASP
                                 once, at its end); none when nothing names the class -- never a guess
+src/backend/vapt/parsers/pqc_parser.py  the PQC scan, deterministic: each algorithm's role (key exchange,
+                                signature ...), whether the evidence turns it off ("!MD5", "-TLSv1",
+                                disabledAlgorithms), severity by role + exposure (only key exchange is
+                                harvest-now-decrypt-later), one finding per algorithm per asset, one
+                                "PQC Readiness Gap" per TLS service. Golden pack: dev_only/tests/fixtures/pqc
+                                (13 configs + expected_findings.json, test_pqc_lead_auditor.py)
+src/backend/vapt/pqc_fixes.py   a PQC finding's recommendation + developer steps, by role and platform;
+                                states only versions/settings that were checked (dated in its docstring)
+src/backend/vapt/pqc_refs.py    PQC knowledge in one place: CWE + standards per finding
+                                (cwe_nist_mappings.json), control coverage (pqc_knowledge.json's questions
+                                answered from the findings), OEM table, OWASP A02:2021 / A04:2025
+src/backend/inventory/          Real-time inventory (PQC only, profiles.py): catalog (category -> source), collectors
+                                (GitHub, PostgreSQL, SQL Server; read-only), jobs (discovery, its lock with the audit,
+                                schedules), records (each judged by PQCParser, never here), secrets (Fernet)
+src/backend/api/inventory.py    /api/inventory: assets (a session's, or an admin's client-wide), discover, records, schedule
+src/frontend/inventory.js       the evidence card's toggle, the Real-time view, Add asset, the admin's Client Assets
+                                GitHub reader (collectors/github.py): a config by its name, also inside a template or a
+                                copy (nginx.conf.j2, x.conf.txt), or any text file with a line setting a crypto option;
+                                kept when the scanner finds anything in it (the readiness gap too). tests/, samples/,
+                                examples/, docs/ are not read and are named in the discovery's note
 src/backend/shared/paths.py     every folder the app reads data from, named once
 src/database/db.py              ShaktiDB; every URL built by _shakthidb_url()
 config/licence_public.pem       licence verifying key (ships; cannot mint)
@@ -184,6 +214,38 @@ controls (`matched_sls` empty), one item per question (Q1, Q2…), answered by
 The COMPLIANT rule in `checker.post_process` (src/backend/iso/checker.py):
 `evidence_ok if customize_mode else (policy_ok and evidence_ok)`, plus all
 requirements supported, no conflict, policy valid, evidence fresh.
+
+### PQC's Audit Records are VAPT's (the owner, 2026-11-06)
+
+"same as vapt all options ... i dont want other and informational are pqc ready means compliant". A PQC session has
+VAPT's boxes, filter, runs by severity, screenshots, Open / Compliant / Closed in Modify (page: `hasVaptRecords()`;
+server: `_has_versions(report)`, despite its name). `isVaptOnlySession` / `_is_vapt_only` keep what is VAPT's alone. The
+differences: no Others; INFO reads Compliant (`isPqcCompliant`, `severities.PQC_LABELS`, `_pqc_severity_word`), with the
+data unchanged (severity INFO, status Informational, quantum_status SAFE); no findings by hand ("i dont want these in
+pqc"); and **no scan versions or retest** ("dont want v1 v2 versioning ... just keep append option only"): /audit/start
+never clears a PQC session's findings, and the worker leaves out what the session holds (dedup keys), so every run only
+adds. A run closes nothing: the auditor closes a finding in Modify. "Clear Draft Findings" scans a session afresh.
+A PQC-ready card shows no OWASP failure class, risk category or attack vector ("Exposure" instead), and no business
+priority (it is the asset's; reports leave it out too, and the PDF's tiers list only what needs work). A signature named
+only by a cipher suite (ECDHE-RSA-*) is what the server accepts: "the certificate itself is not in this evidence".
+
+The PQC Word report is the PDF's ("need same as pdf in word", 2026-11-08): same sections, tables, colours and a page per
+finding. Both draw their words and rows from the `_pqc_*` helpers and constants above `_export_pqc_pdf` in
+reports/export.py; change content there, never in one report. Word keeps full cell text where the PDF cuts it to fit.
+`test_pqc_like_vapt.py::test_the_word_report_is_the_pdfs` pins the parity.
+
+Discovered assets are evidence files of the session (`realtime_a<id>_...`), so one Run Audit Scan reads uploads and assets
+together. An audit and a discovery of one session never overlap: both check under `jobs/running._bg_lock`.
+
+### ISO/IEC 42001 shares numbers with ISO 27001 (2026-11-13)
+
+5.1, 5.2, 5.3, 6.2, 6.3, 7.1-7.5 and 8.1-8.4 are controls of both. Every lookup by number keeps the first
+holder (ISO 27001, as before) and lets the full name decide ("5.1 Leadership and commitment"): the findings
+catalogue in api/audit.py, the chat catalogue, `_build_scope_payload` (the row's label). Excel sheets narrow
+to the session's framework first (`_STANDARD_ALIASES`: ISO 42001 before ISO 27001, whose alias "iso"
+matches both); "A.5.1" in an ISO 27001 sheet still means 5.1. Excel rows carry `standard`, and the runner
+judges an ISO 42001 row as ISO 42001 (every other row keeps the "ISO 27001" it always sent). The licence
+name is ISO42001 (`licence_check._normalise`). Pinned by dev_only/tests/test_iso42001_framework.py.
 
 ### Validator gates
 
@@ -257,7 +319,108 @@ These cost real time on this project; don't repeat them.
 
 ---
 
-## State as of 2026-09-30 — what to continue
+## State as of 2026-11-24 — read this first
+
+**Branches.** Remote `testing`. The owner names the branches for each push; since
+November the work is on `pqc` / `dhi`, not Developer. Check `git status` and
+`git log` before trusting this list.
+
+- **`dhi`** (the working branch): `pqc`'s 0fa1d41, then 4c07a4c (the framework lists
+  cut to ISO 27001 / ISO 42001 / VAPT / PQC in `src/frontend/index.html`) and this
+  CLAUDE.md. Pushed to `testing/dhi` on 2026-11-24.
+- **`pqc`**: 605de38 (PQC lead-auditor rework), e88f71a (Real-time Inventory, PQC
+  Audit Records as VAPT's, PQC Word = PDF), 0fa1d41 (ISO 42001 + Statement of
+  Applicability). Pushed to `testing/pqc` (0fa1d41) on 2026-11-24.
+- **`testing/main`** ff020ea and **`feature/vapt-retest`** 266fb09 (same tree): VAPT
+  template report, Executive Summary, OWASP 2025, the rename. No pqc/dhi work.
+- **`Developer`**: `testing/Developer` e8622cb, not synced since October. Ask first.
+- The local branch `main` (ccba02e) has diverged from `testing/main`; main's merges
+  were made in the worktree `_restructure_work/wtc_main`. Do not push local `main`.
+
+**App patch 1.1.** The owner keeps one app patch, 1.1, rebuilt under the same number
+each time (the old image and tar are deleted). Current: `aicyberauditbox-app:1.1` =
+fa7cd4a0f637 (2026-11-16) = the `dhi` working tree above. Tar:
+`Desktop\AICyberAuditBox_Builds\v1.1\aicyberauditbox-app-1.1.tar`, SHA256
+5ae01698c3042364da90912666c92a0fcc060c5c562796db647ef6ea953dda53; the `.sha256`
+holds only the hash (`apply_update.sh` keeps every hex character in the file, so a
+"hash  filename" line breaks it). Built as `Dockerfile.app.rebase` on the previous
+1.1 plus `_manual_work/patch11/Dockerfile.pymssql` (pymssql 2.4.6, installed as root
+with PYTHONUSERBASE=/home/appuser/.local, which is root-owned), because a full
+`Dockerfile.app` build writes 8-12 GB into Docker's disk and C: had 5.6 GB free. Not
+published to the registry. E2E: `_manual_work/patch11/run_e2e5.py` and
+`run_inventory_e2e.py` (the inventory harnesses against the container), logs in
+`patch11/r1116`.
+
+**Checked facts. Answer from these; do not guess.**
+
+- PQC verdicts are rule-based (`vapt/parsers/pqc_parser.py`); no AI decides them.
+  Vulnerable = public-key crypto Shor's algorithm breaks (RSA, ECC incl. X25519 and
+  Ed25519, DH, DSA): NIST IR 8547 (deprecated after 2030, disallowed after 2035),
+  replacements FIPS 203/204/205, also CNSA 2.0. Weak = classically weak (MD5, SHA-1,
+  3DES, DES, RC4, SSLv2/3, TLS 1.0/1.1, CBC): NIST SP 800-131A Rev 2, SP 800-52
+  Rev 2, RFC 8996. The severity scale is ours (role and exposure), not NIST's. The
+  AI only writes the optional "AI-tailored recommendations".
+- ISO audits: a fixed checklist per control (for 42001 `iso/controls_iso42001.py` +
+  `knowledge/iso42001_knowledge.json`), the AI reads the retrieved passages,
+  `checker.post_process` gives the verdict. Quote grounding: verbatim, else an 85%
+  fuzzy window (not 95%). Quick vs Deep (`iso/search.py`): Deep raises top_k to at
+  least 30 and uses the BGE reranker, Quick keeps the config and MiniLM; both get one
+  reflection retry; Deep adds no extra self-check.
+- Timings measured 2026-11-23 on the Azure VM (4 cores / 8 threads, 32 GB, no GPU,
+  12B Q8 on CPU) by `_manual_work/latency/measure.py`: PQC scan about 1 s (1 file,
+  or 13 files / 60 findings); discovery GitHub public repo 2.2 s, PostgreSQL 0.5 s,
+  SQL Server 0.5 s, all three 2.1 s; PDF 4.5 s / Word 2.2 s for 60 findings; lists
+  about 30 ms; AI recommendations on: 8.4 min for 7 findings; ISO 42001 2 controls
+  in Quick mode: 37 and 55 min; the 12B writes about 2.7 tokens/s alone. Measure
+  again on another machine before quoting numbers for it.
+- Real-time Inventory ("MCP" is the owner's word for it; the tool has no MCP
+  server): GitHub (a public repo needs no token; GitHub allows 60 unauthenticated
+  requests an hour, a discovery uses about 3), PostgreSQL and SQL Server (user and
+  password mandatory; Save needs the "MFA disabled" tick, Test connection does not).
+  Bitbucket / Git / SVN are listed as "later". Every `/api/inventory` call needs a
+  signed-in user (401 otherwise, checked). "Recorded" = a fact with no verdict. The
+  pg_hba note is information (it needs superuser GRANTs), not an error. Not built:
+  a credential-less network/TLS probe (of a website or a database), password-less
+  database logins (certificate, Kerberos, cloud IAM, Vault), more connectors.
+- Found, not fixed (owner to decide): an uploaded raw SQL Server key list (`sqlcmd`
+  output) in a PQC session is misread (TRIPLE_DES comes out as "DES, CRITICAL");
+  discovery reads the same keys right. `.pem` / `.crt` uploads give no PQC findings.
+  The harnesses v60/v61/v62/v63 pin old `app.js?v=` keys, v61 expects OWASP on
+  Compliant PQC findings and v63 an old Word heading: stale tests, not app bugs.
+
+**Outside git (copy them when moving machines).**
+
+- `Desktop\AICYBERAUDITBOX\_manual_work`: every harness, e2e, demo and document
+  script (patch11, demo_video, demo_guide, summit_guide, latency, inventory_live,
+  iso42001_e2e ...). They find the repo as `../audit test_box`: keep both side by side.
+- Documents in `Desktop\AICYBERAUDITBOX` (`AISecurityAuditOps_*`): AI Summit booth
+  guide, Demo Guide PQC + ISO 42001 (PDF and docx), Walkthrough videos (1080p, 4K)
+  and script, vs AC Scanner comparison, AI Audit Build Plan, ISO42001 / CERT-In AI
+  audit effort, PQC Flow Explained, PQC Sample Report, Union Bank PQC RFP comparison.
+  On the Desktop itself: user manual, registry runbook, VAPT parser support.
+- Demo server: `_manual_work/demo_video/run` on :8020 (SQLite, `demo_creds.json`;
+  the start command is on page 1 of the demo guide). Demo databases `inv_pg_test`
+  (15499) and `inv_mssql_test` (15433) are Docker containers made by
+  `_manual_work/inventory_live/setup_pg.py` / `setup_mssql.py` (made-up data; random
+  passwords, new on every setup run, in `pg_creds.json` / `mssql_creds.json`).
+- Claude's memory: `%USERPROFILE%\.claude\projects\<project path>\memory\`.
+
+**Working with the owner.**
+
+- Chat answers short; "tell in 2 lines" means two lines. Documents: plain typed look
+  (Calibri, Table Grid), PDF and docx on the Desktop; "brief" content means detailed
+  and point-wise.
+- Explain a plan in plain words with an example and get an OK before building;
+  report bugs before fixing them.
+- Claim only what was checked; say what was not.
+- Never touch the owner's :8000 app or its database. Every full pytest run:
+  `--ignore=dev_only/tests/test_session_lifecycle_api.py
+  --ignore=dev_only/tests/test_e2e_live_audit.py` (both write to whatever runs on :8000).
+- Auditors may register auditor accounts themselves; do not propose admin approval.
+
+---
+
+## State as of 2026-09-30 (older; not rechecked since)
 
 **Branches** (all pushed to `testing`; customer versions are now 1.x: app
 1.2.4, llm 1.1 → 1.2, shakthidb 1.1 on Artifact Registry):
@@ -310,6 +473,12 @@ in `index.html` and near `loadFrameworkControls`' filter: resolve by hand.
 
 **Open**
 
+- In a PQC session a TLS scanner's export (nmap `ssl-enum-ciphers`, testssl.sh, and any
+  other file a VAPT reader recognises) is still read by that VAPT reader: VAPT-14, no
+  quantum verdict, X25519 / RSA-2048 lost (checked 2026-11-06). Handing it to the PQC
+  scanner is not yet right either: it reads testssl's "SSLv2 not offered (OK)" as SSLv2,
+  CRITICAL, and misses nmap's `ecdh_x25519`. Teach the scanner those formats (samples and
+  expectations first), then let a PQC session use the PQC scanner only. Owner to decide.
 - The next customer bundle must be **full**, not a patch: no commit represents
   the shipped v3.23, and `aicyberauditbox-llm:3.23` lacks the 12B model.
 - `dev_only/docs/guides/AICyberAuditBox_User_Guide.html` predates the rename to

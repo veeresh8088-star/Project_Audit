@@ -20,6 +20,12 @@ Grover's algorithm only halves their strength, so the answer is a larger
 parameter (AES-256, SHA-384+), not a new standard. Citing FIPS 203 on an RC4
 finding would be exactly the vagueness the feedback is asking to remove, so
 these tests assert the absence as carefully as the presence.
+
+Revised in the lead-auditor review (2026-11-04): "DES-CBC3-SHA" is 3DES, not
+single DES; "RC4-MD5"'s MD5 is the suite's MAC (its RC4 is the finding), so
+MD5's collision CVE is tested on an MD5 certificate signature; when the curves
+are listed (ssl_ecdh_curve) they are the key-exchange findings, not ECDHE; and
+Logjam's CVE is a TLS export-suite flaw, not an IKE group's.
 """
 import pytest
 
@@ -42,9 +48,10 @@ def _by_rule(findings, rule_id):
 TLS_CONFIG = """
 ssl_protocols TLSv1.2 TLSv1.3;
 ssl_ecdh_curve secp384r1;
-ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-SHA:DES-CBC3-SHA:RC4-MD5;
+ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-SHA:DES-CBC3-SHA:DES-CBC-SHA:RC4-MD5;
 ssl_dhparam /etc/nginx/dhparam.pem;
 default_bits = 2048
+Signature Algorithm: md5WithRSAEncryption
 """
 
 IPSEC_CONFIG = """conn tunnel-a
@@ -59,8 +66,9 @@ IPSEC_CONFIG = """conn tunnel-a
 # ── CVE references: real ones only ───────────────────────────────────────────
 
 @pytest.mark.parametrize("rule_id,expected", [
-    ("md5",  ["CVE-2004-2761"]),
-    ("des",  ["CVE-2016-2183"]),          # SWEET32
+    ("md5",  ["CVE-2004-2761"]),          # an MD5 certificate signature
+    ("des",  ["CVE-2016-2183"]),          # SWEET32 (DES-CBC-SHA)
+    ("3des", ["CVE-2016-2183"]),          # SWEET32 (DES-CBC3-SHA is 3DES)
     ("rc4",  ["CVE-2013-2566", "CVE-2015-2808"]),
 ])
 def test_classical_breaks_carry_their_published_cve(rule_id, expected):
@@ -69,7 +77,7 @@ def test_classical_breaks_carry_their_published_cve(rule_id, expected):
     assert f.cve_list == expected
 
 
-@pytest.mark.parametrize("rule_id", ["rsa-sized", "dhe", "ecdhe", "ecc-p384"])
+@pytest.mark.parametrize("rule_id", ["rsa-sized", "dhe", "ecc-p384", "rsa-kx"])
 def test_quantum_only_findings_carry_no_cve(rule_id):
     """There is no CVE for 'RSA-2048 will be broken by Shor's algorithm'.
 
@@ -82,25 +90,24 @@ def test_quantum_only_findings_carry_no_cve(rule_id):
     assert f.cve_list == [], f"fabricated CVE on a quantum-only finding: {f.cve_list}"
 
 
-@pytest.mark.parametrize("group,expected", [
-    ("DH Group 1",  ["CVE-2015-4000"]),   # 768-bit  -- Logjam
-    ("DH Group 2",  ["CVE-2015-4000"]),   # 1024-bit -- Logjam
-    ("DH Group 5",  []),                  # 1536-bit -- not Logjam
-    ("DH Group 14", []),                  # 2048-bit -- not Logjam
-    ("DH Group 18", []),                  # 8192-bit -- not Logjam
+@pytest.mark.parametrize("group,severity", [
+    ("DH Group 1",  "CRITICAL"),          # 768-bit: broken today
+    ("DH Group 2",  "CRITICAL"),          # 1024-bit
+    ("DH Group 5",  "CRITICAL"),          # 1536-bit: below 2048
+    ("DH Group 14", "HIGH"),              # 2048-bit: quantum-vulnerable key exchange on a VPN gateway
+    ("DH Group 18", "HIGH"),              # 8192-bit
 ])
-def test_logjam_is_cited_only_for_the_groups_it_actually_affects(group, expected):
-    """Logjam is a 512/768/1024-bit weakness. Attaching it to DH Group 14 would
-    be a false citation on a group that is classically fine and only quantum-
-    vulnerable."""
+def test_ike_groups_are_rated_by_size_and_cite_no_tls_cve(group, severity):
+    """Logjam's CVE (CVE-2015-4000) is about TLS DHE_EXPORT suites; citing it
+    on an IKE group misattributed it. A short group is what makes it
+    critical (CWE-326), and that is what the finding says."""
     f = _by_rule(_scan(IPSEC_CONFIG.format(group=group), "ipsec.conf"), "dh-group")
     assert f is not None, f"dh-group rule did not fire for {group}"
-    assert f.cve_list == expected
+    assert f.cve_list == [] and f.severity == severity
 
 
-def test_dh_group_cve_helper_reads_the_group_number():
-    assert _dh_group_cves("DH Group 2") == ["CVE-2015-4000"]
-    assert _dh_group_cves("DH Group 14") == []
+def test_dh_group_cve_helper_cites_nothing():
+    assert _dh_group_cves("DH Group 2") == []
     assert _dh_group_cves("") == []
 
 
@@ -112,8 +119,8 @@ _MARKER = "The applicable post-quantum replacement standard is"
 @pytest.mark.parametrize("rule_id,must_say,must_not_say", [
     # Key establishment -> ML-KEM only. FIPS 204/205 are signature standards
     # and have no bearing on a key-exchange finding.
-    ("dhe",   "FIPS 203", ["FIPS 204", "FIPS 205", "FIPS 206"]),
-    ("ecdhe", "FIPS 203", ["FIPS 204", "FIPS 205", "FIPS 206"]),
+    ("dhe",      "FIPS 203", ["FIPS 204", "FIPS 205", "FIPS 206"]),
+    ("ecc-p384", "FIPS 203", ["FIPS 204", "FIPS 205", "FIPS 206"]),   # the ssl_ecdh_curve group
 ])
 def test_key_exchange_names_only_the_kem_standard(rule_id, must_say, must_not_say):
     f = _by_rule(_scan(TLS_CONFIG), rule_id)
@@ -174,9 +181,9 @@ def test_safe_findings_get_no_replacement_standard():
 # ── NIST SP 800-53 ───────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("rule_id,expected", [
-    ("rsa-sized", "SC-12, SC-13"),          # key establishment + crypto protection
-    ("dhe",       "SC-12, SC-13"),
-    ("ecc-p384",  "SC-12, SC-13, SC-17"),   # + PKI certificates
+    ("rsa-sized", "SC-13, SC-17"),          # a certificate key (default_bits): signatures + PKI
+    ("dhe",       "SC-12, SC-13"),          # key establishment + crypto protection
+    ("ecc-p384",  "SC-12, SC-13"),          # the ssl_ecdh_curve group: key establishment
     ("md5",       "SC-13"),
     ("rc4",       "SC-13, SC-28"),          # + protection at rest
 ])

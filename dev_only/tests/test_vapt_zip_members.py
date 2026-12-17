@@ -9,7 +9,8 @@ nmap.out is read as nmap, uploaded on its own. Inside a zip, the upload kept
 only a fixed list of extensions and dropped the rest unseen -- a zip of
 scan.nessus and nmap.out gave 2 findings of 9, with no word about nmap.out.
 Now a VAPT upload keeps every member but a program or script, and names any
-member it leaves out. Other frameworks keep the list as it was.
+member it leaves out. A PQC upload does too (its configs are .conf, .cfg, .yaml,
+.pem, sshd_config ...). Other frameworks keep the list as it was.
 """
 import io
 import zipfile
@@ -98,9 +99,22 @@ def test_operating_system_files_are_not_evidence(env):
     assert stored == ["scan.nessus"]
 
 
-@pytest.mark.parametrize("framework", ["ISO 27001", "PQC Readiness"])
+@pytest.mark.parametrize("framework", ["ISO 27001"])
 def test_other_frameworks_keep_the_list_as_it_was(env, framework):
-    """Only VAPT changed: an ISO or PQC zip still keeps its listed types only."""
+    """VAPT and PQC changed: an ISO zip still keeps its listed types only."""
     S, client = env
     body, stored = _upload(S, client, "z-" + framework[:3], framework, "bundle.zip", _zip(MIXED))
     assert stored == ["scan.nessus"] and body["blocked"] == []
+
+
+def test_a_pqc_zip_of_configs_keeps_them_all(env):
+    """A PQC session follows VAPT's rule (the owner, 2026-11-06: "same as vapt"). The list kept .txt and
+    .json but not .conf, .cfg, .yaml or .pem, nor sshd_config: a zip of configs lost most of them unseen."""
+    S, client = env
+    configs = [("nginx.conf", "ssl_protocols TLSv1.2;\n"), ("sshd_config", "KexAlgorithms curve25519-sha256\n"),
+               ("haproxy.cfg", "ssl-default-bind-ciphers ECDHE-RSA-AES128-GCM-SHA256\n"),
+               ("k8s/ingress.yaml", "tls:\n- secretName: web\n"), ("certs/server.pem", "-----BEGIN CERTIFICATE-----\n"),
+               ("deploy.sh", "#!/bin/sh\nopenssl req -newkey rsa:2048\n")]
+    body, stored = _upload(S, client, "z-pqc", "PQC Readiness", "configs.zip", _zip(configs))
+    assert stored == ["haproxy.cfg", "ingress.yaml", "nginx.conf", "server.pem", "sshd_config"]
+    assert [b["filename"] for b in body["blocked"]] == ["deploy.sh"]           # a script: named, not stored

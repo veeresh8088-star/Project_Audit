@@ -9,7 +9,8 @@ findings, 9 of them quantum-safe):
     Word report listed all nine;
   * the Word report's asset register (CBOM), QBOM and dependency tables read
     the algorithm from a "title" the Word export never sets, and printed "-"
-    for every algorithm.
+    for every algorithm. (Since 2026-11-08 the Word report is laid out as the
+    PDF and its QBOM names the algorithm as the PDF's does.)
 """
 import io
 import os
@@ -35,11 +36,14 @@ FINDINGS = [_f("Curve25519 / X25519", "VULNERABLE", "CRITICAL"), _f("SHA-1", "WE
             _f("X25519MLKEM768", "SAFE", "INFO"), _f("ML-DSA-65 (Dilithium3)", "SAFE", "INFO")]
 
 
-def test_the_word_asset_register_names_each_algorithm():
+def test_the_word_report_names_each_algorithm():
+    """Since 2026-11-08 the Word report is the PDF's: its QBOM names the algorithm as the PDF's does."""
     d = Document(io.BytesIO(rx.export_docx_report("t", [dict(f) for f in FINDINGS], [], "FINAL", audit_type="pqc")))
-    rows = [[c.text.strip() for c in r.cells] for t in d.tables for r in t.rows]
-    cbom = [r for r in rows if len(r) == 7 and r[3] in ("VULNERABLE", "WEAK", "SAFE")]
-    assert [r[2] for r in cbom] == ["Curve25519 / X25519", "SHA-1", "X25519MLKEM768", "ML-DSA-65 (Dilithium3)"]
+    qbom = next(t for t in d.tables if [c.text.strip() for c in t.rows[0].cells] == rx._PQC_QBOM_HEADERS)
+    algos = [r.cells[1].text.strip() for r in qbom.rows[1:]]
+    # The algorithm itself, not the finding's title (2026-12-08: the column read
+    # "Quantum-Vulnerable Algorithm Detected: ..." or a protocol version).
+    assert algos == ["Curve25519 / X25519", "SHA-1", "X25519MLKEM768", "ML-DSA-65 (Dilithium3)"]
 
 
 def test_the_pdf_export_keeps_a_pqc_sessions_quantum_safe_findings():

@@ -463,6 +463,7 @@ class NativeOllamaChain:
             "SOC2": "SOC 2 Type II", "DPDP": "DPDP / GDPR",
             "BCMS": "ISO 22301 BCMS", "XBOM": "X-BOM / SBOM",
             "PQC": "Post-Quantum Cryptography (PQC) Readiness",
+            "ISO 42001": "ISO/IEC 42001:2023 AI Management System",
         }
         _raw_standard = str(input_dict.get("standard") or "").strip()
         framework_name = _framework_display_names.get(_raw_standard.upper(), _raw_standard) or "ISO 27001"

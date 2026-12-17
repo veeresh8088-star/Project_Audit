@@ -17,7 +17,8 @@ literal brace.
     EVIDENCE_TOPICS_PROMPT               the evidence's topics, for an automatic scope
   vapt_report.py   a VAPT or PQC report (vapt/fixes.py, vapt/summary.py)
     REMEDIATION_POINTWISE_PROMPT         AI recommendations, VAPT scan (as points)
-    REMEDIATION_PROMPT                   AI recommendations, PQC scan (as prose)
+    PQC_REMEDIATION_PROMPT               AI recommendations, PQC scan (as points, from the scanner's facts)
+    REMEDIATION_PROMPT                   AI recommendations as prose (no scan sends it since PQC has its own)
     EXECUTIVE_SUMMARY_PROMPT             the report's executive summary, VAPT
     PQC_EXECUTIVE_SUMMARY_PROMPT         the report's executive summary, PQC
   assistant.py     the AI Compliance Assistant (api/audit.py, /chats/send)
@@ -47,6 +48,7 @@ from .evidence import CONTEXT_SUMMARY_PROMPT, EVIDENCE_TOPICS_PROMPT
 from .vapt_report import (
     EXECUTIVE_SUMMARY_PROMPT,
     PQC_EXECUTIVE_SUMMARY_PROMPT,
+    PQC_REMEDIATION_PROMPT,
     REMEDIATION_POINTWISE_PROMPT,
     REMEDIATION_PROMPT,
 )
@@ -63,6 +65,7 @@ ALL_PROMPTS = {
     "EVIDENCE_TOPICS_PROMPT": EVIDENCE_TOPICS_PROMPT,
     "REMEDIATION_POINTWISE_PROMPT": REMEDIATION_POINTWISE_PROMPT,
     "REMEDIATION_PROMPT": REMEDIATION_PROMPT,
+    "PQC_REMEDIATION_PROMPT": PQC_REMEDIATION_PROMPT,
     "EXECUTIVE_SUMMARY_PROMPT": EXECUTIVE_SUMMARY_PROMPT,
     "PQC_EXECUTIVE_SUMMARY_PROMPT": PQC_EXECUTIVE_SUMMARY_PROMPT,
     "ASSISTANT_PROMPT": ASSISTANT_PROMPT,

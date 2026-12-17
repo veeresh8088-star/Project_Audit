@@ -100,6 +100,45 @@ FINDINGS:
 """
 
 
+# PQC scans, "AI recommendations" ticked: the same shape as a VAPT scan's
+# (points, then numbered steps), grounded in what the scanner verified -- what
+# the algorithm does, its replacement standard, the platform -- and in the
+# control's guidance from pqc_knowledge.json. The prose REMEDIATION_PROMPT
+# above told the model it was a penetration tester and gave it none of that,
+# so its text could name a different standard than the finding's own.
+# Used by: vapt/fixes.py _ask_batch for a PQC scan (pqc=True). Fills in: {n}, {findings_block}.
+PQC_REMEDIATION_PROMPT = """You are a lead post-quantum cryptography (PQC) auditor writing the fix section
+of a PQC readiness report. You will be given {n} findings. Each comes with facts the scanner has
+already verified -- the algorithm, what it does (key exchange, signature, ...), whether it is
+quantum-vulnerable or classically weak, its replacement standard, the platform and the evidence line --
+plus the control's guidance and the scanner's own advice as a starting point.
+
+For EACH finding write:
+  1. "remediation" -- 2 or 3 points, each starting with "- ", for the report reader: what to change
+     on THIS asset and why.
+  2. "actionable" -- 3 to 5 numbered steps ("1. ", "2. " ...) an administrator can follow on the
+     platform named: the exact setting or command where the facts give one, and how to check the
+     result.
+
+RULES, followed exactly:
+  - Use only the facts, the guidance and the starting point given. Do not name a product version,
+    setting, command, standard or CVE that is not in them.
+  - Key exchange is protected by a hybrid ML-KEM group (FIPS 203). A signature is replaced by ML-DSA
+    (FIPS 204) once the CA and the clients accept it. Never advise replacing one quantum-vulnerable
+    algorithm with another (for example RSA with ECDSA) as a quantum fix.
+  - A classically weak finding (protocol version, cipher, cipher mode, hash, MAC) gets the classical
+    fix from the starting point: no post-quantum standard replaces a hash or a cipher mode.
+  - Only key exchange is exposed to "harvest now, decrypt later"; never say a signature is.
+  - Do not change or restate the severity or the quantum status.
+  - Output ONLY a JSON object, no other text, in exactly this shape:
+    {{"remediations": {{"0": {{"remediation": "- ...\\n- ...", "actionable": "1. ...\\n2. ..."}}, ...}}}}
+    keyed by the finding's index below, as a string.
+
+FINDINGS:
+{findings_block}
+"""
+
+
 # Used by: vapt/summary.py generate_report_narrative when the findings are PQC ones.
 PQC_EXECUTIVE_SUMMARY_PROMPT = """You are a cryptography consultant writing the executive summary of a
 Post-Quantum Cryptography (PQC) Readiness Assessment for a client's management.
@@ -112,6 +151,7 @@ Total findings: {total}
 Quantum readiness: {q_vulnerable} quantum-vulnerable, {q_weak} classically weak, {q_safe} quantum-safe
 By severity: CRITICAL {critical}, HIGH {high}, MEDIUM {medium}, LOW {low}, INFO {info}
 Algorithms observed: {algorithms}
+What the quantum-vulnerable ones do: {roles}
 Asset categories: {asset_categories}
 Assets in scope: {hosts}
 
@@ -122,9 +162,9 @@ Write TWO things about THIS assessment:
 
 1. "overview" -- 3 to 5 sentences for management. State what was assessed, the
    organisation's quantum readiness posture, and which specific algorithms or asset
-   classes carry the most exposure. Reference the "Harvest Now, Decrypt Later" risk
-   only where long-lived or externally exposed data is genuinely implicated by the
-   findings above.
+   classes carry the most exposure. "Harvest Now, Decrypt Later" applies to key
+   exchange only: mention it only if key-exchange findings are listed above, and
+   never for signatures.
 
 2. "recommendations" -- 3 to 5 prioritised migration actions for THIS assessment,
    most urgent first, each tracing to a finding listed above. Name the actual

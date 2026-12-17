@@ -37,7 +37,7 @@ _CONTROL_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 ._\-/()]*$')
 # ("VAPT Framework Controls") -- this is what makes the control show up under
 # the matching "Target Framework" filter in app.js (cat.includes("VAPT")/
 # "DPDP"/"SOC"/"BCMS"/"X-BOM"), with zero frontend filter-logic changes needed.
-FRAMEWORK_CHOICES = ("ISO 27001", "VAPT", "DPDP", "GDPR", "SOC2", "BCMS", "XBOM", "PQC")
+FRAMEWORK_CHOICES = ("ISO 27001", "ISO 42001", "VAPT", "DPDP", "GDPR", "SOC2", "BCMS", "XBOM", "PQC")
 _FRAMEWORK_CATEGORY_LABELS = {
     "VAPT": "VAPT Framework Controls",
     "DPDP": "DPDP Framework Controls",
@@ -46,6 +46,7 @@ _FRAMEWORK_CATEGORY_LABELS = {
     "BCMS": "BCMS Framework Controls",
     "XBOM": "X-BOM / SBOM Framework Controls",
     "PQC": "PQC Framework Controls",
+    "ISO 42001": "ISO 42001 Framework Controls",
 }
 
 def _resolve_category_for_framework(framework: str, category: str) -> str:
@@ -351,6 +352,16 @@ def _build_scope_payload(items, rag_mode=False):
             if uc_id == ctrl_id or uc["use_case"] == ctrl_label:
                 matched_uc = uc
                 break
+        # A number two frameworks share ("5.1" is ISO 27001's and ISO 42001's): the
+        # first holder matched above, so when the row's label names the other
+        # holder of that same number, the label decides. Numbers no other
+        # framework uses never reach this.
+        if matched_uc and ctrl_label and matched_uc["use_case"] != ctrl_label:
+            for uc in USE_CASES:
+                if (uc["use_case"] == ctrl_label
+                        and uc["use_case"].split(" ")[0] == matched_uc["use_case"].split(" ")[0]):
+                    matched_uc = uc
+                    break
 
         # --- Pass 2: strip leading numeric ID from ctrl_label and compare ---
         # Handles the case where the parser resolved via keyword/embedding and
@@ -421,6 +432,9 @@ def _build_scope_payload(items, rag_mode=False):
             if not ctrl_label or ctrl_label == "UNKNOWN":
                 item["control_label"] = uc_key
                 ctrl_label = uc_key
+
+            if matched_uc.get("standard"):
+                item["standard"] = matched_uc["standard"]
 
             # BUG FIX: append to list so two 8.17 rows both appear
             matched_sls_list.append(int(matched_uc["sl"]))

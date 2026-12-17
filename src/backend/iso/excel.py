@@ -271,10 +271,12 @@ def _resolve_control_by_direct_map(text: str, use_cases: List[Dict]) -> Optional
 # nothing while a stray "6.1" inside free text won as an ISO clause.
 #
 # Shapes present in USE_CASES: N.N (ISO, 93) | CCN.N (SOC 2, 33) | XBOM-N (23)
-# | VAPT-N (15) | DPDP-N (15) | PQC-N (12) | BCMS-N (4) | XX.YY (NIST CSF, 22).
+# | VAPT-N (15) | DPDP-N (15) | PQC-N (12) | BCMS-N (4) | XX.YY (NIST CSF, 22)
+# | N.N / A.N.N (ISO 42001: clauses 4.1-10.2, Annex A A.2.2-A.10.4, 65).
 _CONTROL_ID_RE = re.compile(
     r'\b('
     r'(?:VAPT|DPDP|PQC|XBOM|BCMS)\s*-?\s*\d{1,3}'   # VAPT-1, DPDP-15, XBOM-23, PQC-5, BCMS-2
+    r'|A\.\d{1,2}\.\d{1,2}(?:\.\d{1,2})?'           # Annex A: A.6.2.4 (ISO 42001), A.5.1 (ISO 27001 sheets)
     r'|CC\d(?:\.\d{1,2})?'                          # SOC 2: CC6, CC6.1
     r'|(?:GV|ID|PR|DE|RS|RC)\.[A-Z]{2}'             # NIST CSF: GV.OC, PR.AT, RS.MA
     r'|\d{1,2}\.\d{1,2}(?:\.\d{1,2})?'              # ISO 27001: 5.1, 8.17, 8.17.1
@@ -340,6 +342,19 @@ def _resolve_control_by_id(text: str, use_cases: List[Dict]) -> Optional[Dict]:
             m_norm = re.sub(
                 rf'^{prefix}\s*-?\s*(\d+)$', rf'{prefix}-\1', m_norm, flags=re.IGNORECASE
             )
+        if m_norm.startswith("A."):
+            # ISO 27001 sheets write Annex A numbers as "A.5.1" while its controls are
+            # numbered "5.1" (read that way before the A.N.N form was matched, so it
+            # is tried first); ISO 42001's Annex A controls are numbered "A.6.2.4".
+            bare = m_norm[2:]
+            for uc in use_cases:
+                if (str(uc.get("standard", "")).strip() != "ISO 42001"
+                        and str(uc.get("use_case", "")).split(" ")[0].upper() == bare):
+                    return uc
+            for uc in use_cases:
+                if str(uc.get("use_case", "")).split(" ")[0].upper() == m_norm:
+                    return uc
+            continue
         for uc in use_cases:
             uc_id = str(uc.get("use_case", "")).split(" ")[0].upper()
             if uc_id == m_norm or uc_id == m.upper():
@@ -429,6 +444,8 @@ def _resolve_control_by_embedding(text: str, use_cases: List[Dict]) -> Optional[
         print(f"[EXCEL SCOPING] Embedding resolution failed: {e}", flush=True)
         return None
 _STANDARD_ALIASES = {
+    # Before ISO 27001: its alias "iso" is also in "ISO 42001".
+    "ISO 42001": ("42001", "ai management"),
     "ISO 27001": ("iso", "27001", "isms"),
     "SOC2":      ("soc2", "soc 2"),
     "XBOM":      ("xbom", "x-bom", "sbom"),
@@ -521,6 +538,7 @@ def _resolve_control(
             "expected_evidence": str(uc.get("expected", "")),
             "prompt_hint":       str(uc.get("prompt_hint", "")),
             "severity":          str(uc.get("severity", "MEDIUM")),
+            "standard":          str(uc.get("standard", "")),
             "resolved":          True,
         }
 
@@ -807,6 +825,8 @@ def parse_excel_scoping_checklist(
                 "expected_evidence":            ctrl_info["expected_evidence"],
                 "prompt_hint":                  ctrl_info["prompt_hint"],
                 "severity":                     ctrl_info["severity"],
+                # Which framework the resolved control belongs to ("" when unresolved).
+                "standard":                     ctrl_info.get("standard", ""),
                 # Marks the row as Customize scope so the compliance rule downstream
                 # judges it on evidence alone. The control mapping above is unaffected --
                 # this only removes the policy requirement, it does not detach the row

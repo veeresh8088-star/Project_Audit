@@ -1,0 +1,387 @@
+{
+ "apache_intranet.conf": [
+  [
+   "Classically Weak / Deprecated Algorithm Detected: 3DES / Triple DES",
+   "WEAK",
+   "HIGH",
+   "PQC-2"
+  ],
+  [
+   "Classically Weak / Deprecated Algorithm Detected: CBC-mode cipher (non-AEAD)",
+   "WEAK",
+   "LOW",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-128 (quantum-safe but AES-256 preferred)",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: SHA-256 (acceptable minimum)",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: ECC P-256 / secp256r1",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: ECDSA",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA (key size not shown)",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: Static RSA key exchange (no forward secrecy)",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-2"
+  ]
+ ],
+ "aws_kms_key.json": [
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA3072",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-8"
+  ]
+ ],
+ "certs_x509.txt": [
+  [
+   "Classically Weak / Deprecated Algorithm Detected: SHA-1",
+   "WEAK",
+   "HIGH",
+   "PQC-5"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA2048",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-5"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA4096",
+   "VULNERABLE",
+   "HIGH",
+   "PQC-5"
+  ]
+ ],
+ "codesign_verify.txt": [
+  [
+   "Classically Weak / Deprecated Algorithm Detected: SHA-1",
+   "WEAK",
+   "HIGH",
+   "PQC-9"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA3072",
+   "VULNERABLE",
+   "HIGH",
+   "PQC-9"
+  ]
+ ],
+ "haproxy.cfg": [
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-256-GCM",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: SHA-384",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: Curve25519 / X25519",
+   "VULNERABLE",
+   "HIGH",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: DH 1024-bit",
+   "VULNERABLE",
+   "CRITICAL",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: ECC P-256 / secp256r1",
+   "VULNERABLE",
+   "HIGH",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: ECDSA",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA (key size not shown)",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-2"
+  ]
+ ],
+ "ipsec_branch.conf": [
+  [
+   "Classically Weak / Deprecated Algorithm Detected: HMAC-SHA1",
+   "WEAK",
+   "LOW",
+   "PQC-4"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-128 (quantum-safe but AES-256 preferred)",
+   "SAFE",
+   "INFO",
+   "PQC-4"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-256",
+   "SAFE",
+   "INFO",
+   "PQC-4"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-256-GCM",
+   "SAFE",
+   "INFO",
+   "PQC-4"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: SHA-256 (acceptable minimum)",
+   "SAFE",
+   "INFO",
+   "PQC-4"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: DH modp1024",
+   "VULNERABLE",
+   "CRITICAL",
+   "PQC-4"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: DH modp2048",
+   "VULNERABLE",
+   "HIGH",
+   "PQC-4"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA (key size not shown)",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-4"
+  ]
+ ],
+ "java.security": [],
+ "k8s_ingress.yaml": [
+  [
+   "PQC Readiness Gap: Kubernetes TLS - post-quantum key exchange not evidenced",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-2"
+  ]
+ ],
+ "mysql_my.cnf": [
+  [
+   "PQC Readiness Gap: MySQL TLS - post-quantum key exchange not evidenced",
+   "VULNERABLE",
+   "LOW",
+   "PQC-2"
+  ]
+ ],
+ "nginx_edge.conf": [
+  [
+   "Classically Weak / Deprecated Algorithm Detected: CBC-mode cipher (non-AEAD)",
+   "WEAK",
+   "LOW",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-128 (quantum-safe but AES-256 preferred)",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-256",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-256-GCM",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: SHA-384",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: Curve25519 / X25519",
+   "VULNERABLE",
+   "HIGH",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: DHE (Diffie-Hellman Ephemeral)",
+   "VULNERABLE",
+   "HIGH",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: ECC P-384 / secp384r1",
+   "VULNERABLE",
+   "HIGH",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA2048",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-5"
+  ]
+ ],
+ "nginx_pqc_hybrid.conf": [
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-256-GCM",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: ChaCha20-Poly1305",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: SHA-256 (acceptable minimum)",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: SHA-384",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: X25519MLKEM768",
+   "SAFE",
+   "INFO",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: Curve25519 / X25519 (classical fallback)",
+   "VULNERABLE",
+   "LOW",
+   "PQC-2"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: ECDSA P-256",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-5"
+  ]
+ ],
+ "spring_application.properties": [
+  [
+   "PQC Readiness Gap: Application TLS - TLS 1.3 not enabled",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-2"
+  ]
+ ],
+ "sshd_config": [
+  [
+   "Classically Weak / Deprecated Algorithm Detected: 3DES / Triple DES",
+   "WEAK",
+   "HIGH",
+   "PQC-3"
+  ],
+  [
+   "Classically Weak / Deprecated Algorithm Detected: CBC-mode cipher (non-AEAD)",
+   "WEAK",
+   "LOW",
+   "PQC-3"
+  ],
+  [
+   "Classically Weak / Deprecated Algorithm Detected: HMAC-SHA1",
+   "WEAK",
+   "LOW",
+   "PQC-3"
+  ],
+  [
+   "Classically Weak / Deprecated Algorithm Detected: ssh-rsa (RSA signatures with SHA-1)",
+   "WEAK",
+   "MEDIUM",
+   "PQC-3"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-128 (quantum-safe but AES-256 preferred)",
+   "SAFE",
+   "INFO",
+   "PQC-3"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: AES-256-GCM",
+   "SAFE",
+   "INFO",
+   "PQC-3"
+  ],
+  [
+   "Quantum-Safe Algorithm Confirmed: SHA-256 (acceptable minimum)",
+   "SAFE",
+   "INFO",
+   "PQC-3"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: Curve25519 / X25519",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-3"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: Diffie-Hellman group1 (1024-bit MODP, SSH)",
+   "VULNERABLE",
+   "CRITICAL",
+   "PQC-3"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: Diffie-Hellman group14 (2048-bit MODP, SSH)",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-3"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: Ed25519",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-3"
+  ],
+  [
+   "Quantum-Vulnerable Algorithm Detected: RSA (key size not shown)",
+   "VULNERABLE",
+   "MEDIUM",
+   "PQC-3"
+  ]
+ ]
+}

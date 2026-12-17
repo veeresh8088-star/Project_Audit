@@ -901,7 +901,9 @@ def _build_controls_for_audit(selected_sls=None, custom_evidence=None, scoping_m
                     "expected": item.get("expected_evidence") or q_text,
                     "prompt_hint": item.get("prompt_hint") or f"Evaluate evidence for: {q_text}",
                     "severity": item.get("severity", "MEDIUM"),
-                    "standard": "ISO 27001",
+                    # ISO 42001 rows are judged as ISO 42001; every other row keeps
+                    # the "ISO 27001" this has always sent.
+                    "standard": "ISO 42001" if item.get("standard") == "ISO 42001" else "ISO 27001",
                     "recommendation": f"Establish, document, and implement procedures to satisfy {ctrl_full_label}.",
                     "evidence_location": primary_file,
                     "evidence_source_file": primary_file,
@@ -3096,7 +3098,9 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
     # of their own (src/backend/vapt/severities.py). Added to a retest's
     # version (2 and on), what it brings in is decided by the same comparison
     # the retest made.
-    _sevs = tuple(severities) if (severities and _versions) else None
+    # A PQC run honours the ticks too. It has no version: what it brings in is only
+    # added to the session (its findings already held are left out by the dedup keys).
+    _sevs = tuple(severities) if severities else None
     _add_round = int(add_round) if (add_round and _versions and not _retest) else None
     _add_compare = bool(_add_round and _add_round >= 2)
     from src.backend.vapt import severities as _sv
@@ -3176,13 +3180,20 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 _existing_report = (None if (_retest or _add_compare) else
                                     _db_seed.query(AuditReport).filter(AuditReport.session_id == bg_key).first())
                 if _existing_report:
-                    _existing_keys = _db_seed.query(Finding.dedup_key).filter(
+                    _existing_keys = _db_seed.query(Finding.dedup_key, Finding.source_tool, Finding.control_name,
+                                                    Finding.target).filter(
                         Finding.report_id == _existing_report.id,
                         Finding.dedup_key.isnot(None)
                     ).all()
-                    for (_ek,) in _existing_keys:
+                    for (_ek, _etool, _ename, _etarget) in _existing_keys:
                         if _ek:
                             _seen_dedup_keys.add(_ek)
+                        # A PQC finding saved before its key became the
+                        # algorithm (finding_schema.Finding.dedup_key): the key
+                        # it has now, so a re-scan does not add it again.
+                        if (_etool or "") == "PQC-Scan" and _ename:
+                            _seen_dedup_keys.add(f"pqc:{_ename.strip().lower()}|target:"
+                                                 f"{(_etarget or '').strip().lower()}"[:480])
                 _db_seed.close()
         except Exception as _seed_err:
             print(f"[VAPT DEDUP] Failed to pre-seed existing dedup keys: {_seed_err}", flush=True)
@@ -3693,7 +3704,7 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
         # is limited here. A run added to a retest's version is compared the
         # same way, as of that version, and keeps only what is new.
         _covered_before, _covered_after, _add_entry, _add_state = {}, None, None, None
-        if _versions:
+        if _versions or _sevs:
             if _add_round:
                 _add_entry, _covered_before = _vapt_round_coverage(bg_key, _add_round)
                 _covered_before = _sv.with_ids(_covered_before, [(e.get("id"), e.get("name"))
@@ -3757,13 +3768,18 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                 # Not a closed finding: it is fixed, needs no fix text, and what
                 # the model wrote would be saved as the report's own advice.
                 # (The dicts are shared, so the open ones are enriched in place.)
-                # VAPT: the recommendation and developer steps as points. PQC
-                # keeps the prose it had. Not a finding read from a written
-                # report: its recommendation is the tester's, kept as written.
-                enrich_remediations([f for f in all_findings if f.get("status") != "Closed" and not f.get("as_written")],
+                # VAPT and PQC: the recommendation and developer steps as
+                # points. PQC with its own prompt, given what the scanner
+                # verified (role, replacement standard, platform) and the
+                # control's guidance (pqc_knowledge.json). Quantum-safe
+                # findings need no fix and are not sent. Not a finding read
+                # from a written report: its recommendation is the tester's.
+                _is_pqc_run = _dispatch_framework == "pqc"
+                enrich_remediations([f for f in all_findings if f.get("status") != "Closed" and not f.get("as_written")
+                                     and not (_is_pqc_run and str(f.get("quantum_status") or "").upper() == "SAFE")],
                                     model=_model, session_id=bg_key,
                                     progress_cb=_enrich_progress,
-                                    pointwise=(_dispatch_framework == "vapt"))
+                                    pointwise=(_dispatch_framework in ("vapt", "pqc")), pqc=_is_pqc_run)
 
                 # Report a partial or total enrichment failure. Without this the
                 # auditor ticks "AI recommendations", waits, and receives the
@@ -4159,9 +4175,12 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
                                 + ".")
         else:
             # The severities it brought in, when not all of them (vapt/severities.py).
-            _sev_note = (" (" + ", ".join(_sv.LABELS[s] for s in _sevs) + ")") if _sevs else ""
+            _sev_note = (" (" + _sv.names(_sevs, pqc=_dispatch_framework == "pqc") + ")") if _sevs else ""
             if _add_round:
                 _vapt_progress(100, f"Added to v{_add_round} -- {len(all_findings)} finding(s){_sev_note}.")
+            elif _dispatch_framework == "pqc":
+                _vapt_progress(100, f"Scan complete -- {len(all_findings)} new finding(s) added{_sev_note}; "
+                                    f"the findings this session already held stay.")
             else:
                 _vapt_progress(100, f"Scan complete -- {len(all_findings)} finding(s){_sev_note}.")
 

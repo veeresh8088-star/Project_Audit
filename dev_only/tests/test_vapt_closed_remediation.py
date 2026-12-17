@@ -150,7 +150,7 @@ def _run(expr, framework="VAPT"):
     note = src[src.index("const VAPT_CLOSED_NOTE"):]
     note = note[:note.index(";") + 1]
     script = "\n".join([f"let findingsSessionFramework = {json.dumps(framework)};", note]
-                       + [_function(src, n) for n in ("isVaptOnlySession", "isFindingClosed",
+                       + [_function(src, n) for n in ("isVaptOnlySession", "isPqcSession", "hasVaptRecords", "isFindingClosed",
                                                       "isFindingInformational", "vaptRemediationView")])
     script += "\nprocess.stdout.write(JSON.stringify(%s));\n" % expr
     out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)

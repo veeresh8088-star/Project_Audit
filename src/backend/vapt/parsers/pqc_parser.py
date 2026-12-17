@@ -432,14 +432,15 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     # rsaEncryption" over "Public-Key: (2048 bit)" (OpenSSL 3). Both were read
     # as "RSA (unspecified key size)" or not at all.
     ("rsa-sized", re.compile(
-        r'(?:\bRSA[\s\-_]?(?:512|1024|2048|3072|4096)\b'
-        r'|\bdefault[_\-]bits\s*=\s*(?:512|1024|2048|3072|4096)\b'
+        r'(?:\bRSA[\s\-_:]?(?:512|1024|2048|3072|4096|8192)\b'
+        r'|\bRSA\s*\(\s*(?:512|1024|2048|3072|4096|8192)\s*bits?\s*\)'
+        r'|\bdefault[_\-]bits\s*=\s*(?:512|1024|2048|3072|4096|8192)\b'
         r'|\bRSA\s+Public[\s\-]Key:\s*\(\s*(?:512|1024|2048|3072|4096)\s*bit\s*\)'
         r'|\brsaEncryption\b[^\n]*\n[ \t]*Public[\s\-]Key:\s*\(\s*(?:512|1024|2048|3072|4096)\s*bit\s*\))',
         re.IGNORECASE),
      _rsa_sized_namer, "VULNERABLE", "Asymmetric Encryption (RSA)", _rsa_sized_severity),
     ("rsa-generic", re.compile(r'\bRSA\b(?!\s*[\d])', re.IGNORECASE),
-     "RSA (unspecified key size)", "VULNERABLE", "Asymmetric Encryption (RSA)", "CRITICAL"),
+     "RSA (key size not shown)", "VULNERABLE", "Asymmetric Encryption (RSA)", "MEDIUM"),
     # dsa: must NOT match the NIST PQC signature names that embed 'DSA' after a
     # hyphen -- ML-DSA (FIPS 204), SLH-DSA (FIPS 205), FN-DSA (Falcon). Plain
     # '\bDSA\b' matched all three, because '-' is a non-word character and so
@@ -447,19 +448,42 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     # on exactly the algorithms a *completed* PQC migration is supposed to show.
     # The lookbehind rejects a preceding word char or hyphen; ECDSA stays
     # excluded by the leading \b as before.
+    # Static RSA key exchange: an IANA "TLS_RSA_WITH_*" suite, or an OpenSSL
+    # suite name with no key-exchange prefix ("AES256-SHA", "DES-CBC3-SHA").
+    # The client encrypts the session key to the server's RSA key: no forward
+    # secrecy, and the worst case for "harvest now, decrypt later". Case-
+    # sensitive: OpenSSL and IANA write these in capitals, and IPsec/SSH
+    # proposals ("aes128-sha1") are not suites.
+    ("rsa-kx", re.compile(
+        r'\b(?:TLS|SSL)-RSA-WITH-[A-Z0-9-]+'
+        r'|(?<![\w-])(?:AES(?:128|256)(?:-GCM)?-SHA(?:256|384)?|AES(?:128|256)-CCM8?|DES-CBC3-SHA|DES-CBC-SHA'
+        r'|RC4-(?:SHA|MD5)|CAMELLIA(?:128|256)-SHA(?:256)?|SEED-SHA|IDEA-CBC-SHA|ARIA(?:128|256)-GCM-SHA(?:256|384)'
+        r'|NULL-(?:SHA256|SHA|MD5))(?![\w-])'),
+     "Static RSA key exchange (no forward secrecy)", "VULNERABLE", "Key Exchange (RSA key transport)", "MEDIUM"),
+    # "ssh-rsa" signs with SHA-1; OpenSSH turned it off by default in 8.8.
+    ("ssh-rsa", re.compile(r'(?<![\w-])ssh-rsa(?![\w-])'),
+     "ssh-rsa (RSA signatures with SHA-1)", "WEAK", "Digital Signature (RSA with SHA-1)", "MEDIUM"),
     ("dsa", re.compile(r'(?<![\w-])DSA\b', re.IGNORECASE),
      "DSA", "VULNERABLE", "Asymmetric Digital Signature (DSA)", "CRITICAL"),
+    # SSH's finite-field Diffie-Hellman methods, read whole with their hash:
+    # "diffie-hellman-group14-sha1" was "Diffie-Hellman" plus a separate SHA-1
+    # finding, and its group (2048-bit) went unstated. SSH's "group1" is
+    # Oakley group 2, 1024-bit (RFC 4253), not IKE group 1.
+    ("ssh-dh", re.compile(
+        r'\bdiffie-hellman-group(?:(1|14|15|16|17|18)-sha(?:1|256|512)|-exchange-sha(?:1|256))\b',
+        re.IGNORECASE),
+     lambda m: _ssh_dh_namer(m), "VULNERABLE", "Key Exchange (Diffie-Hellman)", "MEDIUM"),
     ("dh-group", re.compile(r'\bDH\s*Group\s*(?:1[0-8]|[1-9])\b', re.IGNORECASE),
      _dh_group_namer, "VULNERABLE", "Key Exchange (Diffie-Hellman)", _dh_group_severity),
     ("dhe", re.compile(r'\bDHE\b', re.IGNORECASE),
      "DHE (Diffie-Hellman Ephemeral)", "VULNERABLE", "Key Exchange (Diffie-Hellman)", "HIGH"),
     ("dh-generic", re.compile(r'\bDiffie[\s\-]?Hellman\b', re.IGNORECASE),
      "Diffie-Hellman", "VULNERABLE", "Key Exchange (Diffie-Hellman)", "HIGH"),
-    ("ecc-p256", re.compile(r'\b(?:P-256|secp256r1)\b', re.IGNORECASE),
+    ("ecc-p256", re.compile(r'\b(?:P-256|secp256r1|prime256v1|nistp256)\b', re.IGNORECASE),
      "ECC P-256 / secp256r1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
-    ("ecc-p384", re.compile(r'\b(?:P-384|secp384r1)\b', re.IGNORECASE),
+    ("ecc-p384", re.compile(r'\b(?:P-384|secp384r1|nistp384)\b', re.IGNORECASE),
      "ECC P-384 / secp384r1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
-    ("ecc-p521", re.compile(r'\b(?:P-521|secp521r1)\b', re.IGNORECASE),
+    ("ecc-p521", re.compile(r'\b(?:P-521|secp521r1|nistp521)\b', re.IGNORECASE),
      "ECC P-521 / secp521r1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
     ("ecc-secp256k1", re.compile(r'\bsecp256k1\b', re.IGNORECASE),
      "ECC secp256k1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
@@ -484,18 +508,21 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
      "ECC (generic elliptic-curve reference)", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
 
     # ── CLASSICALLY WEAK / DEPRECATED (not PQC-specific, still flagged) ──
-    ("md5", re.compile(r'\bMD5\b', re.IGNORECASE),
+    # A cipher suite's bare "SHA" ("DHE-RSA-AES128-SHA") is its record MAC,
+    # HMAC-SHA1 -- not the SHA-1 hash whose collisions break signatures. Every
+    # such suite is CBC, RC4 or 3DES, which have findings of their own (the CBC
+    # one says the suites use HMAC-SHA1), so it is not a finding by itself.
+    # SSH and IPsec name HMAC-SHA1 outright.
+    ("hmac-sha1", re.compile(r'\bhmac[-_]sha1(?:-96|-etm@openssh\.com)?(?![\w-])', re.IGNORECASE),
+     "HMAC-SHA1", "WEAK", "Message Authentication (MAC)", "LOW"),
+    ("md5", re.compile(r'\bMD5(?:(?=with)|(?=rsa)|\b)', re.IGNORECASE),
      "MD5", "WEAK", "Hash Function", "HIGH"),
     # sha1: matches 'SHA-1', 'SHA1', 'SHA 1' (including fused forms like SHA1withRSA)
-    ("sha1", re.compile(r'\bSHA[\s\-_]?1(?!\d)', re.IGNORECASE),
+    ("sha1", re.compile(r'\bSHA[\s\-_]?1(?:(?=with)|(?=rsa)|(?=dsa)|(?=ecdsa)|\b)', re.IGNORECASE),
      "SHA-1", "WEAK", "Hash Function", "HIGH"),
-    # ... and a cipher suite's bare "SHA" -- its HMAC-SHA1: "DHE-RSA-AES128-SHA",
-    # "AES256-SHA", "TLS_RSA_WITH_AES_128_CBC_SHA". Not "SHA256"/"SHA-384" (a
-    # digit follows), nor a path ("-sha/", "-sha."). Same rule id as above, so
-    # one line gives one SHA-1 finding.
-    ("sha1", re.compile(r'(?<=[A-Za-z0-9][\-_])SHA(?![A-Za-z0-9/.]|[\-_\s]?\d)', re.IGNORECASE),
-     "SHA-1", "WEAK", "Hash Function", "HIGH"),
-    ("3des", re.compile(r'\b(?:3DES|Triple[\s\-]?DES|TripleDES)\b', re.IGNORECASE),
+    # "DES-CBC3-SHA" is OpenSSL's name for a 3DES suite; "\bDES\b" read it as
+    # single DES (and CRITICAL).
+    ("3des", re.compile(r'\b(?:3DES|Triple[\s\-]?DES|TripleDES|DES-CBC3|DES[-_]EDE3?|TDEA)\b', re.IGNORECASE),
      "3DES / Triple DES", "WEAK", "Symmetric Cipher", "CRITICAL"),
     ("des", re.compile(r'\bDES\b', re.IGNORECASE),
      "DES", "WEAK", "Symmetric Cipher", "CRITICAL"),
@@ -526,12 +553,12 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     # ── QUANTUM-SAFE / NIST PQC-SELECTED ──
     # aes256-gcm: matches 'AES-256-GCM', 'AES_256_GCM', and TLS 1.3 suite name 'TLS_AES_256_GCM_SHA384'
     ("aes256-gcm", re.compile(
-        r'(?:\bAES[\s\-_]?256[\s\-_]?GCM\b|(?<![A-Z0-9])AES_256_GCM(?![A-Z0-9])|TLS_AES_256_GCM)',
+        r'(?:\bAES[\s\-_]?256[\s\-_]?GCM\b|(?<![A-Z0-9])AES_256_GCM(?![A-Z0-9])|TLS_AES_256_GCM|\baes256gcm\d*\b)',
         re.IGNORECASE),
      "AES-256-GCM", "SAFE", "Symmetric Cipher (AEAD)", _SEV_INFO),
     ("aes256", re.compile(r'\bAES[\s\-_]?256\b', re.IGNORECASE),
      "AES-256", "SAFE", "Symmetric Cipher", _SEV_INFO),
-    ("aes128", re.compile(r'\bAES[\s\-_]?128\b', re.IGNORECASE),
+    ("aes128", re.compile(r'\bAES[\s\-_]?128\b|\baes128gcm\d*\b', re.IGNORECASE),
      "AES-128 (quantum-safe but AES-256 preferred)", "SAFE", "Symmetric Cipher", _SEV_INFO),
     ("sha384", re.compile(r'\bSHA[\s\-_]?384\b', re.IGNORECASE),
      "SHA-384", "SAFE", "Hash Function", _SEV_INFO),
@@ -572,6 +599,13 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
         r'(?:\bChaCha20[\s\-_]?Poly1305\b|TLS[_\-]CHACHA20[_\-]POLY1305|\bCHACHA20[_\-]POLY1305\b)',
         re.IGNORECASE),
      "ChaCha20-Poly1305", "SAFE", "Symmetric Cipher (AEAD)", _SEV_INFO),
+
+    # ── WEB SERVER TLS (signals: TLS is served here) ──────────────────────────
+    ("web-tls", re.compile(r'^[ \t]*(?:ssl_certificate|SSLEngine\s+on|SSLCertificateFile)\b.*$',
+                           re.IGNORECASE | re.MULTILINE),
+     "Web server TLS", "VULNERABLE", "Web Server TLS Configuration", "MEDIUM"),
+    ("haproxy-tls", re.compile(r'^[ \t]*bind\s[^\n]*\bssl\b[^\n]*$', re.IGNORECASE | re.MULTILINE),
+     "HAProxy TLS", "VULNERABLE", "Web Server TLS Configuration", "MEDIUM"),
 
     # ── DATABASE / SERVER TLS CONFIG PATTERNS ──────────────────────────────────
     # Catches MySQL/MariaDB/PostgreSQL config files that enable SSL/TLS transport
@@ -707,294 +741,10 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
      "VULNERABLE", "Asymmetric Encryption (RSA)", "HIGH"),
 ]
 
-# Per-algorithm precise remediation (overrides generic _REMEDIATION_VULNERABLE where matched).
-# Key = lowercase substring of algo_name or crypto_category combined string.
-# CRITICAL: order matters -- more specific keys MUST come before generic catch-alls.
-# All ECC-family findings share crypto_category "Elliptic Curve Cryptography (ECC)",
-# so curve25519 / x25519 / secp / ecdsa / ecdh must appear BEFORE "elliptic curve".
-_REMEDIATION_BY_ALGO = [
-    # ── Curve25519 / X25519 (most specific -- check before generic ECC) ───────
-    ("curve25519",
-        "Curve25519 / X25519 is quantum-vulnerable to Shor's algorithm.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Upgrade to hybrid PQC mode: X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203).\n"
-        "     NGINX: ssl_ecdh_curve X25519MLKEM768:X25519;\n"
-        "     (Provides both classical and post-quantum protection in one handshake -- "
-        "'Harvest Now, Decrypt Later' safe.)\n"
-        "  2. For SSH key exchange: add sntrup761x25519-sha512@openssh.com to "
-        "sshd_config KexAlgorithms (OpenSSH 9.0+).\n"
-        "  3. Long-term: migrate to ML-KEM-768 standalone (FIPS 203) once all clients support it.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM-768 = security level 3, equivalent to AES-192)."
-    ),
-    # ── X25519 (catches 'X25519' in algo_name without Curve25519 prefix) ─────
-    ("x25519",
-        "X25519 (Curve25519) is quantum-vulnerable to Shor's algorithm.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Upgrade to hybrid PQC: X25519MLKEM768 in NGINX ssl_ecdh_curve.\n"
-        "     ssl_ecdh_curve X25519MLKEM768:X25519;\n"
-        "  2. For SSH: use sntrup761x25519-sha512@openssh.com (OpenSSH 9.0+ hybrid KEX).\n"
-        "  3. Long-term: ML-KEM-768 (FIPS 203) for full post-quantum key encapsulation.\n"
-        "  NIST Reference: FIPS 203."
-    ),
-    # ── Named secp curves (secp256r1 / secp384r1 / secp521r1) ─────────────────
-    ("secp",
-        "Named elliptic curves (secp256r1 / secp384r1 / secp521r1) are quantum-vulnerable.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. For TLS key agreement: replace with X25519MLKEM768 hybrid as first preference.\n"
-        "     NGINX: ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;\n"
-        "  2. For TLS certificates using secp384r1: reissue with ML-DSA-65 (FIPS 204) "
-        "once your CA supports post-quantum hybrid certs.\n"
-        "  3. Track IETF TLS 1.3 hybrid key exchange drafts (draft-ietf-tls-hybrid-design) "
-        "for NGINX/OpenSSL 3.x adoption timelines.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), NIST SP 800-186."
-    ),
-    # ── ECDSA (signature scheme, separate from ECDH key exchange) ─────────────
-    ("ecdsa",
-        "ECDSA signatures are broken by Shor's algorithm -- the discrete logarithm "
-        "over elliptic curves is efficiently solvable on a quantum computer.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Replace ECDSA TLS/SSH certificates with ML-DSA (FIPS 204) once your CA supports it.\n"
-        "  2. Interim: ECDSA P-256/P-384 is still safe classically -- prioritise migration "
-        "of long-lived certificates and code-signing keys first.\n"
-        "  3. For NGINX cipher suites with ECDSA: ensure ssl_ecdh_curve includes "
-        "X25519MLKEM768 to protect the key exchange layer even before cert migration.\n"
-        "  4. For JWT / API tokens / code signing: migrate to ML-DSA-44 or ML-DSA-65.\n"
-        "  5. For SSH host keys: switch to Ed25519 (interim) or ML-DSA-65 (long-term).\n"
-        "  NIST Reference: FIPS 204 (ML-DSA replaces ECDSA), NIST IR 8413 (Falcon/FN-DSA)."
-    ),
-    # ── ECDH (key encapsulation / key agreement) ──────────────────────────────
-    ("ecdh",
-        "ECDH key agreement is broken by Shor's algorithm.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Replace ECDH with ML-KEM-768 (FIPS 203 / CRYSTALS-Kyber-768) for "
-        "post-quantum key encapsulation.\n"
-        "  2. Interim hybrid mode: X25519MLKEM768 in NGINX provides both classical "
-        "and PQC protection simultaneously.\n"
-        "     NGINX: ssl_ecdh_curve X25519MLKEM768:X25519;\n"
-        "  3. For IPSec/IKEv2: add ML-KEM KEM groups in IKE SA proposals per RFC 9370.\n"
-        "  4. For TLS 1.3 clients not yet supporting X25519MLKEM768: "
-        "keep X25519 as fallback in ssl_ecdh_curve list.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), NIST SP 800-56C Rev 2."
-    ),
-    # ── Generic ECC catch-all (any other ECC not matched above) ───────────────
-    ("elliptic curve",
-        "Elliptic Curve Cryptography (ECC) is broken by Shor's algorithm. "
-        "Both ECDH (key agreement) and ECDSA (signatures) must be migrated.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Key exchange: replace ECDH with ML-KEM-768 (FIPS 203). "
-        "Hybrid interim: X25519MLKEM768.\n"
-        "  2. Signatures: replace ECDSA with ML-DSA-65 (FIPS 204) or SLH-DSA (FIPS 205).\n"
-        "  3. NGINX: ssl_ecdh_curve X25519MLKEM768:X25519; (hybrid PQC key exchange).\n"
-        "  4. Reissue all ECC certificates when your CA supports post-quantum or hybrid certs.\n"
-        "  NIST Reference: FIPS 203, FIPS 204, FIPS 205."
-    ),
-    # ── RSA ───────────────────────────────────────────────────────────────────
-    ("rsa",
-        "RSA is broken by Shor's algorithm on a sufficiently large quantum computer.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Inventory all RSA key usages: TLS certificates, SSH host keys, "
-        "code-signing, JWT tokens, S/MIME.\n"
-        "  2. For TLS key exchange: disable static-RSA cipher suites (non-ECDHE). "
-        "ECDHE-RSA-* (PFS) is lower risk but still needs migration.\n"
-        "     NGINX interim: ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:"
-        "ECDHE-RSA-AES256-GCM-SHA384;\n"
-        "  3. For TLS certificates: reissue as ECDSA P-256 (interim) then "
-        "ML-DSA-65 (FIPS 204) when CA chains support it.\n"
-        "  4. For SSH host/user keys: switch to Ed25519 (interim) or ML-DSA-65.\n"
-        "  5. For code/firmware signing: move to ML-DSA-65 (FIPS 204) or SLH-DSA (FIPS 205).\n"
-        "  6. Prioritise RSA-2048 and below for immediate migration; "
-        "RSA-4096 has more runway but still requires planning.\n"
-        "  NIST Reference: FIPS 204 (ML-DSA), FIPS 203 (ML-KEM), NIST SP 800-131A Rev 2."
-    ),
-    # ── DH Group (specific, before generic Diffie-Hellman) ───────────────────
-    ("dh group",
-        "DH group-based key exchange is quantum-vulnerable to Shor's algorithm.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Replace DHE groups with ML-KEM-768 (FIPS 203) for PQC key encapsulation.\n"
-        "  2. For IKEv2/IPSec: add ML-KEM IKE groups (RFC 9370) to the SA proposal list.\n"
-        "  3. Interim minimum: DH group 14 (2048-bit); prefer group 16 (4096-bit) or "
-        "group 19 (ECDHE P-256) while migrating.\n"
-        "  4. Disable DH groups 1, 2, 5, 22, 23, 24 (below 2048-bit) immediately -- "
-        "these are classically weak too.\n"
-        "  NIST Reference: FIPS 203, NIST SP 800-77 Rev 1."
-    ),
-    # ── Diffie-Hellman generic ────────────────────────────────────────────────
-    ("diffie-hellman",
-        "Diffie-Hellman key exchange is broken by Shor's algorithm.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Replace static DH cipher suites with ECDHE (interim) or ML-KEM-768 (long-term).\n"
-        "  2. Disable DHE cipher suites below group 14 (2048-bit) immediately.\n"
-        "  3. For IKEv2/IPSec: configure post-quantum KEM groups per RFC 9370.\n"
-        "  4. Migrate to ML-KEM-768 (FIPS 203) for all new key exchange implementations.\n"
-        "  NIST Reference: FIPS 203, NIST SP 800-56A Rev 3."
-    ),
-    # -- Database TLS config (no cipher suite / classical-only TLS) -----------
-    ("database tls",
-        "Database TLS configuration uses classical cryptography only and lacks a PQC-ready cipher suite.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Verify the database TLS certificate algorithm -- if RSA or ECDSA, plan migration to ML-DSA.\n"
-        "  2. For MySQL 9.x / MariaDB: specify tls_ciphersuites using TLS 1.3 AEAD cipher suites:\n"
-        "     tls_ciphersuites = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\n"
-        "  3. Lock tls_version to TLSv1.3 only (remove TLSv1.2 if still listed):\n"
-        "     tls_version = TLSv1.3\n"
-        "  4. Verify ssl-cert references a certificate signed by a quantum-safe CA once available.\n"
-        "  5. Track MySQL / MariaDB PQC roadmaps -- as of 2026, no mainstream DB engine ships\n"
-        "     native ML-KEM/ML-DSA support; monitor OpenSSL 3.x + MySQL upstream announcements.\n"
-        "  6. Apply network-layer controls (private VPC, mTLS, certificate pinning) as compensating\n"
-        "     controls while awaiting PQC-capable DB engine releases.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), NIST SP 800-52 Rev 2."
-    ),
-    # -- Spring Boot / Java application TLS -----------------------------------
-    ("application tls",
-        "Spring Boot / Java application TLS uses classical cryptography only.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Add explicit cipher suite configuration in application.properties:\n"
-        "     server.ssl.ciphers=TLS_AES_256_GCM_SHA384,TLS_CHACHA20_POLY1305_SHA256\n"
-        "     server.ssl.enabled-protocols=TLSv1.3\n"
-        "  2. Audit the PKCS12 keystore for RSA/ECDSA certificate type:\n"
-        "     keytool -list -keystore keystore.p12 -storetype PKCS12\n"
-        "  3. Plan certificate migration to ML-DSA-65 (FIPS 204) when your CA supports it.\n"
-        "  4. Use Java 21+ / BouncyCastle PQC provider for ML-KEM/ML-DSA prototype testing.\n"
-        "  5. Track Spring Boot + OpenJDK PQC roadmaps for native ML-KEM TLS 1.3 support.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), NIST SP 800-52 Rev 2."
-    ),
-    # -- Kubernetes / Container TLS -------------------------------------------
-    ("container / cloud tls",
-        "Kubernetes TLS Secrets and Ingress configurations use classical TLS certificates.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Audit all TLS Secrets: kubectl get secrets --field-selector type=kubernetes.io/tls\n"
-        "  2. Check certificate algorithms: openssl x509 -in tls.crt -noout -text | grep 'Public Key'\n"
-        "  3. For NGINX Ingress: set ssl-ciphers to TLS 1.3 AEAD suites in ConfigMap:\n"
-        "     ssl-protocols: TLSv1.3\n"
-        "     ssl-ciphers: TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\n"
-        "  4. Plan rotation to ML-DSA certificates when cert-manager + ACME support PQC.\n"
-        "  5. Apply mTLS (mutual TLS) within the cluster as a compensating control.\n"
-        "  6. Monitor CNCF TAG Security and cert-manager PQC roadmap for ML-KEM/ML-DSA support.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), NIST SP 800-52 Rev 2."
-    ),
-    # -- StrongSwan / IPSec modp DH groups ------------------------------------
-    ("ikev2/ipsec dh",
-        "IKEv2/IPSec configuration uses classical Diffie-Hellman (modpXXXX) key exchange "
-        "which is broken by Shor's algorithm.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Add ML-KEM (FIPS 203) IKE groups to the proposal per RFC 9370:\n"
-        "     ike=aes256gcm16-prfsha384-kyber3-ecp384!\n"
-        "     (StrongSwan >= 6.0 with wolfSSL or OpenQuantumSafe provider)\n"
-        "  2. Interim: upgrade to modp4096 or ecp384 minimum while awaiting PQC.\n"
-        "     Remove modp1024/modp2048 immediately -- these are also classically weak.\n"
-        "  3. For libreswan: set ikev2_allow_narrowing=yes and enable PQC KEM groups.\n"
-        "  4. Check StrongSwan release notes for liboqs plugin supporting ML-KEM.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), RFC 9370, NIST SP 800-77 Rev 1."
-    ),
-    # -- Kafka Broker TLS ---------------------------------------------------
-    ("kafka broker tls",
-        "Apache Kafka broker uses classical TLS without a PQC-ready cipher suite.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Upgrade Kafka keystore to use an ML-DSA certificate when your CA supports it.\n"
-        "  2. Lock TLS to 1.3 only in broker.properties:\n"
-        "     ssl.enabled.protocols=TLSv1.3\n"
-        "  3. Set cipher suites (Kafka 3.x+):\n"
-        "     ssl.cipher.suites=TLS_AES_256_GCM_SHA384,TLS_CHACHA20_POLY1305_SHA256\n"
-        "  4. Prefer ECDHE over static DH: ssl.keystore.type=PKCS12\n"
-        "  5. Monitor Apache Kafka / Apache Flink PQC roadmap for ML-KEM KEM group support.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), NIST SP 800-52 Rev 2."
-    ),
-    # -- GnuTLS priority strings -------------------------------------------
-    ("gnutls",
-        "GnuTLS priority string specifies classical TLS version without PQC KEM support.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Update GnuTLS priority string to use TLS 1.3 only:\n"
-        "     NORMAL:-VERS-TLS1.0:-VERS-TLS1.1:-VERS-TLS1.2\n"
-        "  2. Monitor GnuTLS roadmap for ML-KEM/ML-DSA key exchange group support.\n"
-        "  3. Use GnuTLS >= 3.8.x for TLS 1.3 with X25519 (interim, not yet PQC-safe).\n"
-        "  4. For libgnutls-based apps: set GNUTLS_SYSTEM_PRIORITY_FILE to enforce TLS 1.3.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), NIST SP 800-52 Rev 2."
-    ),
-    # -- HAProxy static DH param -------------------------------------------
-    ("haproxy static dh",
-        "HAProxy is configured with a static Diffie-Hellman parameter (tune.ssl.default-dh-param).\n"
-        "Static DH (even at 4096-bit) is quantum-vulnerable via Shor's algorithm.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Remove tune.ssl.default-dh-param and switch to ECDHE cipher suites:\n"
-        "     ssl-default-bind-options no-sslv3 no-tlsv10 no-tlsv11 no-tlsv12\n"
-        "     ssl-default-bind-ciphers TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\n"
-        "  2. Disable DHE in favor of ECDHE to avoid static DH entirely:\n"
-        "     ssl-default-bind-ciphers ECDHE:!aNULL:!eNULL:!EXPORT:!DES:!RC4:!3DES:!MD5:!PSK\n"
-        "  3. Monitor HAProxy + OpenSSL PQC roadmap for ML-KEM KEM group support.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), NIST SP 800-77 Rev 1."
-    ),
-    # -- JVM JSSE system properties ----------------------------------------
-    ("jvm",
-        "JVM JSSE system properties configure classical TLS without PQC algorithm support.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Update https.protocols to TLSv1.3 only:\n"
-        "     -Dhttps.protocols=TLSv1.3\n"
-        "  2. Review jdk.tls.disabledAlgorithms - ensure RSA < 2048, DH < 2048 are disabled:\n"
-        "     jdk.tls.disabledAlgorithms=SSLv3,TLSv1,TLSv1.1,RC4,DES,MD5withRSA\n"
-        "  3. Use Java 21+ with BouncyCastle PQC provider for ML-KEM/ML-DSA prototype testing.\n"
-        "  4. Migrate JSSE keystore to ML-DSA certificate when your CA supports FIPS 204.\n"
-        "  5. Monitor OpenJDK PQC roadmap (JEP 496 - ML-KEM) for native ML-KEM TLS support.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), NIST SP 800-52 Rev 2."
-    ),
-    # -- Windows Schannel / CNG registry -----------------------------------
-    ("windows schannel",
-        "Windows Schannel TLS registry configuration uses classical cryptography only.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Disable TLS 1.0 and TLS 1.1 in Schannel registry:\n"
-        "     HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL\\Protocols\\TLS 1.0\\Server - Enabled = 0\n"
-        "  2. Use IISCrypto or PowerShell DSC to enforce TLS 1.3 only on Windows Server 2022+.\n"
-        "  3. Plan migration of Windows certificate store to ML-DSA when Microsoft CA supports FIPS 204.\n"
-        "  4. Monitor Microsoft CNG PQC roadmap for ML-KEM/ML-DSA provider availability.\n"
-        "  NIST Reference: FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), NIST SP 800-52 Rev 2."
-    ),
-    # -- Windows CNG registry RSA ------------------------------------------
-    ("windows cng rsa",
-        "Windows CNG RSA provider registry entry detected - quantum-vulnerable asymmetric key.\n"
-        "IMMEDIATE ACTIONS:\n"
-        "  1. Audit all Windows certificates using RSA: certutil -store My\n"
-        "  2. Plan migration to ML-DSA (FIPS 204) certificates when Microsoft CA supports them.\n"
-        "  3. Use Windows Hello for Business or Azure Key Vault for interim key management.\n"
-        "  4. Monitor Microsoft CNG PQC roadmap for ML-KEM/ML-DSA provider.\n"
-        "  NIST Reference: FIPS 204 (ML-DSA), NIST IR 8413."
-    ),
-]
-
-
-def _get_remediation_vulnerable(algo_name: str, crypto_category: str) -> str:
-    """Return the most specific available remediation for a VULNERABLE algorithm.
-    Uses an ordered list (not dict) so that more-specific entries are always checked first.
-    Falls back to the generic _REMEDIATION_VULNERABLE if no specific entry matches.
-
-    Matching: checks if the key string is a substring of the combined
-    'algo_name + crypto_category' (lower-cased). All ECC findings share
-    crypto_category 'Elliptic Curve Cryptography (ECC)', so algorithm-specific
-    keys (curve25519, x25519, secp, ecdsa, ecdh) must appear before 'elliptic curve'
-    in the list -- which they do."""
-    combined = f"{algo_name} {crypto_category}".lower()
-    for key, text in _REMEDIATION_BY_ALGO:
-        if key in combined:
-            return text
-    return _REMEDIATION_VULNERABLE
-
-
-_REMEDIATION_VULNERABLE = (
-    "This algorithm is broken by Shor's algorithm on a sufficiently large quantum computer. "
-    "Inventory all usages and plan migration to NIST-selected post-quantum algorithms: "
-    "ML-KEM (FIPS 203) for key exchange / encapsulation, ML-DSA (FIPS 204) for digital signatures, "
-    "or SLH-DSA (FIPS 205) as an alternative signature scheme. "
-    "NIST Reference: FIPS 203, FIPS 204, FIPS 205, NIST IR 8413."
-)
-_REMEDIATION_WEAK = (
-    "Disable this deprecated/weak cryptographic algorithm or protocol version immediately and "
-    "replace it with a modern, non-deprecated alternative (AES-256-GCM, SHA-384+, TLS 1.2+ with "
-    "strong cipher suites). This is independent of quantum readiness -- it is already breakable "
-    "with classical computing -- but should be tracked alongside the broader PQC migration plan."
-)
-_REMEDIATION_SAFE = (
-    "No quantum-readiness action required for this algorithm today. Continue monitoring NIST PQC "
-    "guidance and prefer AES-256/SHA-384+ over smaller-margin variants (e.g. AES-128, SHA-256) "
-    "where practical, since Grover's algorithm only gives a quadratic quantum speed-up against them."
-)
+# Recommendations and developer steps: src/backend/vapt/pqc_fixes.py (by what the
+# algorithm does and the platform). The per-algorithm text that stood here told
+# IKE users to configure "kyber3", called modp2048 classically weak, and cited
+# NIST IR 8413 (a status report) as a standard.
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1094,16 +844,19 @@ _LOGJAM_GROUPS = {"1", "2"}          # Group 1 = 768-bit, Group 2 = 1024-bit
 
 
 def _dh_group_cves(matched_text: str):
-    m = re.search(r'(\d{1,2})', matched_text or "")
-    if m and m.group(1) in _LOGJAM_GROUPS:
-        return ["CVE-2015-4000"]     # Logjam
+    """None. Logjam's CVE (CVE-2015-4000) is a TLS flaw -- DHE_EXPORT suites --
+    and citing it on an IKE group misattributed it. A short group is CWE-326
+    (and CRITICAL by its size); the CVE stays on TLS export suites only."""
     return []
 
 
-def _cves_for(rule_id: str, matched_text: str):
-    """Published CVEs for this rule, or [] when the weakness is quantum-only."""
+def _cves_for(rule_id: str, matched_text: str, extra: str = ""):
+    """Published CVEs for this rule, or [] when the weakness is quantum-only.
+    `extra` "ssh": SSH's CBC mode has its own CVE, not TLS's Lucky Thirteen."""
     if rule_id == "dh-group":
         return _dh_group_cves(matched_text)
+    if rule_id == "cbc-mode" and extra == "ssh":
+        return ["CVE-2008-5161"]
     return list(_CVE_BY_RULE.get(rule_id, ()))
 
 
@@ -1136,8 +889,13 @@ _ASSET_HEADING_RE = re.compile(
 def _find_asset_context(content: str, match_start: int, filename: str) -> str:
     """Best-effort surrounding asset/heading context for a match -- looks
     backward up to ~800 chars for the nearest 'Host:'/'Target:'/'System:'-style
-    line. Falls back to the filename when no such heading is found."""
+    line. Falls back to the filename when no such heading is found.
+
+    The window starts at the beginning of a line. Cut mid-line, the rest of a
+    comment ("# Asset: payments-api ...") read as a heading of its own, and the
+    same algorithm on the same asset came out twice."""
     window_start = max(0, match_start - 800)
+    window_start = content.rfind("\n", 0, window_start) + 1        # whole lines only
     window = content[window_start:match_start]
     hits = list(_ASSET_HEADING_RE.finditer(window))
     if hits:
@@ -1172,152 +930,13 @@ def _line_containing(content: str, start: int, end: int) -> str:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# CA / KEY / PROTOCOL LAYER CLASSIFICATION (best-effort, Enhancement 1)
-# ══════════════════════════════════════════════════════════════════════════════
-
-_CA_LABELS = ("certificate", "ca ", "ca:", "signature algorithm", "issued by", "x.509", "x509")
-_KEY_LABELS = ("key exchange", "key size", "key algorithm", "kex", "public key", "private key", "key:")
-_PROTOCOL_LABELS = (
-    "protocol", "tls version", "ssl version", "ike version", "ipsec phase",
-    "ssh version", "phase 1", "phase 2",
-)
-
-
-def _extract_protocol_version(content: str) -> str:
-    """Extract protocol version string (e.g. 'TLSv1.2 / TLSv1.3') from configuration text."""
-    if not content: return ""
-    c_lower = content.lower()
-    found = []
-    if "tlsv1.3" in c_lower or "tls 1.3" in c_lower or "tls1.3" in c_lower:
-        found.append("TLSv1.3")
-    if "tlsv1.2" in c_lower or "tls 1.2" in c_lower or "tls1.2" in c_lower:
-        found.append("TLSv1.2")
-    if "tlsv1.1" in c_lower or "tls 1.1" in c_lower or "tls1.1" in c_lower:
-        found.append("TLSv1.1")
-    if "tlsv1.0" in c_lower or "tls 1.0" in c_lower or "tls1.0" in c_lower:
-        found.append("TLSv1.0")
-    if "sslv3" in c_lower or "ssl 3.0" in c_lower:
-        found.append("SSLv3")
-    return " / ".join(found) if found else ""
-
-
-def _assign_crypto_layers(finding: Finding, algo_name: str, crypto_category: str, meta: Optional[dict] = None, content: str = ""):
-    """
-    Accurately populates ca_algorithm, key_algorithm, and protocol_version
-    on a finding according to the algorithm's actual cryptographic role.
-    """
-    name_up = (algo_name or "").strip().upper()
-    cat_up  = (crypto_category or "").strip().upper()
-
-    # 1. Direct metadata from IANA / OID DB
-    if meta:
-        kex = meta.get("kex", "")
-        auth = meta.get("auth", "")
-        tls_ver = meta.get("tls_version", "")
-        if kex and kex not in ("N/A", "UNKNOWN", ""):
-            finding.key_algorithm = kex
-        if auth and auth not in ("N/A", "UNKNOWN", ""):
-            finding.ca_algorithm = auth
-        if tls_ver and tls_ver not in ("N/A", "UNKNOWN", ""):
-            finding.protocol_version = tls_ver
-
-    # 2. Protocol versions
-    if any(p in name_up or p in cat_up for p in (
-        "TLSV1", "TLS 1", "SSLV", "SSL 3", "IKEV", "IPSEC", "SSH"
-    )) and not any(k in name_up for k in ("AES", "ECDSA", "RSA", "SHA", "ECDHE", "DHE", "CHACHA", "X25519", "P-384")):
-        if not finding.protocol_version:
-            finding.protocol_version = algo_name
-        return
-
-    # 3. Signature / CA / Certificate Algorithms
-    sig_patterns = (
-        "ECDSA", "RSASSA", "RSA", "DSA", "ED25519", "ED448",
-        "ML-DSA", "DILITHIUM", "SLH-DSA", "SPHINCS", "FALCON", "FN-DSA",
-        "SHA256WITHRSA", "SHA384WITHRSA", "SHA512WITHRSA", "SHA1WITHRSA"
-    )
-    if any(sig in name_up or sig in cat_up for sig in sig_patterns):
-        if "ECDSA" in name_up: sig_name = "ECDSA"
-        elif "RSA" in name_up: sig_name = "RSA"
-        elif "DSA" in name_up and "ECDSA" not in name_up: sig_name = "DSA"
-        elif "ED25519" in name_up: sig_name = "Ed25519"
-        elif "DILITHIUM" in name_up or "ML-DSA" in name_up: sig_name = "ML-DSA (Dilithium)"
-        elif "SPHINCS" in name_up or "SLH-DSA" in name_up: sig_name = "SLH-DSA (SPHINCS+)"
-        elif "FALCON" in name_up or "FN-DSA" in name_up: sig_name = "FN-DSA (Falcon)"
-        else: sig_name = algo_name
-
-        if not finding.ca_algorithm:
-            finding.ca_algorithm = sig_name
-
-    # 4. Key Exchange / Key Encapsulation / Curve Algorithms
-    kex_patterns = (
-        "ECDHE", "DHE", "DIFFIE-HELLMAN", "X25519", "X448", "P-256", "P-384", "P-521",
-        "SECP256", "SECP384", "SECP521", "CURVE25519", "MODP", "ML-KEM", "KYBER",
-        "FRODOKEM", "HQC", "BIKE", "MCELIECE", "KEM", "ELLIPTIC CURVE", "RSA"
-    )
-    if any(kex in name_up or kex in cat_up for kex in kex_patterns):
-        if "X25519" in name_up or "CURVE25519" in name_up: kex_name = "Curve25519 / X25519"
-        elif "P-384" in name_up or "SECP384" in name_up: kex_name = "ECC P-384 / secp384r1"
-        elif "P-256" in name_up or "SECP256" in name_up: kex_name = "ECC P-256 / secp256r1"
-        elif "ECDHE" in name_up: kex_name = "ECDHE"
-        elif "DHE" in name_up or "DIFFIE" in name_up: kex_name = "DHE"
-        elif "ML-KEM" in name_up or "KYBER" in name_up: kex_name = "ML-KEM (Kyber)"
-        elif "FRODOKEM" in name_up: kex_name = "FrodoKEM"
-        elif "HQC" in name_up: kex_name = "HQC"
-        elif "BIKE" in name_up: kex_name = "BIKE"
-        elif "MCELIECE" in name_up: kex_name = "Classic McEliece"
-        elif "RSA" in name_up: kex_name = "RSA"
-        else: kex_name = algo_name
-
-        if not finding.key_algorithm:
-            finding.key_algorithm = kex_name
-
-    # 5. Clean up protocol_version if it was filled with non-protocol algorithm name
-    if finding.protocol_version and not any(p in finding.protocol_version.upper() for p in ("TLS", "SSL", "SSH", "IKE", "IPSEC")):
-        finding.protocol_version = ""
-
-    # 6. Fallback: extract protocol version from content context
-    if not finding.protocol_version and content:
-        finding.protocol_version = _extract_protocol_version(content)
-
-
-def _classify_crypto_layer(content: str, match_start: int, match_end: int) -> str:
-    """Best-effort classification of which crypto-config "layer" (CA/KEY/
-    PROTOCOL) a match belongs to, based on the nearest preceding field label on
-    the same line or within ~120 chars before the match. Returns "" if no
-    recognizable label is found nearby -- never guessed."""
-    window_start = max(0, match_start - 120)
-    window = content[window_start:match_start].lower()
-
-    def _last_label_index(labels):
-        best = -1
-        for label in labels:
-            idx = window.rfind(label)
-            if idx > best:
-                best = idx
-        return best
-
-    ca_idx = _last_label_index(_CA_LABELS)
-    key_idx = _last_label_index(_KEY_LABELS)
-    proto_idx = _last_label_index(_PROTOCOL_LABELS)
-
-    best_layer = ""
-    best_idx = -1
-    for layer, idx in (("CA", ca_idx), ("KEY", key_idx), ("PROTOCOL", proto_idx)):
-        if idx > best_idx:
-            best_idx = idx
-            best_layer = layer
-
-    if best_idx == -1:
-        return ""
-    return best_layer
-
-
-# ══════════════════════════════════════════════════════════════════════════════
 # EXPOSURE CONTEXT CLASSIFICATION (best-effort, Enhancement 2)
 # ══════════════════════════════════════════════════════════════════════════════
 
 _EXTERNAL_SIGNALS = (
-    "external", "internet-facing", "internet facing", "public", "dmz",
+    # Not bare "public": every certificate dump says "Public Key Algorithm".
+    "external", "internet-facing", "internet facing", "public-facing", "public facing",
+    "publicly accessible", "public ip", "public internet", "dmz",
     "wan-facing", "external-facing", "perimeter",
 )
 _INTERNAL_SIGNALS = (
@@ -1475,10 +1094,19 @@ def _classify_asset_category(asset_ctx: str, filename: str, content_window: str)
     Returns "Unknown" when no category signal is found.
     """
     combined = f"{asset_ctx or ''} {filename or ''} {content_window or ''}".lower()
-    for category, keywords in _ASSET_CATEGORY_RULES:
-        if any(kw in combined for kw in keywords):
+    for category, rx in _ASSET_CATEGORY_RES:
+        if rx.search(combined):
             return category
     return "Unknown"
+
+
+# Whole-word keyword matching for the categories above ("eks" must not match
+# "weeks", nor "aks" "leaks").
+_ASSET_CATEGORY_RES = [
+    (category, re.compile(r'(?<![a-z0-9])(?:' + '|'.join(re.escape(k.strip()) for k in keywords)
+                          + r')(?![a-z0-9])'))
+    for category, keywords in _ASSET_CATEGORY_RULES
+]
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1495,11 +1123,13 @@ _OEM_READINESS_PATH = os.path.join(_paths.KNOWLEDGE_DIR, "pqc_oem_readiness.json
 
 
 def _load_oem_readiness_table() -> dict:
+    """Products only: keys starting with "_" are the file's own notes."""
     try:
         with open(_OEM_READINESS_PATH, "r", encoding="utf-8") as fh:
-            return json.load(fh)
+            data = json.load(fh)
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return {}
+    return {k: v for k, v in data.items() if not str(k).startswith("_") and isinstance(v, dict)}
 
 
 _OEM_READINESS_TABLE = _load_oem_readiness_table()
@@ -1664,6 +1294,599 @@ def _parse_dependency_chains(content: str) -> List[List[str]]:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# LEAD-AUDITOR REVIEW (2026-11-04): what an algorithm DOES, whether the evidence
+# turns it OFF, and how severe that is.
+# ══════════════════════════════════════════════════════════════════════════════
+# Findings were rated from the algorithm's name alone. A quantum-vulnerable
+# signature (an RSA certificate) was described and scored as "harvest now,
+# decrypt later", which only key exchange is exposed to; "!MD5" (MD5 turned
+# OFF in nginx's default cipher string) was an MD5 finding; HMAC-SHA1 carried
+# the SHA-1 collision CVE; a TLS minimum of 1.2 was "TLSv1.2 VULNERABLE"; and
+# almost every finding on a web server was CRITICAL. The scale now:
+#   CRITICAL  broken today: SSLv2/v3, RC4, single DES, NULL/export suites,
+#             RSA or DH below 2048 bits, MD5 signatures
+#   HIGH      quantum-vulnerable key exchange on an internet-facing asset;
+#             quantum-vulnerable CA / code-signing keys; 3DES; SHA-1
+#             signatures; DSA (no longer approved for signing)
+#   MEDIUM    quantum-vulnerable key exchange elsewhere; other quantum-
+#             vulnerable signatures; TLS 1.0/1.1; ssh-rsa; MD5/SHA-1 hashes
+#   LOW       CBC suites, HMAC-SHA1, a classical group offered after a hybrid
+#             one, "post-quantum key exchange not evidenced" on an internal
+#             service
+#   INFO      quantum-safe
+
+_KEX_RULES = frozenset({"dh-group", "ssh-dh", "dhe", "dh-generic", "ecdhe", "ecdh", "ecc-x25519", "ipsec-modp",
+                        "haproxy-dh-param", "rsa-kx", "pqc-hybrid-kem", "kyber"})
+_SIG_RULES = frozenset({"dsa", "ecdsa", "ecc-ed25519", "dilithium", "sphincs", "falcon", "ssh-rsa"})
+_PK_RULES = frozenset({"rsa-sized", "rsa-generic", "ecc-p256", "ecc-p384", "ecc-p521", "ecc-secp256k1",
+                       "ecc-generic"})
+_CURVE_RULES = frozenset({"ecc-x25519", "ecc-p256", "ecc-p384", "ecc-p521", "ecc-secp256k1"})
+_NON_CLAIMING_RULES = frozenset({"rsa-kx", "ssh-rsa"})
+
+# Rules that show TLS is configured, not an algorithm: they feed one "PQC
+# readiness" finding per asset (post-pass), named after the service.
+_TLS_SIGNAL_RULES = {
+    "db-ssl-cert": "Database TLS", "db-ssl-key": "Database TLS", "db-tls12": "Database TLS",
+    "db-tls13-no-pqc": "Database TLS", "springboot-ssl-enabled": "Application TLS",
+    "java-keystore-pkcs12": "Application TLS", "k8s-tls-secret": "Kubernetes TLS",
+    "k8s-ingress-tls": "Kubernetes TLS", "tls12-env-var": "Application TLS", "tls-min-version": "Application TLS",
+    "kafka-ssl-keystore": "Kafka TLS", "kafka-ssl-keystore-type": "Kafka TLS", "kafka-ssl-protocol": "Kafka TLS",
+    "kafka-ssl-enabled-protocols": "Kafka TLS", "gnutls-tls12": "GnuTLS", "gnutls-no-pqc": "GnuTLS",
+    "jvm-https-protocols": "Java TLS", "jvm-disabled-algorithms": "Java TLS", "jvm-tls-version": "Java TLS",
+    "winreg-schannel-tls12": "Windows Schannel TLS", "web-tls": "Web server TLS", "haproxy-tls": "HAProxy TLS",
+}
+# Not a finding at all: a CNG RSA provider is registered on every Windows host.
+_SIGNAL_ONLY_RULES = frozenset({"winreg-cng-rsa"})
+
+_KEX_MARKERS = re.compile(
+    r'(?:ecdh[_-]?curves?|\bcurves?\b|\bgroups?\b|kexalgorithms|key[\s_-]?exchange|keyshares?|key_share|'
+    r'supported[_-]groups|named[\s_-]?groups?|\bike\s*=|\besp\s*=|proposals?\s*=|\bpfs\b|\bkex\b|'
+    r'\bdh[\s_-]?group|encrypt_decrypt|key[\s_-]?agreement|ssl_dhparam|key[\s_-]?transport)', re.IGNORECASE)
+_SIG_MARKERS = re.compile(
+    r'(?:certificate|\bcert\b|\bcrt\b|\.crt\b|\.pem\b|signature|signing|\bsign\b|sign_verify|hostkey|'
+    r'host[\s_-]?key|x\.?509|public[\s_-]key|asn1 oid|keyalg|key[\s_-]?algorithm|-----begin|\bcsr\b|'
+    r'default_bits|code[\s_-]?sign|authenticode|jarsigner|signtool|keyspec|\bissuer\b|\bsubject\b|leftcert|'
+    r'rightcert|authby|\bwith(?:rsa|dsa|ecdsa)|ssh-|rsa-sha2|sha\d*rsa|ecdsa-with)', re.IGNORECASE)
+_MAC_MARKERS = re.compile(r'(?:\bmacs?\b|\bhmac|integrity|\bike\s*=|\besp\s*=|proposals?\s*=|\bprf)',
+                          re.IGNORECASE)
+_PASSWORD_MARKERS = re.compile(
+    r'(?:password_encryption|^\s*host(?:ssl|nossl|gssenc)?\s+\S+\s+\S+|^\s*local\s+\S+\s+\S+|pg_hba|'
+    r'auth[_-]?method|\bpasswd\b|password)', re.IGNORECASE | re.MULTILINE)
+_HYBRID_RE = re.compile(
+    r'(?:X25519|X448|SecP256r1|SecP384r1|P256|P384)[\s_-]?(?:MLKEM|ML[\s-]KEM|Kyber)[\s_-]?\d{3,4}'
+    r'|mlkem\d{3,4}x25519|sntrup761x25519|ke\d_mlkem\d{3,4}', re.IGNORECASE)
+_SUITE_CIPHERS = re.compile(r'(?:AES|CHACHA20|CAMELLIA|3DES|DES|RC4|RC2|SEED|ARIA|IDEA|NULL|GCM|CBC)',
+                            re.IGNORECASE)
+_SUITE_KEX_PREFIX = ("ECDHE", "DHE", "ECDH", "DH", "RSA", "PSK", "SRP", "EDH", "AECDH", "ADH", "KRB5", "EXP",
+                     "TLS", "SSL")
+_OPENSSH_REMOVE = re.compile(
+    r'^\s*(?:Ciphers|MACs|KexAlgorithms|HostKeyAlgorithms|PubkeyAcceptedAlgorithms|PubkeyAcceptedKeyTypes|'
+    r'CASignatureAlgorithms|HostbasedAcceptedAlgorithms|HostbasedAcceptedKeyTypes)\s+-', re.IGNORECASE)
+_DISABLE_WORDS = re.compile(r'disabledalgorithms|\bdisabled?\b|\bdeny\b|\bdenied\b|\bblacklist', re.IGNORECASE)
+
+
+def _token_at(text: str, start: int, end: int) -> str:
+    s, e = start, end
+    while s > 0 and (text[s - 1].isalnum() or text[s - 1] in "-_"):
+        s -= 1
+    while e < len(text) and (text[e].isalnum() or text[e] in "-_"):
+        e += 1
+    return text[s:e]
+
+
+def _is_suite_token(tok: str) -> bool:
+    """A TLS cipher-suite name ("ECDHE-RSA-AES128-SHA", "TLS-RSA-WITH-...")."""
+    t = (tok or "").upper().replace("_", "-")
+    if "-WITH-" in t:
+        return True
+    parts = t.split("-")
+    return len(parts) >= 3 and parts[0] in _SUITE_KEX_PREFIX and bool(_SUITE_CIPHERS.search(t))
+
+
+def _is_tls_suite(tok: str) -> bool:
+    """A TLS cipher-suite name, and not an X.509 signature algorithm ("ecdsa-with-SHA256")."""
+    t = (tok or "").upper().replace("_", "-")
+    if "-WITH-" in t:
+        return t.startswith(("TLS-", "SSL-"))
+    return _is_suite_token(tok)
+
+
+def _code_part(line: str) -> str:
+    """The line without a trailing comment."""
+    for mark in (" #", "\t#", " //"):
+        i = line.find(mark)
+        if i > 0:
+            line = line[:i]
+    return line
+
+
+def _logical_line(text: str, start: int) -> str:
+    """The line holding `start`, joined to the lines it continues (a Java
+    properties value runs on over lines ending in a backslash)."""
+    ls = text.rfind("\n", 0, start) + 1
+    le = text.find("\n", start)
+    le = len(text) if le == -1 else le
+    line = text[ls:le]
+    prev_end = ls - 1
+    while prev_end > 0:
+        ps = text.rfind("\n", 0, prev_end) + 1
+        prev = text[ps:prev_end]
+        if not prev.rstrip().endswith("\\"):
+            break
+        line = prev + "\n" + line
+        prev_end = ps - 1
+    return line
+
+
+def _schannel_disabled(text: str, start: int) -> bool:
+    """A Schannel protocol key whose values turn it off."""
+    end = text.find("\n[", start)
+    block = text[start:end if end != -1 else len(text)]
+    return bool(re.search(r'"Enabled"\s*=\s*dword:0+\s*$', block, re.IGNORECASE | re.MULTILINE)
+                or re.search(r'"DisabledByDefault"\s*=\s*dword:0*1\s*$', block, re.IGNORECASE | re.MULTILINE))
+
+
+def _is_negated(rule_id: str, text: str, start: int, line: str) -> bool:
+    """The evidence turns the algorithm OFF: "!MD5" and "-RC4" in a cipher
+    string, "-TLSv1" in Apache's SSLProtocol, "-VERS-TLS1.0" in a GnuTLS
+    priority string, "no-sslv3" in HAProxy, a "-" list in sshd_config, Java's
+    disabledAlgorithms, a Schannel key set to Enabled=0."""
+    before = text[max(0, start - 3):start]
+    if before.endswith("!"):
+        return True
+    if before.endswith("-") and (len(before) < 2 or before[-2] in " \t:,;'\"=(+|"):
+        return True
+    if before.lower().endswith(("no-", "no_")):
+        return True
+    # A "-" or "!" that starts the whole token: GnuTLS "NORMAL:-VERS-TLS1.0".
+    ts = start
+    while ts > 0 and (text[ts - 1].isalnum() or text[ts - 1] in "_-."):
+        ts -= 1
+    if text[ts:start].startswith(("-", "!")) and (ts == 0 or text[ts - 1] in " 	:,;'\"=(+|"):
+        return True
+    logical = _logical_line(text, start)
+    if _OPENSSH_REMOVE.match(logical):
+        return True
+    if _DISABLE_WORDS.search(_code_part(logical)):
+        return True
+    if "SCHANNEL" in line.upper() and _schannel_disabled(text, start):
+        return True
+    return False
+
+
+# ── Discovery's own files (src/backend/inventory) ─────────────────────────────
+# Real-time discovery knows what a config file has to be read for: what kind of
+# asset this is, and where each statement was found. It says so in two comment
+# forms only its files carry, so every other file is read exactly as before:
+#   # @asset category=Source Code; platform=source-code; exposure=unknown; name=...
+#   # @ jwt/algorithms.py:156  "RS256": RSAAlgorithm(...)      (above a statement)
+# A "# @ " line says WHERE, so it reaches the finding's evidence and never its
+# judgement: a path like src/sign/Hash.java must not make an MD5 hash a signature.
+_DECLARED_ASSET_RE = re.compile(r'^# @asset (.+)$', re.MULTILINE)
+_PROVENANCE = "# @ "
+
+
+def _declared_asset(content: str) -> Dict[str, str]:
+    m = _DECLARED_ASSET_RE.search(content[:2000])
+    if not m:
+        return {}
+    parts = (p.partition("=") for p in m.group(1).split(";"))
+    return {k.strip(): v.strip() for k, _, v in parts if k.strip()}
+
+
+def _provenance(content: str, start: int) -> str:
+    """The "# @ " line heading the paragraph a match is in, without its marker."""
+    para = content.rfind("\n\n", 0, start)
+    para = 0 if para == -1 else para + 2
+    end = content.find("\n", para)
+    first = content[para:end if end != -1 else len(content)]
+    return first[len(_PROVENANCE):].strip() if first.startswith(_PROVENANCE) else ""
+
+
+def _context(text: str, start: int, lines_around: int = 2) -> str:
+    """The match's line with up to `lines_around` lines either side."""
+    ls = text.rfind("\n", 0, start) + 1
+    s = ls
+    for _ in range(lines_around):
+        p = text.rfind("\n", 0, max(0, s - 1))
+        s = p + 1 if p != -1 else 0
+    e = text.find("\n", start)
+    e = len(text) if e == -1 else e
+    for _ in range(lines_around):
+        n = text.find("\n", e + 1)
+        e = len(text) if n == -1 else n
+    around = text[s:e]
+    if _PROVENANCE in around:
+        around = "\n".join(ln for ln in around.split("\n") if not ln.startswith(_PROVENANCE))
+    return around
+
+
+def _role_of(rule_id: str, text: str, start: int, end: int, line: str) -> str:
+    """kex | sig | pk | fallback | suite-mac | mac | password | hash | cipher | mode | protocol | safe-*"""
+    if rule_id in _KEX_RULES:
+        if rule_id in ("pqc-hybrid-kem", "kyber"):
+            return "kex"
+        return "fallback" if _HYBRID_RE.search(line) and rule_id in ("ecc-x25519", "ecdhe", "ecdh") else "kex"
+    if rule_id in _SIG_RULES:
+        return "sig"
+    if rule_id in _PK_RULES:
+        tok = _token_at(text, start, end)
+        if _is_suite_token(tok):
+            return "sig"            # the suite's authentication: the certificate's key
+        code = _code_part(line)
+        k, s = bool(_KEX_MARKERS.search(code)), bool(_SIG_MARKERS.search(code))
+        if k and s:
+            # Both on one line ("bind ... crt site.pem curves X25519:P-256"):
+            # the nearer label before the match says what it is.
+            col = start - (text.rfind("\n", 0, start) + 1)
+            kp = max((mm.start() for mm in _KEX_MARKERS.finditer(code) if mm.start() < col), default=-1)
+            sp = max((mm.start() for mm in _SIG_MARKERS.finditer(code) if mm.start() < col), default=-1)
+            if kp != sp:
+                k, s = kp > sp, sp > kp
+        if not (k or s):
+            ctx = _context(text, start)
+            k, s = bool(_KEX_MARKERS.search(ctx)), bool(_SIG_MARKERS.search(ctx))
+        if k and not s:
+            return "fallback" if (_HYBRID_RE.search(line) and rule_id in _CURVE_RULES) else "kex"
+        if s and not k:
+            return "sig"
+        return "pk"
+    if rule_id in ("md5", "sha1"):
+        tok = _token_at(text, start, end)
+        if _SUITE_CIPHERS.search(tok) and re.search(r'(?:MD5|SHA1?)$', tok, re.IGNORECASE) and "-" in tok:
+            return "suite-mac"      # "RC4-MD5": the suite's MAC; its cipher has the finding
+        before = text[max(0, start - 5):start].lower()
+        code = _code_part(line)
+        if before.endswith(("hmac-", "hmac_")) or _MAC_MARKERS.search(code):
+            return "mac"
+        if rule_id == "md5" and _PASSWORD_MARKERS.search(code):
+            return "password"
+        if _SIG_MARKERS.search(code) or _SIG_MARKERS.search(_context(text, start, 1)):
+            return "sig"
+        return "hash"
+    if rule_id == "hmac-sha1":
+        return "mac"
+    if rule_id in ("sha256", "sha384", "sha512", "sha3"):
+        return "hash"
+    if rule_id == "cbc-mode":
+        return "mode"
+    if rule_id in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10"):
+        return "protocol"
+    return "cipher"
+
+
+_DH_GROUP_BITS = {"1": 768, "2": 1024, "5": 1536, "14": 2048, "15": 3072, "16": 4096, "17": 6144, "18": 8192}
+_SSH_DH_BITS = {"1": 1024, "14": 2048, "15": 3072, "16": 4096, "17": 6144, "18": 8192}
+_KEYSIZE_ON_LINE = re.compile(r'(?:key[\s_-]?size|keysize|key[\s_-]?length|\bbits?\b)\D{0,4}(\d{3,5})|'
+                              r'(\d{3,5})[\s-]?bits?\b', re.IGNORECASE)
+
+
+def _bits_of(rule_id: str, m: "re.Match", line: str) -> Optional[int]:
+    g = m.group(0)
+    try:
+        if rule_id == "rsa-sized":
+            d = re.search(r'(\d{3,5})', g)
+            return int(d.group(1)) if d else None
+        if rule_id == "rsa-generic":
+            k = _KEYSIZE_ON_LINE.search(_code_part(line))
+            if k:
+                v = int(k.group(1) or k.group(2))
+                return v if 512 <= v <= 16384 else None
+            return None
+        if rule_id == "dh-group":
+            d = re.search(r'(\d{1,2})', g)
+            return _DH_GROUP_BITS.get(d.group(1)) if d else None
+        if rule_id == "ssh-dh":
+            return _SSH_DH_BITS.get(m.group(1) or "")
+        if rule_id in ("ipsec-modp", "haproxy-dh-param"):
+            return int(m.group(1))
+    except (ValueError, IndexError, TypeError):
+        return None
+    return None
+
+
+def _ssh_dh_namer(m: "re.Match") -> str:
+    grp = m.group(1)
+    if not grp:
+        return "Diffie-Hellman group exchange (SSH; server-chosen group)"
+    return f"Diffie-Hellman group{grp} ({_SSH_DH_BITS.get(grp, '?')}-bit MODP, SSH)"
+
+
+def _severity_for(rule_id: str, role: str, quantum_status: str, bits: Optional[int], external: bool,
+                  long_lived_signer: bool) -> str:
+    if quantum_status == "SAFE":
+        return _SEV_INFO
+    if rule_id in ("sslv2", "sslv3", "rc4", "des"):
+        return "CRITICAL"
+    if bits and bits < 2048:
+        return "CRITICAL"
+    if rule_id == "md5":
+        return {"sig": "CRITICAL", "password": "MEDIUM", "hash": "MEDIUM"}.get(role, "LOW")
+    if rule_id == "sha1":
+        return {"sig": "HIGH", "password": "MEDIUM", "hash": "MEDIUM"}.get(role, "LOW")
+    if rule_id == "3des":
+        return "HIGH"
+    if rule_id in ("tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10", "ssh-rsa"):
+        return "MEDIUM"
+    if rule_id in ("cbc-mode", "hmac-sha1"):
+        return "LOW"
+    if rule_id == "dsa":
+        return "HIGH"
+    if quantum_status == "WEAK":
+        return "MEDIUM"
+    if role == "fallback":
+        return "LOW"
+    if role == "sig":
+        return "HIGH" if long_lived_signer else "MEDIUM"
+    return "HIGH" if external else "MEDIUM"          # kex, pk, static RSA
+
+
+# A certificate's block: from its "Certificate:" (or PEM) header to the next.
+_CERT_HEADER_RE = re.compile(r'^\s*(?:Certificate:|-----BEGIN CERTIFICATE-----)', re.MULTILINE)
+_CA_RE = re.compile(r'CA:\s*TRUE|\bcertificate authority\b|\broot ca\b|\bissuing ca\b|\bintermediate ca\b',
+                    re.IGNORECASE)
+_CODESIGN_RE = re.compile(r'code[\s_-]?sign|authenticode|jarsigner|signtool|firmware[\s_-]?sign|codesign',
+                          re.IGNORECASE)
+
+
+def _long_lived_signer(text: str, start: int) -> Tuple[bool, bool]:
+    """(is a CA key, is a code/firmware-signing key) for a signature match."""
+    heads = [h.start() for h in _CERT_HEADER_RE.finditer(text)]
+    if heads:
+        # A certificate dump says it outright: "CA:TRUE" (basic constraints)
+        # or "Certificate Sign" (key usage). An issuer named "... Issuing CA"
+        # is the certificate's signer, not this key.
+        s = max([h for h in heads if h <= start] or [0])
+        nxt = [h for h in heads if h > start]
+        block = text[s:nxt[0] if nxt else len(text)]
+        is_ca = bool(re.search(r'CA:\s*TRUE|Certificate Sign', block, re.IGNORECASE))
+    else:
+        block = _context(text, start, 4)
+        is_ca = bool(_CA_RE.search(block))
+    return is_ca, bool(_CODESIGN_RE.search(block) or _CODESIGN_RE.search(text[:2000]))
+
+
+# ── TLS versions an asset enables ─────────────────────────────────────────────
+_TLS_SETTING_RE = re.compile(
+    r'^[ \t]*(?P<key>ssl_protocols|SSLProtocol|tls_version|tls-version|server\.ssl\.enabled-protocols|'
+    r'ssl\.enabled\.protocols|-?D?https?\.protocols|ssl-protocols|ssl-max-ver|ssl-min-ver|'
+    r'ssl_max_protocol_version|ssl_min_protocol_version|MaxProtocol|MinProtocol|TLS_VERSION|tls_versions?|'
+    r'min[_-]?(?:tls[_-]?)?version|max[_-]?(?:tls[_-]?)?version|ssl-default-bind-options|bind)\b'
+    r'["\']?\s*[:=]?\s*(?P<val>.*)$', re.IGNORECASE | re.MULTILINE)
+_VERSION_TOKEN_RE = re.compile(r'([+\-!]?)\b(?:TLS\s?v?|VERS-TLS)(1(?:\.[0-3])?|1_[0-3])(?![\d.])|'
+                               r'([+\-!]?)\ball\b', re.IGNORECASE)
+
+
+def _norm_version(v: str) -> str:
+    v = v.replace("_", ".")
+    return {"1": "TLSv1.0", "1.0": "TLSv1.0", "1.1": "TLSv1.1", "1.2": "TLSv1.2", "1.3": "TLSv1.3"}.get(v, "")
+
+
+def _tls_state(text: str) -> Tuple[Optional[bool], List[str]]:
+    """(TLS 1.3 enabled?, the versions enabled). True when a setting enables
+    TLS 1.3; False when versions are set and none is 1.3 (a list without it,
+    or a maximum below it); None when nothing says (a minimum alone does not
+    rule 1.3 out)."""
+    states, enabled = [], []
+    for m in _TLS_SETTING_RE.finditer(text or ""):
+        key, val = m.group("key").lower(), _code_part(m.group("val") or "")
+        if _is_comment_line(m.group(0)):
+            continue
+        if key in ("bind", "ssl-default-bind-options"):
+            mx = re.search(r'ssl-max-ver\s+TLSv?(1\.[0-3])', val, re.IGNORECASE)
+            if mx:
+                states.append(mx.group(1) == "1.3")
+            continue
+        if "min" in key:
+            continue
+        toks = [(t.group(1) or t.group(3) or "", t.group(2) or "all") for t in _VERSION_TOKEN_RE.finditer(val)]
+        if not toks:
+            continue
+        if "max" in key:
+            states.append(any(_norm_version(v) == "TLSv1.3" for _p, v in toks if v != "all"))
+            continue
+        on = set()
+        for prefix, v in toks:
+            name = "all" if v == "all" else _norm_version(v)
+            if prefix in ("-", "!"):
+                if name == "all":
+                    on.clear()
+                else:
+                    on.discard(name)
+            elif name == "all":
+                on.update({"TLSv1.2", "TLSv1.3"})
+            elif name:
+                on.add(name)
+        if on:
+            enabled.extend(v for v in sorted(on) if v not in enabled)
+            states.append("TLSv1.3" in on)
+    if any(states):
+        return True, enabled
+    if states:
+        return False, enabled
+    return None, enabled
+
+
+# ── Ports ─────────────────────────────────────────────────────────────────────
+_PORT_DIRECTIVE_RE = re.compile(
+    r'^\s*(?:listen\s+(?:[\w.\-]*:|\[[0-9a-f:]+\]:)?(\d{2,5})\b|Port\s+(\d{2,5})\b|port\s*[:=]\s*(\d{2,5})\b|'
+    r'server\.port\s*[:=]\s*(\d{2,5})\b|bind\s+[^\n]*?:(\d{2,5})\b|<VirtualHost\s+[^>]*:(\d{2,5})>)',
+    re.IGNORECASE | re.MULTILINE)
+
+
+def _asset_port(text: str) -> str:
+    m = _PORT_DIRECTIVE_RE.search(text or "")
+    if not m:
+        return ""
+    p = next((g for g in m.groups() if g), "")
+    return p if p and 0 < int(p) < 65536 else ""
+
+
+# ── Descriptions ──────────────────────────────────────────────────────────────
+_MARKER = "The applicable post-quantum replacement standard is"
+
+
+def _describe(rule_id: str, role: str, qs: str, algo: str, category: str, filename: str, bits: Optional[int],
+              fips: str, long_lived: Tuple[bool, bool], extra: str = "", suite: bool = False) -> str:
+    where = f"Evidence in '{filename}' shows {algo}"
+    if category == "Asymmetric Encryption (RSA)":
+        category = "RSA public-key algorithm"
+    if qs == "SAFE":
+        return (f"{where} ({category}). This algorithm is considered quantum-resistant against currently known "
+                f"quantum attacks (Grover's algorithm only gives a quadratic speed-up against symmetric and hash "
+                f"primitives of this size, and NIST-selected post-quantum algorithms are designed to resist "
+                f"Shor's algorithm).")
+    if qs == "WEAK":
+        why = {
+            "sslv2": "SSL 2.0 is broken (DROWN) and must not be enabled.",
+            "sslv3": "SSL 3.0 is broken (POODLE) and must not be enabled.",
+            "tls10": "TLS 1.0 is deprecated (RFC 8996).", "tls11": "TLS 1.1 is deprecated (RFC 8996).",
+            "gnutls-tls10": "TLS 1.0 is deprecated (RFC 8996).",
+            "winreg-schannel-tls10": "TLS 1.0 is deprecated (RFC 8996).",
+            "rc4": "RC4 is a broken stream cipher.", "des": "Single DES (56-bit) is broken by brute force.",
+            "3des": "3DES is a 64-bit block cipher open to the SWEET32 birthday attack; NIST disallows it for "
+                    "encryption after 2023.",
+            "hmac-sha1": "HMAC-SHA1 is not broken (SHA-1 collisions do not affect HMAC) but is deprecated; "
+                         "HMAC-SHA2 is the current choice.",
+            "ssh-rsa": "The ssh-rsa algorithm signs with SHA-1; OpenSSH turned it off by default in 8.8.",
+        }.get(rule_id, "")
+        if rule_id == "cbc-mode":
+            why = ("SSH's CBC ciphers allow plaintext recovery (CVE-2008-5161); OpenSSH no longer enables them "
+                   "by default." if extra == "ssh" else
+                   "CBC-mode suites (not AEAD) have a history of padding-oracle and timing attacks (Lucky "
+                   "Thirteen); TLS 1.3 removed them."
+                   + (" These suites also authenticate records with HMAC-SHA1." if extra == "tls-sha" else ""))
+        if rule_id in ("md5", "sha1"):
+            h = "MD5" if rule_id == "md5" else "SHA-1"
+            why = {"sig": f"{h} signatures can be forged with collision attacks.",
+                   "password": f"{h} is a fast hash, unsuited to storing or exchanging passwords.",
+                   "mac": f"HMAC-{h.replace('-', '')} is not broken by collisions but is deprecated.",
+                   }.get(role, f"{h} is deprecated: collision attacks against it are practical.")
+        return (f"{where} ({category}). This is classically weak or deprecated, not a quantum-computing concern: "
+                f"{why} It should be retired regardless of the PQC migration timeline.")
+    # quantum-vulnerable
+    short = (f" At {bits} bits it is also breakable today, before any quantum computer (below 112 bits of "
+             f"security; NIST SP 800-131A Rev. 2 disallows it)." if bits and bits < 2048 else "")
+    if role == "fallback":
+        where = where.replace(" (classical fallback)", "")      # the title's tag; the sentence says it
+        return (f"{where} ({category}) offered as a classical fallback after a hybrid post-quantum group on the "
+                f"same line, for clients that cannot negotiate the hybrid yet. Sessions with up-to-date clients "
+                f"use the hybrid group; sessions that fall back are exposed to 'harvest now, decrypt later'. "
+                f"{_MARKER} FIPS 203 (ML-KEM).")
+    if rule_id == "rsa-kx":
+        return (f"{where} in the enabled cipher suites ({category}): the client encrypts the session key to the "
+                f"server's RSA key, so there is no forward secrecy. Whoever obtains that one private key -- or a "
+                f"quantum computer that recovers it -- can decrypt every recorded session: the worst case of "
+                f"'harvest now, decrypt later'. {_MARKER} {fips}.")
+    if role == "kex":
+        return (f"{where} used for key exchange ({category}). Key exchange is what a 'harvest now, decrypt later' "
+                f"attacker targets: traffic recorded today can be decrypted once a large enough quantum computer "
+                f"runs Shor's algorithm.{short} {_MARKER} {fips}.")
+    if role == "sig":
+        ca, codesign = long_lived
+        if suite and not (ca or codesign):
+            # Named only by the cipher suites ("ECDHE-RSA-..."): what the server accepts, not a certificate
+            # anyone has seen (the owner's Mozilla config, 2026-11-06: "/path/to/signed_cert_plus_intermediates").
+            base = re.sub(r"\s*\((?:key size not shown|unspecified key size)\)", "", algo).strip()
+            return (f"{where} in the enabled cipher suites ({category}): the server accepts {base} certificates to "
+                    f"authenticate itself, and which certificate is installed is not in this evidence. A large "
+                    f"enough quantum computer running Shor's algorithm could forge these signatures and impersonate "
+                    f"the server; traffic recorded today is not exposed by this (that depends on the key exchange)."
+                    f"{short} {_MARKER} {fips}.")
+        lead = ("A CA key signs for years, so its replacement has to start early. " if ca else
+                "Code and firmware signatures must stay valid for years, so this key's replacement has to start "
+                "early. " if codesign else "")
+        return (f"{where} used for signatures or authentication ({category}). A large enough quantum computer "
+                f"running Shor's algorithm could forge these signatures and impersonate the signer; traffic "
+                f"recorded today is not exposed by this (that depends on the key exchange).{short} {lead}"
+                f"{_MARKER} {fips}.")
+    if extra == "wrap":
+        return (f"{where} protecting stored keys in the database ({category}). Anyone holding a copy of the database "
+                f"or a backup could use a large enough quantum computer running Shor's algorithm to recover the keys "
+                f"it protects, so what is stored today is exposed later.{short} {_MARKER} {fips}.")
+    return (f"{where} ({category}). The evidence does not show whether this key establishes session keys or "
+            f"signs. Either way it is quantum-vulnerable: a large enough quantum computer running Shor's "
+            f"algorithm can break it, and if it establishes keys, traffic recorded today can be decrypted then "
+            f"('harvest now, decrypt later').{short} {_MARKER} {fips}.")
+
+
+def _fips_for(rule_id: str, role: str, crypto_category: str) -> str:
+    if role in ("kex", "fallback") or rule_id == "rsa-kx":
+        return "FIPS 203 (ML-KEM)"
+    if role == "sig":
+        return "FIPS 204 (ML-DSA), with FIPS 205 (SLH-DSA) as the hash-based alternative"
+    return _fips_impacted(rule_id, crypto_category) or (
+        "FIPS 203 (ML-KEM) where it establishes keys, and FIPS 204 (ML-DSA) where it signs")
+
+
+def _nist_80053_role(crypto_category: str, role: str) -> str:
+    if role in ("kex", "fallback") and crypto_category in (
+            "Asymmetric Encryption (RSA)", "Elliptic Curve Cryptography (ECC)", "Key Exchange (Elliptic Curve)",
+            "Key Exchange (Diffie-Hellman)", "Key Exchange (RSA key transport)"):
+        return "SC-12, SC-13"
+    if role == "sig" and crypto_category in ("Asymmetric Encryption (RSA)", "Elliptic Curve Cryptography (ECC)"):
+        return "SC-13, SC-17"
+    if crypto_category == "Key Exchange (RSA key transport)":
+        return "SC-12, SC-13"
+    if crypto_category in ("Message Authentication (MAC)", "Digital Signature (RSA with SHA-1)"):
+        return "SC-13"
+    return _nist_80053_for(crypto_category)
+
+
+def _classify_environment_text(text: str) -> str:
+    """PROD / NON_PROD for a whole asset, "" when it says neither or both."""
+    has_prod, has_non = bool(_PROD_RE.search(text or "")), bool(_NON_PROD_RE.search(text or ""))
+    if has_prod and not has_non:
+        return "PROD"
+    if has_non and not has_prod:
+        return "NON_PROD"
+    return ""
+
+
+_LINE_PORT_RES = (
+    re.compile(r'\bport\s*[:=]?\s*(\d{2,5})\b', re.IGNORECASE),
+    re.compile(r'\blisten\s+(?:[\w.\-]*:|\[[0-9a-fA-F:]+\]:)?(\d{2,5})\b', re.IGNORECASE),
+    re.compile(r'(?<![\w:.])(?:\*|(?:\d{1,3}\.){3}\d{1,3}|[A-Za-z][\w.-]*\.[A-Za-z]{2,}|localhost|'
+               r'\[[0-9a-fA-F:]+\]):(\d{2,5})\b(?!:)'),
+)
+
+
+def _find_port_strict(content: str, start: int, end: int) -> str:
+    """A port on the match's own line ("Port 22", "listen 443", "host:8443") --
+    never a time of day or a stray ':NN'."""
+    line = _line_containing(content, start, end)
+    for rx in _LINE_PORT_RES:
+        m = rx.search(line)
+        if m and 0 < int(m.group(1)) < 65536:
+            return m.group(1)
+    return ""
+
+
+def _set_layers(finding: Finding, role: str, name: str, category: str, info: dict, meta: Optional[dict] = None):
+    """CA / key / protocol columns by what the algorithm does: a signature
+    algorithm is the CA (signature) algorithm, a key exchange the key
+    algorithm, a key whose use the evidence does not show both."""
+    if meta and (meta.get("kex") or meta.get("auth")):
+        kex, auth = meta.get("kex", ""), meta.get("auth", "")
+        if kex and kex not in ("N/A", "UNKNOWN"):
+            finding.key_algorithm = kex
+        if auth and auth not in ("N/A", "UNKNOWN"):
+            finding.ca_algorithm = auth
+        if meta.get("tls_version") and meta["tls_version"] not in ("N/A", "UNKNOWN", "EXPORT"):
+            finding.protocol_version = meta["tls_version"]
+    elif role in ("kex", "fallback"):
+        finding.key_algorithm = name
+    elif role == "sig":
+        finding.ca_algorithm = name
+    elif role == "pk":
+        finding.ca_algorithm = finding.key_algorithm = name
+    elif role == "protocol":
+        finding.protocol_version = name
+    if not finding.protocol_version and info.get("versions"):
+        finding.protocol_version = " / ".join(sorted(info["versions"], reverse=True))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # PARSER
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -1715,13 +1938,10 @@ class PQCParser(BaseParser):
         # ── Binary document: extract text first ──────────────────────────────
         ext_lower = os.path.splitext(filename.lower())[1]
         if ext_lower in _PQC_BINARY_EXTENSIONS:
-            # content may be empty (binary was passed as bytes from bg_worker
-            # then decoded as garbage, or it's genuinely empty)
             raw_bytes: Optional[bytes] = None
             if isinstance(content, (bytes, bytearray)):
                 raw_bytes = bytes(content)
             elif not content or len(content.strip()) < 20:
-                # Nothing useful in content string -- signal caller to provide bytes
                 print(
                     f"[PQC PARSER] '{filename}' is a binary document but no usable "
                     f"text was supplied. Call pqc_extract_text(filename, raw_bytes) "
@@ -1730,471 +1950,432 @@ class PQCParser(BaseParser):
                 )
                 return [], []
             elif content and content.strip().startswith("-----BEGIN"):
-                # PEM content passed as text -- re-extract to get structured algorithm text
                 raw_bytes = content.encode("utf-8", errors="ignore")
-            else:
-                # content is already extracted text (bg_worker did it upstream)
-                pass
             if raw_bytes is not None:
                 content = pqc_extract_text(filename, raw_bytes)
             if not content or not content.strip():
-                print(
-                    f"[PQC PARSER] Could not extract text from '{filename}' "
-                    f"(empty after extraction). No PQC findings generated.",
-                    flush=True,
-                )
+                print(f"[PQC PARSER] Could not extract text from '{filename}' (empty after extraction). "
+                      f"No PQC findings generated.", flush=True)
                 return [], []
-            print(
-                f"[BINARY TEXT EXTRACTOR] Extracted {len(content)} chars from binary '{filename}' "
-                f"(ext: {ext_lower}).",
-                flush=True,
-            )
+            print(f"[BINARY TEXT EXTRACTOR] Extracted {len(content)} chars from binary '{filename}' "
+                  f"(ext: {ext_lower}).", flush=True)
 
         if not content:
             return [], []
 
-        actionable_findings: List[Finding] = []
-        info_findings: List[Finding] = []
-        accepted_spans: List[Tuple[int, int]] = []
+        from src.backend.vapt import pqc_fixes
 
-        # Per-line dedup state. A cipher list names the same primitive several
-        # times on one line (ECDHE-RSA-...:ECDHE-RSA-...:ECDHE-RSA-...), and
-        # emitting one finding per occurrence produced 3x duplicates carrying an
-        # identical evidence quote -- which inflated the P1/P2 counts the
-        # dashboard and executive summary are built from.
-        _dedup_seen: Dict[Tuple[str, str, str], Finding] = {}
-        _dedup_counts: Dict[Tuple[str, str, str], int] = {}
+        findings: List[Finding] = []
+        accepted_spans: List[Tuple[int, int]] = []
+        rsa_kx_spans: List[Tuple[int, int]] = []
+        # One finding per algorithm per asset, in the role it plays: a cipher
+        # list names the same primitive many times, and an asset's directives
+        # repeat it (a certificate's RSA key is again the "RSA" in ECDHE-RSA-*).
+        by_key: Dict[Tuple[str, str, str], Finding] = {}
+        tls_signals: Dict[str, List[Tuple[str, str]]] = {}
+        assets: Dict[str, dict] = {}
+
+        declared = _declared_asset(content)
 
         def _overlaps(start: int, end: int) -> bool:
-            for s, e in accepted_spans:
-                if start < e and end > s:
-                    return True
-            return False
+            return any(start < e and end > s for s, e in accepted_spans)
 
-        # IANA cipher-suite names ("TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
-        # "TLS_AES_256_GCM_SHA384") are read with "-" for "_": "_" is a word
-        # character, so "\bRSA\b" and the rest found nothing inside them and a
-        # standard-named suite gave no finding at all. Same length, so every
-        # position -- and every evidence line quoted -- is the original's. Only
-        # suite names: "SSL_OP_NO_TLSv1" (TLS 1.0 turned off) stays as it is.
+        # IANA cipher-suite names ("TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA") are read
+        # with "-" for "_" ("_" is a word character, so "\bRSA\b" found nothing in
+        # them). Same length: every position and quoted line is the original's.
         _scan = re.sub(r'\b(?:TLS|SSL)_[A-Z0-9_]*?_WITH_[A-Z0-9_]+|\bTLS_(?:AES|CHACHA20|SM4)_[A-Z0-9_]+',
                        lambda mm: mm.group(0).replace("_", "-"), content)
-        for rule_id, pattern, namer, quantum_status, crypto_category, severity_rule in ALGORITHM_RULES:
+
+        def _asset(asset_ctx: str, start: int) -> dict:
+            """What is true of the whole asset (file, or a 'Host:' block)."""
+            if asset_ctx in assets:
+                return assets[asset_ctx]
+            if asset_ctx == filename:
+                text = content
+            else:
+                hs = content.rfind(asset_ctx, 0, start + 1)
+                nxt = _ASSET_HEADING_RE.search(content, (hs if hs != -1 else start) + len(asset_ctx))
+                text = content[max(hs, 0): nxt.start() if nxt else len(content)]
+            category = _classify_asset_category(asset_ctx, filename, "")
+            if category == "Unknown":
+                category = _classify_asset_category("", "", text)
+            category = declared.get("category") or category
+            exposure = _classify_exposure(text, 0, asset_ctx, filename) if len(text) <= 600 else ""
+            if not exposure:
+                ext_hit = _EXTERNAL_SIGNAL_RE.search(f"{asset_ctx} {filename} {text}")
+                int_hit = _INTERNAL_SIGNAL_RE.search(f"{asset_ctx} {filename} {text}")
+                exposure = "EXTERNAL" if ext_hit and not int_hit else ("INTERNAL" if int_hit and not ext_hit else "")
+            exposure_basis = "stated"
+            if not exposure:
+                low = text.lower()
+                if category in ("Load Balancer", "Firewall", "VPN", "Web / App", "Cloud", "PKI / HSM") or \
+                        "listen 443" in low or "ssl_certificate" in low or "server_name" in low:
+                    exposure, exposure_basis = "EXTERNAL", "inferred"
+                elif category in ("Database", "Server", "SSH / Remote Access"):
+                    exposure, exposure_basis = "INTERNAL", "inferred"
+            if declared.get("exposure") == "unknown":
+                exposure, exposure_basis = "", "stated"     # source code: where it runs is not in the evidence
+            tls13, versions = _tls_state(text)
+            info = {
+                "text": text, "category": category, "exposure": exposure, "exposure_basis": exposure_basis,
+                "environment": _classify_environment(text, 0, asset_ctx, filename) if len(text) <= 600 else
+                _classify_environment_text(f"{asset_ctx} {filename} {text}"),
+                "tls13": tls13, "versions": versions, "port": declared.get("port") or _asset_port(text),
+                "platform": declared.get("platform") or pqc_fixes.platform_of(text, filename),
+                "oem": _match_oem_readiness(text, filename),
+            }
+            assets[asset_ctx] = info
+            return info
+
+        _rsa_kx = next(r[1] for r in ALGORITHM_RULES if r[0] == "rsa-kx")
+        rsa_kx_spans = [(mm.start(), mm.end()) for mm in _rsa_kx.finditer(_scan)]
+        for rule_id, pattern, namer, quantum_status, crypto_category, _sev_rule in ALGORITHM_RULES:
             for m in pattern.finditer(_scan):
                 start, end = m.start(), m.end()
-                if _overlaps(start, end):
+                # Signal rules (TLS is configured) and the two that only add a fact
+                # about a suite or host key neither claim nor yield text.
+                free = rule_id in _NON_CLAIMING_RULES or rule_id in _TLS_SIGNAL_RULES
+                if not free and _overlaps(start, end):
                     continue
-                accepted_spans.append((start, end))
-
-                algo_name = _resolve(namer, m)
-                severity = _resolve(severity_rule, m)
-                evidence_line = _line_containing(content, start, end)
-
-                # A commented-out directive is not a deployed algorithm. Scanning the
-                # whole file meant a config that had already migrated -- classical
-                # ciphers left in place as commented reference, only X25519MLKEM768
-                # active -- still produced CRITICAL/HIGH findings for RSA, ECC P-384
-                # and ECDHE. Reporting quantum-vulnerable crypto from lines that
-                # explicitly say it is no longer in use is the same class of false
-                # positive as reading remediation prose as a live vulnerability.
-                #
-                # Only a line that BEGINS with a comment marker is skipped, so a real
-                # directive carrying a trailing comment ("ssl_ciphers ...;  # legacy")
-                # is still assessed.
-                if _is_comment_line(evidence_line):
+                if rule_id == "rsa-generic" and any(s <= start < e for s, e in rsa_kx_spans):
+                    continue        # the RSA of a TLS_RSA_WITH_* suite: the static-RSA finding says it
+                line = _line_containing(content, start, end)
+                # A commented-out directive is not deployed. Only a line that
+                # BEGINS with a comment marker is skipped: "ssl_ciphers ...;  #
+                # legacy" is still in force.
+                if _is_comment_line(line):
                     continue
-
-                # Collapse repeat hits of the same algorithm on the same line to
-                # a single finding, recording how many times it appeared. Keyed
-                # on the evidence line (not the whole document) so the same
-                # algorithm configured on two different directives stays two
-                # findings -- those are genuinely separate facts.
-                dedup_key = (rule_id, algo_name, evidence_line)
-                if dedup_key in _dedup_seen:
-                    _dedup_counts[dedup_key] += 1
+                if _is_negated(rule_id, _scan, start, line):
+                    if not free:
+                        accepted_spans.append((start, end))
                     continue
-                _dedup_counts[dedup_key] = 1
+                if not free:
+                    accepted_spans.append((start, end))
+                if rule_id in _SIGNAL_ONLY_RULES:
+                    continue
 
                 asset_ctx = _find_asset_context(content, start, filename)
+                info = _asset(asset_ctx, start)
 
-                # Enhancement 2: exposure-based severity escalation (EXTERNAL only).
-                exposure_context = _classify_exposure(content, start, asset_ctx, filename)
+                if rule_id in _TLS_SIGNAL_RULES:
+                    tls_signals.setdefault(asset_ctx, []).append((_TLS_SIGNAL_RULES[rule_id], line))
+                    continue
 
-                # Second-pass inference: if keyword detection couldn't determine exposure
-                # (the config file doesn't literally say "external" / "internal"), infer
-                # it from structural signals — same approach as Nessus/Qualys which assign
-                # AV:N (Network/External) based on service type, not document vocabulary.
-                if not exposure_context:
-                    _cat = getattr(finding, "asset_category", "") if False else ""
-                    # Use the already-set category if available, else classify now.
-                    _cat_window_exp = content[max(0, start - 400): min(len(content), end + 400)]
-                    _inferred_cat = _classify_asset_category(asset_ctx, filename, _cat_window_exp)
+                role = _role_of(rule_id, _scan, start, end, line)
+                if role == "suite-mac":
+                    continue
+                algo_name = _resolve(namer, m)
+                bits = _bits_of(rule_id, m, line)
+                if rule_id == "rsa-generic" and bits:
+                    algo_name = f"RSA{bits}"
+                if rule_id in ("md5", "sha1") and role == "mac":
+                    algo_name = "HMAC-MD5" if rule_id == "md5" else "HMAC-SHA1"
+                if rule_id == "dh-group" and bits:
+                    algo_name = f"{algo_name} ({bits}-bit)"
+                if role == "fallback":
+                    algo_name = f"{algo_name} (classical fallback)"
 
-                    # Definitionally external-facing asset categories:
-                    _EXTERNAL_CATEGORIES = {"Load Balancer", "Firewall", "VPN", "Web / App"}
-                    # Definitionally internal/server-side categories:
-                    _INTERNAL_CATEGORIES = {"Database", "Server", "SSH / Remote Access"}
+                key = (asset_ctx, algo_name, role)
+                where = _provenance(content, start) if declared else ""
+                if key in by_key:
+                    f0 = by_key[key]
+                    f0._pqc_count += 1
+                    if f0._pqc_suite and not _is_tls_suite(_token_at(_scan, start, end)):
+                        f0._pqc_suite = False       # a certificate or key names it too: its wording, below
+                    if where:
+                        if where != f0._pqc_where and where not in f0._pqc_more and len(f0._pqc_more) < 8:
+                            f0._pqc_more.append(where)
+                    elif line != f0.evidence and line not in f0._pqc_more and len(f0._pqc_more) < 3:
+                        f0._pqc_more.append(line)
+                    continue
 
-                    # Structural TLS signals — a config that terminates TLS on 443 is
-                    # internet-facing by function even if it never says "external".
-                    _content_lower = content.lower()
-                    _tls_external_signals = (
-                        "listen 443" in _content_lower or
-                        "ssl_certificate" in _content_lower or
-                        "server_name" in _content_lower or
-                        "ssl on" in _content_lower
-                    )
-
-                    # Definitionally external-facing categories:
-                    # Cloud KMS/HSM = public cloud APIs (HNDL threat applies)
-                    # PKI/HSM = public CA endpoints (OCSP/CRL are internet-facing)
-                    _EXTERNAL_CATEGORIES = {
-                        "Load Balancer", "Firewall", "VPN", "Web / App",
-                        "Cloud", "PKI / HSM"
-                    }
-                    # Definitionally internal/server-side categories:
-                    _INTERNAL_CATEGORIES = {"Database", "Server", "SSH / Remote Access"}
-
-                    if _inferred_cat in _EXTERNAL_CATEGORIES or _tls_external_signals:
-                        exposure_context = "EXTERNAL"
-                    elif _inferred_cat in _INTERNAL_CATEGORIES:
-                        exposure_context = "INTERNAL"
-
-                # Track whether escalation actually fired, so post-pass 2 explains
-                # only the findings whose severity really did change. A finding
-                # that was already CRITICAL by rule, or an INFO-level SAFE one,
-                # is EXTERNAL too but was not escalated.
-                _was_escalated = False
-                if exposure_context == "EXTERNAL":
-                    if severity == "MEDIUM":
-                        severity = "HIGH"
-                        _was_escalated = True
-                    elif severity == "HIGH":
-                        severity = "CRITICAL"
-                        _was_escalated = True
-
-                if rule_id in _CONFIG_PRESENCE_RULES:
-                    # Config-posture rule: the evidence is a directive or a file
-                    # path, not an algorithm, so do not claim an algorithm was
-                    # detected. quantum_status stays VULNERABLE so the HNDL/QV
-                    # risk scoring in control_mapper.py is unaffected.
-                    title = f"PQC Readiness Gap: {algo_name}"
-                    description = (
-                        f"Evidence in '{filename}' shows {algo_name} ({crypto_category}) is "
-                        f"configured, but the configuration specifies no post-quantum key "
-                        f"exchange or signature algorithm. Traffic protected by this service "
-                        f"therefore relies entirely on classical cryptography and is exposed "
-                        f"to 'harvest now, decrypt later' capture. This finding reports a "
-                        f"missing post-quantum capability, not a specific weak algorithm."
-                    )
-                    remediation = _get_remediation_vulnerable(algo_name, crypto_category)
-                elif quantum_status == "VULNERABLE":
-                    title = f"Quantum-Vulnerable Algorithm Detected: {algo_name}"
-                    description = (
-                        f"Evidence in '{filename}' shows use of {algo_name} ({crypto_category}). "
-                        f"This algorithm is quantum-vulnerable: a sufficiently large quantum computer "
-                        f"running Shor's algorithm can efficiently break it, undermining the "
-                        f"confidentiality/integrity of anything protected by it once such hardware "
-                        f"exists (including data captured today and decrypted later -- "
-                        f"'harvest now, decrypt later')."
-                    )
-                    remediation = _get_remediation_vulnerable(algo_name, crypto_category)
+                external = info["exposure"] == "EXTERNAL"
+                ca, codesign = _long_lived_signer(content, start) if role == "sig" else (False, False)
+                if role == "sig" and info["platform"] == "codesign":
+                    codesign = True
+                severity = _severity_for(rule_id, role, quantum_status, bits, external, ca or codesign)
+                fips = _fips_for(rule_id, role, crypto_category) if quantum_status == "VULNERABLE" else ""
+                extra = ""
+                if rule_id == "cbc-mode":
+                    tok = _token_at(_scan, start, end)
+                    extra = "ssh" if info["platform"] == "openssh" or re.search(r'-cbc\b', line, re.I) else (
+                        "tls-sha" if re.search(r'-SHA\b', line) else "tls")
+                elif info["platform"] == "mssql" and role == "pk":
+                    extra = "wrap"
+                # A signature named only by a cipher suite is what the server accepts, not a certificate seen.
+                suite = role == "sig" and not (ca or codesign) and _is_tls_suite(_token_at(_scan, start, end))
+                description = _describe(rule_id, role, quantum_status, algo_name, crypto_category, filename, bits,
+                                        fips, (ca, codesign), extra, suite=suite)
+                if quantum_status == "SAFE":
+                    title = f"Quantum-Safe Algorithm Confirmed: {algo_name}"
                 elif quantum_status == "WEAK":
                     title = f"Classically Weak / Deprecated Algorithm Detected: {algo_name}"
-                    description = (
-                        f"Evidence in '{filename}' shows use of {algo_name} ({crypto_category}). "
-                        f"This is a classically weak or deprecated algorithm/protocol version -- not "
-                        f"specifically a quantum-computing concern, but already considered broken or "
-                        f"unsafe against today's classical attacks and should be retired regardless of "
-                        f"the organization's PQC migration timeline."
-                    )
-                    remediation = _REMEDIATION_WEAK
-                else:  # SAFE
-                    title = f"Quantum-Safe Algorithm Confirmed: {algo_name}"
-                    description = (
-                        f"Evidence in '{filename}' shows use of {algo_name} ({crypto_category}). "
-                        f"This algorithm is considered quantum-resistant against currently known "
-                        f"quantum attacks (Grover's algorithm only provides a quadratic speed-up "
-                        f"against symmetric/hash primitives of this size, and NIST-selected PQC "
-                        f"algorithms are designed to resist Shor's algorithm entirely)."
-                    )
-                    remediation = _REMEDIATION_SAFE
-
-                # ── Name the ONE standard this finding bears on ──────────────
-                # Only for findings that call for migration. A SAFE finding has
-                # nothing to migrate to, and a classically-WEAK symmetric cipher
-                # or hash is not replaced by FIPS 203-206 at all -- so neither
-                # gets a PQC standard appended, which is the whole point of
-                # being specific rather than listing all four.
-                _cves = _cves_for(rule_id, m.group(0))
-                if quantum_status == "VULNERABLE":
-                    _fips = _fips_impacted(rule_id, crypto_category)
-                    if _fips:
-                        description += (
-                            f" The applicable post-quantum replacement standard is {_fips}."
-                        )
-                if _cves:
-                    description += (
-                        f" This algorithm additionally carries a published classical weakness: "
-                        f"{', '.join(_cves)}."
-                    )
-
-                finding = Finding(
-                    title=title,
-                    severity=severity,
-                    target=asset_ctx,
-                    description=description,
-                    remediation=remediation,
-                    evidence=evidence_line,
-                    plugin_id=f"PQC-{rule_id}",
-                    source_tool="PQC-Scan",
-                    cve_list=_cves,
-                )
-                finding.nist_80053_controls = _nist_80053_for(crypto_category)
-                finding.asset_name = asset_ctx
-                # Auto-classify the asset category from filename + context window.
-                _cat_window = content[max(0, start - 400): min(len(content), end + 400)]
-                finding.asset_category = _classify_asset_category(asset_ctx, filename, _cat_window)
-                finding.quantum_status = quantum_status
-                # Which rule produced this, for the post-loop suppression pass.
-                # Underscore-prefixed so it stays out of to_dict()/serialisation.
-                finding._pqc_rule_id = rule_id
-                finding._pqc_severity_escalated = _was_escalated
-                _dedup_seen[dedup_key] = finding
-
-                # Enhancement B/D infrastructure: best-effort asset_name
-                # enrichment, ONLY when Phase-1's stricter _find_asset_context()
-                # found no real "Host:"/"Target:"-style heading and fell back
-                # to the bare filename -- never overrides a genuine Phase-1
-                # match. Narrative/architecture-diagram evidence (this is the
-                # exact style Enhancements B and D are meant to read) labels
-                # blocks with plain heading lines instead, which the broader
-                # _find_block_heading_context() heuristic picks up.
-                if asset_ctx == filename:
-                    block_heading = _find_block_heading_context(content, start)
-                    if block_heading:
-                        finding.asset_name = block_heading
-
-                # Enhancement 1: CA / Key / Protocol layer classification.
-                _assign_crypto_layers(finding, algo_name, crypto_category, content=content)
-                crypto_layer = _classify_crypto_layer(content, start, end)
-                if crypto_layer == "CA" and not finding.ca_algorithm:
-                    finding.ca_algorithm = algo_name
-                elif crypto_layer == "KEY" and not finding.key_algorithm:
-                    finding.key_algorithm = algo_name
-                elif crypto_layer == "PROTOCOL" and not finding.protocol_version:
-                    finding.protocol_version = algo_name
-
-                # Enhancement 2: exposure context (severity already escalated above).
-                finding.exposure_context = exposure_context
-
-                # Enhancement 3: nearby port reference (best-effort, never fabricated).
-                finding.port = _find_port(content, start, end)
-
-                # Enhancement 4: prod/non-prod environment tag (informational only).
-                finding.environment = _classify_environment(content, start, asset_ctx, filename)
-
-                # Enhancement C: OEM/vendor PQC readiness matrix lookup (best-effort).
-                oem_product, _oem_vendor, oem_status = _match_oem_readiness(content, filename)
-                finding.oem_product = oem_product
-                finding.oem_readiness_status = oem_status
-
-                if finding.severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
-                    actionable_findings.append(finding)
                 else:
-                    info_findings.append(finding)
-
-        # ── POST-PASS 1: record repeat occurrences collapsed by the dedup above ──
-        for _key, _count in _dedup_counts.items():
-            if _count > 1:
-                _f = _dedup_seen.get(_key)
-                if _f is not None:
-                    _f.description = (
-                        f"{_f.description} This algorithm appears {_count} times on the "
-                        f"cited line (for example, repeated across a cipher suite list); "
-                        f"they are reported once as a single configuration fact."
-                    )
-
-        # ── POST-PASS 2: explain an exposure-driven severity escalation ─────────
-        # Severity is escalated one step for internet-facing assets, which is why
-        # the same algorithm can be CRITICAL in an edge config and HIGH in an
-        # internal one. Without saying so, that reads to an auditor as the tool
-        # contradicting itself, so state the reason on the finding.
-        for _f in actionable_findings:
-            if getattr(_f, "_pqc_severity_escalated", False):
-                _f.description = (
-                    f"{_f.description} Severity is escalated one level because this asset "
-                    f"is internet-facing, which makes 'harvest now, decrypt later' capture "
-                    f"of the traffic practical for a remote adversary."
+                    title = f"Quantum-Vulnerable Algorithm Detected: {algo_name}"
+                cves = _cves_for(rule_id, m.group(0), extra)
+                if role == "sig" and rule_id == "md5":
+                    cves = ["CVE-2004-2761"]
+                elif rule_id in ("md5", "sha1") and role not in ("sig",):
+                    cves = []
+                cve_note = f" It also carries a published classical weakness: {', '.join(cves)}." if cves else ""
+                description += cve_note
+                facts = {"bits": bits, "tls13": info["tls13"], "ca": ca, "codesign": codesign, "line": line}
+                rec, steps = pqc_fixes.advise(rule_id, role, quantum_status, algo_name, info["platform"],
+                                              dict(facts, suite=suite))
+                finding = Finding(
+                    title=title, severity=severity, target=asset_ctx, description=description,
+                    remediation=rec, evidence=f"Found at: {where}\n{line}" if where else line,
+                    plugin_id=f"PQC-{rule_id}", source_tool="PQC-Scan",
+                    cve_list=cves,
                 )
+                finding._pqc_where = where
+                finding._pqc_declared_asset = bool(declared.get("category"))
+                finding.remediation_actionable = steps
+                finding._pqc_suite = suite
+                if suite:
+                    # Should a certificate or key name it later in the file, its own wording replaces this.
+                    finding._pqc_cert_texts = (
+                        _describe(rule_id, role, quantum_status, algo_name, crypto_category, filename, bits,
+                                  fips, (ca, codesign), extra) + cve_note,
+                    ) + tuple(pqc_fixes.advise(rule_id, role, quantum_status, algo_name, info["platform"], facts))
+                finding.pqc_role = role
+                finding.nist_80053_controls = _nist_80053_role(crypto_category, role)
+                finding.asset_name = asset_ctx
+                finding.asset_category = info["category"]
+                finding.quantum_status = quantum_status
+                finding.exposure_context = info["exposure"]
+                finding.environment = info["environment"]
+                finding.port = _find_port_strict(content, start, end) or info["port"]
+                finding.oem_product, finding.oem_readiness_status = info["oem"][0], info["oem"][2]
+                _set_layers(finding, role, algo_name, crypto_category, info)
+                finding._pqc_rule_id = rule_id
+                finding._pqc_line = line
+                finding._pqc_count = 1
+                finding._pqc_more = []
+                finding._pqc_bits = bits
+                finding._pqc_exposure_basis = info["exposure_basis"]
+                if asset_ctx == filename:
+                    # A narrative's heading ("Internet Banking App - External
+                    # Production System") names the asset; a config's section
+                    # keyword ("global", "conn branch" ...) does not.
+                    heading = _find_block_heading_context(content, start)
+                    if heading and len(heading.split()) >= 3 and not info["platform"]:
+                        finding.asset_name = heading
+                by_key[key] = finding
+                findings.append(finding)
 
-        # ── EXTENDED SCAN: OID / IANA Cipher Suite / liboqs algorithms ────────
-        # Runs the offline pqc_crypto_db lookup on the same text to catch
-        # algorithm references expressed as:
-        #   - X.509 dotted-decimal OID strings (e.g. 1.2.840.10045.4.3.2 = ECDSA)
-        #   - IANA TLS cipher suite hex codes (e.g. 0xC02B = ECDHE-ECDSA-AES128-GCM-SHA256)
-        #   - liboqs/OQS algorithm keywords (FrodoKEM, HQC, BIKE, Kyber768, etc.)
-        # Each hit that doesn't overlap an already-accepted regex span becomes
-        # a new Finding, enriched with CWE ID, NIST OID reference, and IANA
-        # cipher suite key-exchange details.
+        # A signature first met in a cipher suite, then on a certificate or key: the certificate's wording.
+        for f in findings:
+            if getattr(f, "_pqc_cert_texts", None) and not f._pqc_suite:
+                f.description, f.remediation, f.remediation_actionable = f._pqc_cert_texts
 
-        def _make_db_finding(name: str, meta: dict, evidence_hint: str, source_tag: str) -> Finding:
+        # ── Same fact, one finding ────────────────────────────────────────────
+        def _rules_in(asset, rules, roles=None):
+            return [f for f in findings if f.target == asset and f._pqc_rule_id in rules
+                    and (roles is None or f.pqc_role in roles)]
+
+        drop = set()
+        for asset in {f.target for f in findings}:
+            # A key whose size is shown makes the unsized mention of it redundant
+            # (the certificate's RSA-2048 is the "RSA" of ECDHE-RSA-*).
+            if _rules_in(asset, {"rsa-sized"}) or any(f.title.endswith(tuple(f"RSA{b}" for b in (512, 1024, 2048, 3072, 4096, 8192)))
+                                                       for f in _rules_in(asset, {"rsa-generic"})):
+                for f in _rules_in(asset, {"rsa-generic"}):
+                    if not re.search(r'RSA\d{3,4}$', f.title):
+                        drop.add(id(f))
+            if _rules_in(asset, _CURVE_RULES | {"ecdsa", "ecdh", "ecdhe", "ecc-ed25519"}):
+                for f in _rules_in(asset, {"ecc-generic"}):
+                    drop.add(id(f))
+            if _rules_in(asset, {"dh-group", "ssh-dh", "ipsec-modp", "haproxy-dh-param"}):
+                for f in _rules_in(asset, {"dh-generic"}):
+                    drop.add(id(f))
+            if _rules_in(asset, {"haproxy-dh-param"}):
+                for f in _rules_in(asset, {"dhe"}):
+                    drop.add(id(f))
+            # ECDHE / ECDH are the mechanism; the named curves are the groups it
+            # uses. When the groups are listed, they are the findings.
+            if _rules_in(asset, _CURVE_RULES, {"kex", "fallback"}):
+                for f in _rules_in(asset, {"ecdhe", "ecdh"}):
+                    drop.add(id(f))
+            # "ECDSA P-256" on one line is one signature algorithm, not two.
+            for sig in _rules_in(asset, {"ecdsa"}):
+                for curve in _rules_in(asset, _CURVE_RULES, {"sig", "pk"}):
+                    if curve._pqc_line == sig._pqc_line and id(curve) not in drop:
+                        drop.add(id(curve))
+                        _curve = curve.title.split(": ", 1)[1].split(" / ")[0].replace("ECC ", "")
+                        sig.title = f"{sig.title} {_curve}"
+                        sig.ca_algorithm = f"{sig.ca_algorithm} {_curve}".strip()
+        findings = [f for f in findings if id(f) not in drop]
+
+        # Repeats and further lines, stated on the finding they belong to.
+        for f in findings:
+            if f._pqc_more and f._pqc_where:
+                rest = f._pqc_count - 1 - len(f._pqc_more)
+                f.description += (" Also found at: " + "; ".join(l[:120] for l in f._pqc_more)
+                                  + (f"; and {rest} more." if rest > 0 else "."))
+            elif f._pqc_more:
+                f.description += (f" Also configured on: " + "; ".join(f"'{l[:120]}'" for l in f._pqc_more) + ".")
+            if f._pqc_rule_id == "cbc-mode":
+                pass
+
+        # ── EXTENDED SCAN: OID / IANA cipher-suite code / liboqs name ────────
+        def _make_db_finding(name: str, meta: dict, evidence_hint: str, source_tag: str, at: int) -> Finding:
             qs = meta.get("quantum_status", "VULNERABLE")
-            # A quantum-SAFE hit must never inherit the VULNERABLE default of
-            # HIGH. liboqs_algorithms.json carries no 'severity' key at all, so
-            # all 46 of its post-quantum entries were landing as HIGH-severity
-            # *actionable* findings -- i.e. a correctly deployed FrodoKEM or
-            # Kyber768 was reported as a high-severity problem. SAFE hits are
-            # informational, exactly as the regex table's own PQC rules are.
-            sev = meta.get("severity") or (_SEV_INFO if qs == "SAFE" else "HIGH")
             category = meta.get("category", "Cryptographic Algorithm")
-            nist_ref = meta.get("nist_ref", "")
-            cwe = meta.get("cwe", "")
-            kex = meta.get("kex", "")
-            if qs == "VULNERABLE":
-                f_title = f"Quantum-Vulnerable Algorithm Detected: {name}"
-                f_desc = (
-                    f"Evidence in '{filename}' shows use of {name} ({category}). "
-                    f"This algorithm is quantum-vulnerable and broken by Shor's algorithm "
-                    f"on a sufficiently large quantum computer. "
-                    + (f"IANA Key Exchange: {kex}. " if kex and kex not in ("N/A", "") else "")
-                    + (f"NIST Reference: {nist_ref}. " if nist_ref else "")
-                    + (f"CWE: {cwe}." if cwe else "")
-                )
-                f_remed = _get_remediation_vulnerable(name, category)
+            role = meta.get("role") or ("kex" if source_tag in ("iana", "oqs") and "KEM" in str(meta.get("type", "KEM"))
+                                        else "pk")
+            if source_tag == "oqs":
+                role = "kex" if str(meta.get("type", "")).upper() == "KEM" else "sig"
+            asset_ctx = _find_asset_context(content, at, filename)
+            info = _asset(asset_ctx, at)
+            ext = info["exposure"] == "EXTERNAL"
+            if qs == "WEAK":
+                sev = meta.get("severity") or "MEDIUM"
+            else:
+                sev = _severity_for("", role, qs, None, ext, False)
+            nist_ref, cwe, kex = meta.get("nist_ref", ""), meta.get("cwe", ""), meta.get("kex", "")
+            fips = _fips_for("", role, category) if qs == "VULNERABLE" else ""
+            desc = _describe("", role if qs == "VULNERABLE" else "", qs, name, category, filename, None, fips,
+                             (False, False))
+            if qs == "WEAK":
+                desc = (f"Evidence in '{filename}' shows {name} ({category}). This is classically weak or "
+                        f"deprecated and should be retired regardless of the PQC migration timeline.")
+            desc += (f" Key exchange: {kex}." if kex and kex not in ("N/A", "", "UNKNOWN") else "")
+            desc += (f" NIST reference: {nist_ref}." if nist_ref else "") + (f" CWE: {cwe}." if cwe else "")
+            if qs == "SAFE":
+                title = f"Quantum-Safe Algorithm Confirmed: {name}"
             elif qs == "WEAK":
-                f_title = f"Classically Weak / Deprecated Algorithm Detected: {name}"
-                f_desc = (
-                    f"Evidence in '{filename}' shows use of {name} ({category}). "
-                    f"This is a classically weak or deprecated algorithm -- already breakable "
-                    f"with classical computing and should be retired regardless of PQC timeline. "
-                    + (f"NIST Reference: {nist_ref}. " if nist_ref else "")
-                    + (f"CWE: {cwe}." if cwe else "")
-                )
-                f_remed = _REMEDIATION_WEAK
-            else:  # SAFE
-                f_title = f"Quantum-Safe Algorithm Confirmed: {name}"
-                f_desc = (
-                    f"Evidence in '{filename}' shows use of {name} ({category}). "
-                    f"This algorithm is quantum-resistant (NIST-selected PQC). "
-                    + (f"NIST Reference: {nist_ref}." if nist_ref else "")
-                )
-                f_remed = _REMEDIATION_SAFE
+                title = f"Classically Weak / Deprecated Algorithm Detected: {name}"
+            else:
+                title = f"Quantum-Vulnerable Algorithm Detected: {name}"
+            rec, steps = pqc_fixes.advise(source_tag, role, qs, name, info["platform"], {"tls13": info["tls13"]})
+            f = Finding(title=title, severity=sev, target=asset_ctx, description=desc, remediation=rec,
+                        evidence=evidence_hint, plugin_id=f"PQC-db-{source_tag}-{name[:20].replace(' ', '_')}",
+                        source_tool="PQC-Scan")
+            f.remediation_actionable = steps
+            f.pqc_role = role
+            f.quantum_status = qs
+            # A post-quantum algorithm named only by OID, suite code or liboqs
+            # name still proves PQC is present (readiness-gap post-pass below).
+            f._pqc_rule_id = ("pqc-extended-scan" if qs == "SAFE" and (source_tag == "oqs" or "PQC" in category.upper())
+                              else "")
+            f._pqc_line = evidence_hint
+            f.asset_name = asset_ctx
+            f.asset_category = info["category"]
+            f.exposure_context = info["exposure"]
+            f.environment = info["environment"]
+            f.port = info["port"]
+            f.nist_80053_controls = _nist_80053_role(category, role)
+            _set_layers(f, role, name, category, info, meta)
+            f.oem_product, f.oem_readiness_status = info["oem"][0], info["oem"][2]
+            return f
 
-            db_finding = Finding(
-                title=f_title,
-                severity=sev,
-                target=filename,
-                description=f_desc,
-                remediation=f_remed,
-                evidence=evidence_hint,
-                plugin_id=f"PQC-db-{source_tag}-{name[:20].replace(' ', '_')}",
-                source_tool="PQC-Scan",
-            )
-            db_finding.quantum_status = qs
-            # Tag PQC-safe hits from this scan with the same marker the regex
-            # rules use, so the readiness-gap suppression below counts a
-            # post-quantum algorithm expressed only as an X.509 OID, an IANA
-            # suite code, or a liboqs keyword as real evidence of PQC.
-            # liboqs (source_tag 'oqs') is a post-quantum algorithm database in
-            # its entirety, but its entries carry no 'category', so match on the
-            # source there and on the category for the OID database (whose SAFE
-            # entries are all labelled 'PQC ...'). A SAFE hit that is merely
-            # quantum-resistant symmetric crypto (AES-256) must NOT qualify --
-            # it does not make a "no post-quantum suite configured" gap false.
-            db_finding._pqc_rule_id = (
-                "pqc-extended-scan"
-                if qs == "SAFE" and (
-                    source_tag == "oqs" or "PQC" in (category or "").upper()
-                )
-                else ""
-            )
-            db_finding.asset_name = filename
-            db_finding.asset_category = _classify_asset_category("", filename, content[:500])
-            _assign_crypto_layers(db_finding, name, category, meta=meta, content=content)
-            oem_product, _, oem_status = _match_oem_readiness(content, filename)
-            db_finding.oem_product = oem_product
-            db_finding.oem_readiness_status = oem_status
-            return db_finding
+        def _covered(word: str) -> bool:
+            w = (word or "").upper()
+            return bool(w) and any(w in (f.title or "").upper() for f in findings)
 
-        # -- OID scan ---------------------------------------------------------
         for oid_str, meta in scan_oids_in_text(content):
-            name = meta["name"]
-            # Skip if already covered by a regex rule match (avoids double-reporting)
-            oid_already_covered = any(
-                name.split()[0].upper() in (f.title or "").upper()
-                for f in actionable_findings + info_findings
-            )
-            if oid_already_covered:
+            if _covered(meta["name"].split()[0]):
                 continue
-            hint = f"OID detected in text: {oid_str} = {name}"
-            db_f = _make_db_finding(name, meta, hint, f"oid")
-            if db_f.severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
-                actionable_findings.append(db_f)
-            else:
-                info_findings.append(db_f)
-
-        # -- IANA cipher suite hex scan ---------------------------------------
+            at = content.find(oid_str)
+            if _is_comment_line(_line_containing(content, at, at + len(oid_str))):
+                continue
+            findings.append(_make_db_finding(meta["name"], meta, f"OID detected in text: {oid_str} = {meta['name']}",
+                                             "oid", at))
         for hex_code, meta in scan_iana_hex_in_text(content):
-            suite_name = meta["name"]
-            kex = meta.get("kex", "")
-            # Only flag if not already reported
-            suite_already_covered = any(
-                meta.get("kex", "").split("-")[0].upper() in (f.title or "").upper()
-                for f in actionable_findings + info_findings
-            )
-            if suite_already_covered:
+            if _covered(meta["name"]):
                 continue
-            hint = f"IANA cipher suite hex 0x{hex_code} = {suite_name} (KEX: {kex})"
-            db_f = _make_db_finding(suite_name, meta, hint, f"iana")
-            if db_f.severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
-                actionable_findings.append(db_f)
-            else:
-                info_findings.append(db_f)
-
-        # -- liboqs / OQS algorithm keyword scan ------------------------------
+            hint = f"IANA cipher suite 0x{hex_code} = {meta['name']} (key exchange: {meta.get('kex', '')})"
+            findings.append(_make_db_finding(meta["name"], meta, hint, "iana", 0))
         for kw, meta in scan_liboqs_in_text(content):
-            algo_name = meta["name"]
-            qs = meta.get("quantum_status", "SAFE")
-            # Skip if already covered by ALGORITHM_RULES regex (e.g. kyber / dilithium)
-            already_covered = any(
-                kw.lower() in (f.title or "").lower()
-                for f in actionable_findings + info_findings
-            )
-            if already_covered:
+            if _covered(kw):
                 continue
-            hint = f"liboqs/OQS algorithm keyword detected: {kw} = {algo_name}"
-            db_f = _make_db_finding(algo_name, meta, hint, f"oqs")
+            at = content.lower().find(kw.lower())
+            if at >= 0 and _is_comment_line(_line_containing(content, at, at + len(kw))):
+                continue
+            db_f = _make_db_finding(meta["name"], meta, f"liboqs/OQS algorithm keyword detected: {kw} = {meta['name']}",
+                                    "oqs", max(at, 0))
             # The named parameter set ("ML-DSA-65 (Dilithium3)") replaces the
-            # family finding the rules above made of the same words ("CRYSTALS-
-            # Dilithium / ML-DSA"): one algorithm on one line was two findings.
+            # family finding the rules made of the same words.
             _family = next((fam for fam in ("ML-DSA", "ML-KEM", "SLH-DSA", "FN-DSA")
                             if fam in kw.upper().replace("_", "-")), None)
             if _family:
-                for _lst in (actionable_findings, info_findings):
-                    _lst[:] = [f for f in _lst
-                               if not (f.title.endswith(f" / {_family}") and kw.lower() in (f.evidence or "").lower())]
-            if db_f.severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
-                actionable_findings.append(db_f)
-            else:
-                info_findings.append(db_f)
+                findings = [f for f in findings
+                            if not (f.title.endswith(f" / {_family}") and kw.lower() in (f.evidence or "").lower())]
+            findings.append(db_f)
 
-        if not actionable_findings and not info_findings:
+        if not findings and not tls_signals:
             return [], []
 
-        # Enhancement D: dependency-chain mapping (evidence-stated only, never
-        # inferred). Only VULNERABLE findings participate -- SAFE/WEAK assets
-        # aren't part of the "migration dependency" concept this models.
+        # ── PQC readiness of each asset whose TLS has no algorithm finding ───
+        # Config-presence rules (a certificate path, "ssl.enabled=true", a TLS
+        # version) are not algorithms: they say TLS is configured. One finding
+        # per asset says what that means for post-quantum key exchange -- none
+        # when the asset shows a post-quantum algorithm (the gap is disproved)
+        # or names its classical groups (those findings already say it).
+        pqc_assets = {f.target for f in findings
+                      if getattr(f, "_pqc_rule_id", "") in _PQC_ALGORITHM_RULES}
+        classical_kex_assets = {f.target for f in findings
+                                if f.quantum_status == "VULNERABLE" and f.pqc_role in ("kex", "fallback")}
+        for asset_ctx, sigs in tls_signals.items():
+            if asset_ctx in pqc_assets or asset_ctx in classical_kex_assets:
+                continue
+            info = assets.get(asset_ctx) or _asset(asset_ctx, 0)
+            service = sigs[0][0]
+            if info["oem"][0] and service in ("Database TLS", "Application TLS", "Web server TLS"):
+                service = f"{info['oem'][0]} TLS"
+            off = info["tls13"] is False
+            ext = info["exposure"] == "EXTERNAL"
+            kind = "tls13-off" if off else "not-evidenced"
+            if off:
+                title = f"PQC Readiness Gap: {service} - TLS 1.3 not enabled"
+                sev = "HIGH" if ext else "MEDIUM"
+                desc = (f"Evidence in '{filename}' configures {service} with TLS versions "
+                        f"{', '.join(info['versions']) or 'below 1.3'} and not TLS 1.3. Post-quantum (hybrid ML-KEM) "
+                        f"key exchange exists only in TLS 1.3, so every session relies on classical key exchange "
+                        f"and is exposed to 'harvest now, decrypt later'. {_MARKER} FIPS 203 (ML-KEM).")
+            else:
+                title = f"PQC Readiness Gap: {service} - post-quantum key exchange not evidenced"
+                sev = "MEDIUM" if ext else "LOW"
+                desc = (f"Evidence in '{filename}' configures {service} but names no key-exchange group, so the "
+                        f"evidence does not show whether a post-quantum (hybrid ML-KEM) group is negotiated: that "
+                        f"depends on the TLS library (OpenSSL 3.5 and later offer X25519MLKEM768 by default; older "
+                        f"libraries do not). Until a handshake test shows it, treat this service's sessions as "
+                        f"exposed to 'harvest now, decrypt later'. {_MARKER} FIPS 203 (ML-KEM).")
+            lines = []
+            for _svc, l in sigs:
+                if l not in lines:
+                    lines.append(l)
+            if len(lines) > 1:
+                desc += " TLS settings seen: " + "; ".join(f"'{l[:100]}'" for l in lines[:4]) + "."
+            rec, steps = pqc_fixes.advise("tls-gap", "kex", "VULNERABLE", service, info["platform"],
+                                          {"gap": kind, "tls13": info["tls13"]})
+            f = Finding(title=title, severity=sev, target=asset_ctx, description=desc, remediation=rec,
+                        evidence=lines[0], plugin_id="PQC-tls-gap", source_tool="PQC-Scan")
+            f.remediation_actionable = steps
+            f.pqc_role = "kex"
+            f.quantum_status = "VULNERABLE"
+            f.asset_name = asset_ctx
+            f.asset_category = info["category"]
+            f.exposure_context = info["exposure"]
+            f.environment = info["environment"]
+            f.port = info["port"]
+            f.nist_80053_controls = "SC-8, SC-8(1), SC-12, SC-13"
+            f.protocol_version = " / ".join(sorted(info["versions"], reverse=True))
+            f.oem_product, f.oem_readiness_status = info["oem"][0], info["oem"][2]
+            f._pqc_rule_id = "tls-gap"
+            f._pqc_line = lines[0]
+            findings.append(f)
+
+        # Enhancement D: dependency-chain mapping (evidence-stated only).
         chains = _parse_dependency_chains(content)
         if chains:
-            vulnerable_findings = [f for f in actionable_findings if f.quantum_status == "VULNERABLE"]
+            vulnerable_findings = [f for f in findings if f.quantum_status == "VULNERABLE"]
             for f in vulnerable_findings:
                 asset_lower = (f.asset_name or "").lower()
                 if not asset_lower:
                     continue
-
-                matched_chain = None
-                matched_index = -1
+                matched_chain, matched_index = None, -1
                 for chain in chains:
                     for idx, node in enumerate(chain):
                         node_lower = node.lower()
@@ -2205,17 +2386,7 @@ class PQCParser(BaseParser):
                         break
                 if matched_chain is None:
                     continue
-
                 f.dependency_chain = " -> ".join(matched_chain)
-
-                # A "migration dependency" exists when this asset shares an
-                # explicit chain with at least one OTHER asset that also has
-                # its own VULNERABLE finding elsewhere in this file --
-                # direction-agnostic (checked against every other node in the
-                # chain, not just strictly-downstream ones), since fixing one
-                # crypto asset in a stated dependency chain has migration-
-                # sequencing implications for every other vulnerable asset in
-                # that same chain regardless of traffic direction.
                 for other_idx, other_node in enumerate(matched_chain):
                     if other_idx == matched_index:
                         continue
@@ -2224,48 +2395,30 @@ class PQCParser(BaseParser):
                         if other_f is f:
                             continue
                         other_asset_lower = (other_f.asset_name or "").lower()
-                        if other_asset_lower and (
-                            other_node_lower in other_asset_lower or other_asset_lower in other_node_lower
-                        ):
+                        if other_asset_lower and (other_node_lower in other_asset_lower
+                                                  or other_asset_lower in other_node_lower):
                             f.migration_dependency_flag = True
                             break
                     if f.migration_dependency_flag:
                         break
 
-        # ── POST-PASS 3: drop PQC-readiness gaps that a PQC algorithm disproves ──
-        # A config that already negotiates ML-KEM / ML-DSA is not "TLS enabled
-        # with no post-quantum suite"; emitting both would have the report assert
-        # and deny the same fact on one page. Runs here, after the extended
-        # OID/IANA/liboqs scan, so a post-quantum algorithm expressed only as an
-        # X.509 OID or an IANA suite code still counts as evidence of PQC.
-        _has_pqc_algorithm = any(
-            getattr(_f, "_pqc_rule_id", "") in _PQC_ALGORITHM_RULES
-            for _f in actionable_findings + info_findings
-        )
-        if _has_pqc_algorithm:
-            _before = len(actionable_findings) + len(info_findings)
-            actionable_findings = [
-                _f for _f in actionable_findings
-                if getattr(_f, "_pqc_rule_id", "") not in _CONFIG_PRESENCE_RULES
-            ]
-            info_findings = [
-                _f for _f in info_findings
-                if getattr(_f, "_pqc_rule_id", "") not in _CONFIG_PRESENCE_RULES
-            ]
-            _dropped = _before - (len(actionable_findings) + len(info_findings))
-            if _dropped:
-                print(
-                    f"[PQC PARSER] '{filename}': suppressed {_dropped} PQC-readiness gap "
-                    f"finding(s) -- a NIST post-quantum algorithm is present in this file.",
-                    flush=True,
-                )
+        # Severity basis, stated where it depends on exposure.
+        for f in findings:
+            if f.quantum_status == "VULNERABLE" and f.pqc_role in ("kex", "pk") and f.severity == "HIGH" \
+                    and getattr(f, "_pqc_exposure_basis", "") == "inferred":
+                f.description += (" Rated as internet-facing because the configuration serves TLS for a web or "
+                                  "network service; confirm the exposure.")
 
-        map_pqc_findings_list(actionable_findings)
+        if declared.get("name"):
+            for f in findings:
+                f.asset_name = declared["name"]
+                f._pqc_declared_asset = bool(declared.get("category"))
+                f.pqc_platform = declared.get("platform") or ""
+
+        actionable = [f for f in findings if f.severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW")]
+        info_findings = [f for f in findings if f.severity not in ("CRITICAL", "HIGH", "MEDIUM", "LOW")]
+        map_pqc_findings_list(actionable)
         map_pqc_findings_list(info_findings)
-
-        print(
-            f"[PQC PARSER] Extracted {len(actionable_findings)} actionable + "
-            f"{len(info_findings)} informational finding(s) from '{filename}'.",
-            flush=True
-        )
-        return actionable_findings, info_findings
+        print(f"[PQC PARSER] Extracted {len(actionable)} actionable + {len(info_findings)} informational "
+              f"finding(s) from '{filename}'.", flush=True)
+        return actionable, info_findings

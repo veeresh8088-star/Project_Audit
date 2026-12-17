@@ -92,8 +92,9 @@ def test_only_the_vapt_card_changed(js):
     body = js[js.index("function renderFindingsList("):]
     vapt = body[body.index("if (isVapt) {"):body.index("Not a VAPT/PQC finding, so this is the ISO / NIST card.")]
     iso = body[body.index("Not a VAPT/PQC finding, so this is the ISO / NIST card."):]
-    assert "const _vHeading = isPqc ? displayHeaderTitle : vaptControlHeading(f, displayHeaderTitle);" in vapt
-    assert 'const _vName = isPqc ? "" : vaptFindingName(f);' in vapt
+    # A PQC card too: it said only "PQC-2", and what was found was left to its description.
+    assert "const _vHeading = vaptControlHeading(f, displayHeaderTitle);" in vapt
+    assert "const _vName = vaptFindingName(f);" in vapt
     assert "${escapeHtml(_vHeading)}</h3>" in vapt and "${_vNameHtml}" in vapt
     assert "_vHeading" not in iso[:iso.index("`;")] and "${escapeHtml(displayHeaderTitle)}</h3>" in iso
 

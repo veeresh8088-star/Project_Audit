@@ -178,7 +178,8 @@ def _stats(framework):
         f"let findingsList = {json.dumps(PAGE_FINDINGS)};",
         # the verdict branch of isFindingCompliant (every finding here has one)
         "function isFindingCompliant(f) { return String(f.final_result || '').toUpperCase() === 'COMPLIANT'; }",
-    ] + [_function(src, n) for n in ("isVaptOnlySession", "isFindingClosed", "isFindingInformational",
+    ] + [_function(src, n) for n in ("isVaptOnlySession", "isPqcSession", "hasVaptRecords", "isFindingClosed",
+                                     "isFindingInformational", "isSeverityByTool", "isPqcCompliant",
                                      "severityBand", "calculateSeverityStats")])
     script += "\ncalculateSeverityStats();\nconst out = {};\n"
     script += "for (const k in els) out[k] = String(els[k].innerText);\n"
@@ -215,6 +216,6 @@ def test_the_filters_keep_closed_out_of_the_open_views():
     src = _src()
     chain = src[src.index('if (valLower !== "all") {'):][:3500]
     # (and, since 2026-10-29, Others out of Informational: test_vapt_severity_runs)
-    assert 'list = list.filter(f => isFindingInformational(f) && !isFindingClosed(f) && !isSeverityByTool(f));' in chain
+    assert '(isFindingInformational(f) && !isFindingClosed(f) && !isSeverityByTool(f))' in chain
     assert 'valLower === "closed"' in chain
     assert "severityBand(f.severity) === wanted && !isFindingClosed(f)" in chain

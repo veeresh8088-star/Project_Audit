@@ -71,6 +71,7 @@ _RETRY_DELAY_SEC = float(os.environ.get("REMEDIATION_RETRY_DELAY_SEC", "20"))
 # REMEDIATION_POINTWISE_PROMPT (VAPT scans, points).
 from src.backend.prompts.vapt_report import REMEDIATION_POINTWISE_PROMPT as _POINTWISE_PROMPT_TEMPLATE  # noqa: E402
 from src.backend.prompts.vapt_report import REMEDIATION_PROMPT as _PROMPT_TEMPLATE  # noqa: E402
+from src.backend.prompts.vapt_report import PQC_REMEDIATION_PROMPT as _PQC_PROMPT_TEMPLATE  # noqa: E402
 
 # Findings per call for pointwise answers, which run about three times longer
 # than the prose ones: at four per call a CPU-only box nears the 1800 s budget
@@ -162,7 +163,34 @@ def _clip(text, limit):
     return text[:limit].rstrip() + "…"
 
 
-def _format_finding_block(idx: int, f: Dict, instances: int = 1) -> str:
+_ROLE_TEXT = {"kex": "key exchange", "sig": "signature / authentication", "pk": "a key whose use is not shown",
+              "fallback": "classical fallback group offered after a hybrid one", "protocol": "protocol version",
+              "cipher": "cipher", "mode": "cipher mode", "mac": "MAC", "hash": "hash", "password": "password hashing"}
+
+
+def _pqc_facts(f: Dict) -> str:
+    """What the PQC scanner verified about a finding, for the model to build on."""
+    from src.backend.vapt import pqc_fixes, pqc_refs
+    desc = str(f.get("description") or "")
+    std = ""
+    if "replacement standard is " in desc:
+        std = desc.split("replacement standard is ", 1)[1].split(".", 1)[0].strip()
+    # A discovered asset says what it is: a folder called "nginx" in a repository's
+    # path does not make its Python code an nginx configuration.
+    platform = f.get("pqc_platform") or pqc_fixes.platform_of(str(f.get("evidence") or ""), str(f.get("target") or ""))
+    guidance = ((pqc_refs.control_knowledge().get(str(f.get("control_id") or "")) or {})
+                .get("remediation_guidance") or "")
+    return (
+        f"    Quantum status: {f.get('quantum_status', '')}   Role: "
+        f"{_ROLE_TEXT.get(str(f.get('pqc_role') or ''), 'not stated')}   Platform: {platform or 'not recognised'}\n"
+        f"    Replacement standard: {std or 'none (classical fix)'}   Control: {f.get('control_id', '')}\n"
+        f"    Control guidance: {_clip(guidance, 300) or 'none'}\n"
+        f"    Starting point -- recommendation: {_clip(f.get('remediation', ''), 500)}\n"
+        f"    Starting point -- steps: {_clip(f.get('remediation_actionable', ''), 700)}"
+    )
+
+
+def _format_finding_block(idx: int, f: Dict, instances: int = 1, pqc: bool = False) -> str:
     cve_list = f.get("cve_list") or []
     cves = ", ".join(cve_list) if cve_list else "none"
     # The answer for a grouped finding is copied onto every other host it was
@@ -175,7 +203,8 @@ def _format_finding_block(idx: int, f: Dict, instances: int = 1) -> str:
         f"    Severity: {f.get('severity', '')}   CVE(s): {cves}   Target: {f.get('target') or 'n/a'}\n"
         f"    Evidence: {_clip(f.get('evidence', ''), _MAX_EVIDENCE_CHARS)}\n"
         f"    Description: {_clip(f.get('description', ''), _MAX_DESCRIPTION_CHARS)}"
-        f"{shared}"
+        + (f"\n{_pqc_facts(f)}" if pqc else "")
+        + f"{shared}"
     )
 
 
@@ -290,7 +319,7 @@ def _salvage_remediations(text):
 
 
 def _enrich_batch(batch: List[Dict], model: str, session_id=None, timeout=None,
-                  pointwise=False) -> bool:
+                  pointwise=False, pqc=False) -> bool:
     """Mutates `.remediation` on the findings in `batch` in place. Never raises
     -- a finding the model gives no usable text keeps its original text, and
     the caller moves on rather than aborting the run. True when every finding
@@ -304,25 +333,25 @@ def _enrich_batch(batch: List[Dict], model: str, session_id=None, timeout=None,
     the wait.
     """
     missing, answered = _ask_batch(batch, model, session_id=session_id, timeout=timeout,
-                                   pointwise=pointwise)
+                                   pointwise=pointwise, pqc=pqc)
     if missing and answered and len(batch) > 1:
         print(f"[REMEDIATION LLM] Asking again for {len(missing)} finding(s), "
               f"one at a time.", flush=True)
         missing = [f for f in missing
                    if _ask_batch([f], model, session_id=session_id, timeout=timeout,
-                                 pointwise=pointwise)[0]]
+                                 pointwise=pointwise, pqc=pqc)[0]]
     return not missing
 
 
 def _ask_batch(batch: List[Dict], model: str, session_id=None, timeout=None,
-               pointwise=False):
+               pointwise=False, pqc=False):
     """One call for `batch`. Returns (the findings that got no remediation
     text, whether the model answered at all)."""
     from src.backend.ai.client import query_llm
 
-    findings_block = "\n".join(_format_finding_block(i, f, f.get("_group_size", 1))
+    findings_block = "\n".join(_format_finding_block(i, f, f.get("_group_size", 1), pqc=pqc)
                                for i, f in enumerate(batch))
-    template = _POINTWISE_PROMPT_TEMPLATE if pointwise else _PROMPT_TEMPLATE
+    template = _PQC_PROMPT_TEMPLATE if pqc else (_POINTWISE_PROMPT_TEMPLATE if pointwise else _PROMPT_TEMPLATE)
     prompt = template.format(n=len(batch), findings_block=findings_block)
 
     try:
@@ -419,12 +448,18 @@ def _vuln_type_key(f: Dict) -> str:
     clean_cves = sorted(set(str(c).strip().upper() for c in cve_list if c and str(c).strip()))
     tool = str(f.get("source_tool") or "generic").lower().strip()
     title = re.sub(r"\s+", " ", str(f.get("title") or "").strip().lower())
+    if f.get("quantum_status"):
+        # A PQC finding's fix is the platform's and the role's: X25519 on nginx
+        # and on sshd are two different sets of steps.
+        from src.backend.vapt import pqc_fixes
+        plat = pqc_fixes.platform_of(str(f.get("evidence") or ""), str(f.get("target") or ""))
+        return f"{tool}|{title}|{f.get('pqc_role', '')}|{plat}|{':'.join(clean_cves)}"
     return f"{tool}|{title}|{':'.join(clean_cves)}"
 
 
 def enrich_remediations(findings: List[Dict], model: str = "gemma4:e4b",
                         session_id=None, timeout=None, progress_cb=None,
-                        pointwise=False) -> List[Dict]:
+                        pointwise=False, pqc=False) -> List[Dict]:
     """Rewrite the "remediation" and "remediation_actionable" keys on each
     finding dict using the LLM, grounded in that finding's own evidence.
     Returns the same list, mutated in place, so callers that already hold a
@@ -496,7 +531,7 @@ def enrich_remediations(findings: List[Dict], model: str = "gemma4:e4b",
     def _run_one(b):
         try:
             return bool(_enrich_batch(b, model, session_id=session_id, timeout=timeout,
-                                      pointwise=pointwise))
+                                      pointwise=pointwise, pqc=pqc))
         except Exception:
             return False                     # keeps its parser-generated text
 

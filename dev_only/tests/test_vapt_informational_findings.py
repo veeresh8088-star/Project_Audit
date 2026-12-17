@@ -6,8 +6,9 @@ request URL override, DNS interactions...). The Audit Records page did not:
 /audit/findings dropped them unless asked, the page never asked, and it
 filtered them out again. An auditor could not see or review what the report
 printed. Nothing in a VAPT scan is ever "Compliant", so that filter and counter
-could never match; on a VAPT session Informational takes their place. ISO and
-PQC sessions are unchanged.
+could never match; on a VAPT session Informational takes their place. A PQC
+session lists them as well (its quantum-safe findings, shown as Compliant:
+test_pqc_like_vapt.py). ISO sessions are unchanged.
 
 The page's own functions are run under Node where it is available.
 """
@@ -45,8 +46,8 @@ def _run(payload):
     if not node:
         pytest.skip("node not available")
     src = _src()
-    parts = [_function(src, n) for n in ("isFindingInformational", "isVaptOnlySession",
-                                         "syncStatusFilterForSession", "findingsForSession")]
+    parts = [_function(src, n) for n in ("isFindingInformational", "isVaptOnlySession", "isPqcSession",
+                                         "hasVaptRecords", "syncStatusFilterForSession", "findingsForSession")]
     script = (
         "const document = { getElementById: () => null, querySelector: () => null };\n"
         "let findingsSessionFramework = '';\n"
@@ -66,7 +67,12 @@ def test_a_vapt_session_lists_its_informational_findings():
     assert _run({"framework": "VAPT", "findings": ROWS}) == [1, 2]
 
 
-@pytest.mark.parametrize("framework", ["ISO 27001", "PQC", "VAPT/PQC", ""])
+@pytest.mark.parametrize("framework", ["PQC", "VAPT/PQC"])
+def test_a_pqc_session_lists_them_too(framework):
+    assert _run({"framework": framework, "findings": ROWS}) == [1, 2]
+
+
+@pytest.mark.parametrize("framework", ["ISO 27001", ""])
 def test_other_sessions_still_hide_informational_rows(framework):
     assert _run({"framework": framework, "findings": ROWS}) == [1]
 

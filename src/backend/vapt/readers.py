@@ -290,6 +290,43 @@ def reader_status(name, data):
             "short": short if kind != "none" else []}
 
 
+def pqc_reader_status(name, data):
+    """reader_status for a file of a PQC session: one reader, the PQC scanner,
+    and the findings it holds by severity, read as the scan reads them. Nothing
+    of it falls under Others, and its INFO is a quantum-safe finding."""
+    from src.backend.vapt.parsers import parse_tool_file
+    low = str(name or "").lower()
+    if low.endswith((".zip", ".xlsx", ".xls")):
+        from src.backend.jobs.runner import _expand_scan_containers
+        units = _expand_scan_containers([{"name": name, "bytes": data, "text": None}])
+    else:
+        units = [{"name": name, "bytes": data}]
+    found, ocr, locked = [], False, False
+    for u in units:
+        unit = u.get("name") or name
+        if unit.lower().endswith(IMAGE_EXTS):
+            ocr = True
+            continue
+        try:
+            text = _text(unit, u.get("bytes") or b"")
+        except PermissionError:
+            locked = True
+            continue
+        if text is None:
+            ocr = True
+            continue
+        a, i = parse_tool_file(unit, (text or "").lstrip("\ufeff"), framework="pqc")
+        found += list(a or []) + (i if isinstance(i, list) else [])
+    kept = _kept(found)
+    if locked and not found:
+        return {"kind": "none", "reader": "Password-protected PDF", "parts": [], "counts": counts_of(kept), "kept": kept,
+                "warning": "This PDF is password-protected: no reader can open it. Upload an unlocked copy.",
+                "ocr": False, "short": []}
+    reader = "PQC scanner" + (", read by OCR during the scan" if ocr and not found else "")
+    return {"kind": "ocr" if ocr and not found else "tool", "reader": reader, "warning": "", "parts": [],
+            "counts": counts_of(kept), "kept": kept, "ocr": ocr, "short": []}
+
+
 def session_counts(statuses):
     """The session's findings by severity, before the scan: each file's kept
     findings, one of each key across the files, the first file's, as the scan
