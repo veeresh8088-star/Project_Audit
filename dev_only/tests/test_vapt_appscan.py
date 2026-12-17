@@ -321,7 +321,8 @@ def test_a_screenshot_of_an_appscan_issue(S, tmp_path):
     try:
         font = ImageFont.truetype("arial.ttf", 26)
     except OSError:
-        font = ImageFont.load_default()
+        # No Arial (Linux CI): Pillow's own scalable font, not its tiny bitmap one, which OCR cannot read.
+        font = ImageFont.load_default(size=26)
     im = Image.new("RGB", (1500, 60 + 44 * len(lines)), "white")
     d = ImageDraw.Draw(im)
     for k, line in enumerate(lines):
