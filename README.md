@@ -71,55 +71,8 @@ Then open your browser at: **`http://localhost:8000`**
 
 ---
 
-## Architecture
 
-```
-src/                         <- the app
-├── frontend/                — the web page: index.html, app.js, style.css
-├── backend/
-│   ├── main.py              — starts the app (FastAPI, port 8000)
-│   ├── api/                 — the URLs the page calls: audit, controls, license, logs, login
-│   ├── iso/                 — ISO 27001 / NIST / SOC 2 / DPDP / BCMS audits
-│   │   ├── steps.py         — the per-control pipeline (LangGraph)
-│   │   ├── prompts.py       — LLM prompts and reply parsing
-│   │   ├── checker.py       — deterministic compliance rules (the validator)
-│   │   ├── search.py        — evidence retrieval (Nomic embeddings)
-│   │   ├── controls.py      — the control definitions
-│   │   └── excel.py         — Excel scope / checklist reader
-│   ├── vapt/                — VAPT and PQC: parsers/ (Burp, Nessus, Nmap, Trivy, PQC ...), AI fixes, AI summary
-│   ├── ai/                  — talks to the model server (llama.cpp, port 11434)
-│   ├── jobs/                — runs audits in the background
-│   ├── reports/             — PDF / Word / CSV exports
-│   ├── security/            — passwords, licence, upload and personal-data checks
-│   ├── shared/              — settings, the file reader, paths
-│   └── knowledge/           — knowledge files per standard (.json)
-└── database/
-    └── db.py                — SQLAlchemy models (ShaktiDB PostgreSQL + SQLite fallback)
 
-release/                     <- Dockerfiles, what customers receive, the bundle builders
-dev_only/                    <- tests, QA, scripts, docs, old code (not needed to run the app)
-engines/                     <- models, llama.cpp, Redis for Windows (local, not in git)
-config/retrieval_config.json — RAG retrieval tuning parameters
-requirements.txt
-```
-
----
-
-## Models Required (place in `engines/models/`)
-
-| Model file | Purpose | Size |
-|---|---|---|
-| `gemma-4-12B-it-Q8_0.gguf` | **Primary audit LLM** — Gemma 4 12B Champion | ~11.8 GB |
-| `google_gemma-4-E4B-it-Q4_K_M.gguf` | Audit LLM — Gemma 4 E4B Standard | ~5.4 GB |
-| `gemma-2-9b-it-Q8_0.gguf` | Audit LLM — Gemma 2 9B fallback | ~9.0 GB |
-| `nomic-embed-text-v1.5.f16.gguf` | **Embedding model** for RAG retrieval (port 11435) | ~274 MB |
-
-> **Model selection priority in `run_all.bat`:**  
-> Gemma 4 12B → Gemma 2 9B → Gemma 4 E4B (first GGUF file found is used)
-
-> **UI model selector:** Choose between `Gemma 4 (12B) - Champion` and `Gemma 4 (e4b) - Standard` in the web UI before starting an audit.
-
-> Models are **not** included in this repository. Download GGUF files from HuggingFace and place them in `engines/models/` (the project root also works).
 
 ---
 
@@ -136,24 +89,6 @@ requirements.txt
 
 ---
 
-## Troubleshooting
-
-- **API not starting?** Run `pip install -r requirements.txt` first.
-- **LLM not responding?** Make sure `llama-server.exe` is running on port 11434. `run_all.bat` starts it automatically.
-- **No GGUF model found?** Place `gemma-4-12B-it-Q8_0.gguf` (or any supported GGUF) in the project root directory.
-- **ShaktiDB unreachable?** App auto-switches to SQLite. Start Docker and re-run `run_all.bat` to restore PostgreSQL.
-- **DB errors?** The schema is auto-reconciled on every startup via `init_db()`.
 
 ---
-
-## Compliance Standards Supported
-
-| Standard | Coverage |
-|---|---|
-| **ISO 27001:2022** | All Annex A controls (93 controls) |
-| **VAPT** | Nessus · Nmap · Burp Suite · Qualys · Trivy · Kali Linux reports |
-| **PQC** | Post-Quantum Cryptography readiness (NIST PQC algorithms) |
-| **NIST CSF** | Partial coverage via control mapping |
-| **SOC 2** | Partial coverage via control mapping |
-| **DPDP / GDPR** | Partial coverage via control mapping |
-| **BCMS** | Partial coverage via control mapping |
+|
