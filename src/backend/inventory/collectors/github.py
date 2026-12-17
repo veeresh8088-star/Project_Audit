@@ -418,11 +418,6 @@ def collect(asset: dict, secret: str, profile: str, progress) -> Collected:
     branch = asset.get("branch") or info.get("default_branch") or "main"
     commit = _get(s, f"{api}/repos/{owner}/{repo}/commits/{branch}", f"branch '{branch}'").json().get("sha", "")
     out.meta.update({"branch": branch, "commit": commit[:12], "repository": info.get("full_name", f"{owner}/{repo}")})
-    # A folder of the repository, when the asset names one: only files under it are read.
-    folder = (asset.get("path") or "").strip().strip("/")
-    if folder:
-        out.meta["folder"] = folder
-    in_folder = 0
 
     progress(15, f"Downloading branch {branch}")
     zpath = _download(s, f"{api}/repos/{owner}/{repo}/zipball/{commit or branch}", progress)
@@ -439,12 +434,7 @@ def collect(asset: dict, secret: str, profile: str, progress) -> Collected:
             for n, info_z in enumerate(entries):
                 full = info_z.filename
                 path = full.split("/", 1)[1] if "/" in full else full      # drop "<owner>-<repo>-<sha>/"
-                if not path:
-                    continue
-                if folder and not (path == folder or path.startswith(folder + "/")):
-                    continue
-                in_folder += 1
-                if info_z.file_size > MAX_FILE_BYTES:
+                if not path or info_z.file_size > MAX_FILE_BYTES:
                     continue
                 if info_z.compress_size and info_z.file_size / info_z.compress_size > MAX_RATIO:
                     continue
@@ -496,11 +486,8 @@ def collect(asset: dict, secret: str, profile: str, progress) -> Collected:
         except OSError:
             pass
 
-    if folder and not in_folder:
-        raise CollectorError(f"The folder '{folder}' is not in branch {branch} of {out.meta['repository']}.")
     progress(88, "Writing the evidence")
-    where = (f"{out.meta['repository']}" + (f" folder {folder}" if folder else "")
-             + f" (branch {branch}, commit {commit[:12]})")
+    where = f"{out.meta['repository']} (branch {branch}, commit {commit[:12]})"
     base = f"realtime_a{asset['id']}_{rec.slug(asset.get('name'))}"
     if code_items or lib_items:
         out.docs.append(Doc(filename=f"{base}_source-code.txt",

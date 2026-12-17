@@ -126,13 +126,11 @@ def test_sources_are_rows_linked_to_their_category(env):
     catalog.ensure_catalog(s)                                # idempotent
     rows = {x.code: x for x in s.query(dbmod.InventorySource).all()}
     cats = {c.id: c.code for c in s.query(dbmod.InventoryCategory).all()}
-    from src.backend.inventory import asset_types
-    assert len(rows) == len(asset_types.TYPES)
+    assert len(rows) == 6
     assert cats[rows["github"].category_id] == "source_code"
     assert cats[rows["postgresql"].category_id] == cats[rows["mssql"].category_id] == "database"
-    assert cats[rows["firewall"].category_id] == "network"
-    # Every type can be added (2026-12-16); the "later" ones included.
-    assert all(r.enabled for r in rows.values())
+    assert all(rows[c].enabled for c in ("github", "postgresql", "mssql"))
+    assert not any(rows[c].enabled for c in ("bitbucket", "git", "svn"))
 
 
 def test_credentials_are_encrypted_and_never_returned(env):
@@ -150,7 +148,7 @@ def test_credentials_are_encrypted_and_never_returned(env):
 
 @pytest.mark.parametrize("body,needle", [
     (_pg_body(mfa_disabled=False), "MFA"),
-    (_pg_body(source="nosuchtype"), "Unknown asset type"),
+    (_pg_body(source="bitbucket"), "not available"),
     (_pg_body(source="github", url="ftp://x/y"), "URL"),
     (_pg_body(name="<script>x</script>"), "HTML"),
     (_pg_body(port=70000), "port"),
@@ -847,8 +845,7 @@ def test_a_page_newer_than_its_server_says_so():
     js = open("src/frontend/inventory.js", encoding="utf-8").read()
     assert "The server is still running a version from before Real-time Inventory." in js
     assert 'id="inv-catalog-error"' in js and 'id="inv-server-gap"' in js
-    assert js.count('${(inv.catalog || []).length ? "" : "disabled"}') == 1     # Save
-    assert '${(inv.catalog || []).length && reader ? "" : "disabled"}' in js     # Test connection
+    assert js.count('${(inv.catalog || []).length ? "" : "disabled"}') == 2     # Test connection, Save
 
 
 def test_a_token_is_never_sent_over_plain_http():

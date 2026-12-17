@@ -1,31 +1,32 @@
 """Asset categories and the sources linked to them.
 
 Both are database rows (inventory_categories, inventory_sources), each source
-pointing at its category. What each source is located by and what login it
-needs lives in inventory/asset_types.py, which also lists them; every source
-can be added (the owner, 2026-12-16: "i must be able to add any asset"). Only
-some have a reader that discovers them (collectors.for_source).
+pointing at its category, so the Add asset form offers exactly what the rows
+say. A source with enabled=False is listed as coming later; turning one on is
+an UPDATE plus a collector, never a change to the form.
 """
 from typing import Dict, List, Optional
 
-from src.backend.inventory import asset_types
-
-CATEGORIES = asset_types.CATEGORIES
+# code, label, what a CBOM records for it, order
+CATEGORIES = [
+    ("source_code", "Source Code", "Algorithms and keys used by the code", 1),
+    ("database", "Database", "Protocols, certificates and keys of the server", 2),
+]
 
 # category, code, label, enabled, default port, order
-SOURCES = []
-_order: Dict[str, int] = {}
-for _cat, _code, _label, _port, _login, _fields, _need in asset_types.TYPES:
-    _order[_cat] = _order.get(_cat, 0) + 1
-    SOURCES.append((_cat, _code, _label, True, _port, _order[_cat]))
-
-# Listed as "later" before any type could be added: turned on once, here.
-_WERE_LATER = ("bitbucket", "git", "svn")
+SOURCES = [
+    ("source_code", "github", "GitHub", True, None, 1),
+    ("source_code", "bitbucket", "Bitbucket", False, None, 2),
+    ("source_code", "git", "Git", False, None, 3),
+    ("source_code", "svn", "SVN", False, None, 4),
+    ("database", "postgresql", "PostgreSQL", True, 5432, 1),
+    ("database", "mssql", "Microsoft SQL Server", True, 1433, 2),
+]
 
 
 def ensure_catalog(db) -> None:
-    """Adds any missing category or source row. Existing rows keep their labels;
-    their order follows the list, and the three once listed as "later" are turned on."""
+    """Adds any missing category or source row. Existing rows are left as they
+    are, so a source an installation turned on or off stays that way."""
     from src.database.db import InventoryCategory, InventorySource
     changed = False
     cats: Dict[str, InventoryCategory] = {c.code: c for c in db.query(InventoryCategory).all()}
@@ -37,16 +38,8 @@ def ensure_catalog(db) -> None:
             changed = True
     if changed:
         db.flush()
-    rows = {s.code: s for s in db.query(InventorySource).all()}
-    for code in _WERE_LATER:
-        if code in rows and not rows[code].enabled:
-            rows[code].enabled = True
-            changed = True
-    have = set(rows)
+    have = {s.code for s in db.query(InventorySource).all()}
     for cat_code, code, label, enabled, port, order in SOURCES:
-        if code in rows and rows[code].sort_order != order:
-            rows[code].sort_order = order           # the list's order, with the types added since
-            changed = True
         if code not in have:
             db.add(InventorySource(category_id=cats[cat_code].id, code=code, label=label,
                                    enabled=enabled, default_port=port, sort_order=order))
@@ -65,9 +58,8 @@ def catalog(db) -> List[dict]:
                 .order_by(InventorySource.sort_order).all())
         out.append({
             "code": c.code, "label": c.label, "cbom_field": c.cbom_field,
-            "sources": [dict({"code": s.code, "label": s.label, "enabled": bool(s.enabled),
-                              "default_port": s.default_port}, **asset_types.public_spec(s.code))
-                        for s in srcs],
+            "sources": [{"code": s.code, "label": s.label, "enabled": bool(s.enabled),
+                         "default_port": s.default_port} for s in srcs],
         })
     return out
 
