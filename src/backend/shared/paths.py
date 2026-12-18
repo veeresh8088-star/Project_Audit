@@ -15,5 +15,6 @@ FRONTEND_DIR = os.path.join(SRC_DIR, "frontend")             # the web page, ser
 KNOWLEDGE_DIR = os.path.join(SRC_DIR, "backend", "knowledge")
 LOGO_DIR = os.path.join(SRC_DIR, "backend", "reports", "logo")
 ASSETS_DIR = os.path.join(ROOT_DIR, "data", "assets")        # uploaded logos, report images
+PRIVACY_DIR = os.path.join(ROOT_DIR, "data", "privacy")      # attachments of privacy assessments and policies
 # The VAPT report's template (reports/vapt_template.py): beside the app, not in git.
 VAPT_REPORT_TEMPLATE = os.path.join(ROOT_DIR, "VAPT report Sample.docx")
