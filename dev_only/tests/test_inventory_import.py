@@ -327,4 +327,4 @@ def test_the_page_offers_the_import():
                    "/import/save", "/import/template", "Save selected"):
         assert needle in js, needle
     html = (ROOT / "src/frontend/index.html").read_text(encoding="utf-8")
-    assert "inventory.js?v=20261216_v440015" in html
+    assert "inventory.js?v=20261218_v440016" in html

@@ -192,6 +192,39 @@ _CALLS: List[Tuple[re.Pattern, str, bool]] = [(re.compile(p, f), s, c) for p, s,
     (rf"{Q}SSLv3{Q}|PROTOCOL_SSLv3|SslProtocols\.Ssl3|\bSSL3_VERSION|SSLv3_method", "SSL 3.0 protocol", False, 0),
     (rf"{Q}TLSv1{Q}|PROTOCOL_TLSv1\b|VersionTLS10\b|SslProtocols\.Tls\b|\bTLS1_VERSION\b|TLSv1_method|TLSVersion\.TLSv1\b", "TLS 1.0 protocol", False, 0),
     (rf"{Q}TLSv1\.1{Q}|PROTOCOL_TLSv1_1|VersionTLS11\b|SslProtocols\.Tls11|\bTLS1_1_VERSION|TLSv1_1_method|TLSVersion\.TLSv1_1", "TLS 1.1 protocol", False, 0),
+    # Front-end JavaScript. WebCrypto names its algorithm in an object ({ name: "RSA-OAEP", ... },
+    # often on its own line, so no crypto word beside it) or as a string (importKey(..., "AES-CBC", ...)).
+    (rf"\bname\s*:\s*{Q}RSA-OAEP{Q}", "@RSAENC", False, 0),
+    (rf"{Q}RSA-OAEP{Q}", "@RSAENC", True, 0),
+    (rf"\bname\s*:\s*{Q}RSASSA-PKCS1-v1_5{Q}|{Q}RSASSA-PKCS1-v1_5{Q}", "@RSASIG", False, 0),
+    (rf"\bname\s*:\s*{Q}RSA-PSS{Q}|{Q}RSA-PSS{Q}", "@RSAPSS", False, 0),
+    (rf"\bname\s*:\s*{Q}ECDSA{Q}", "@ECDSA", False, 0),
+    (rf"{Q}ECDSA{Q}", "@ECDSA", True, 0),
+    (rf"\bname\s*:\s*{Q}ECDH{Q}", "@ECDH", False, 0),
+    (rf"{Q}ECDH{Q}", "@ECDH", True, 0),
+    (rf"\bname\s*:\s*{Q}X25519{Q}", "X25519 key exchange", False, 0),
+    (rf"\bname\s*:\s*{Q}AES-CBC{Q}", "AES encryption in CBC mode", False, 0),
+    (rf"{Q}AES-CBC{Q}", "AES encryption in CBC mode", True, re.I),
+    (rf"{Q}AES-ECB{Q}", "AES encryption in ECB mode (no IV, patterns leak)", True, re.I),
+    (rf"\bname\s*:\s*{Q}AES-GCM{Q}", "AES-GCM encryption (key size not shown)", False, 0),
+    (rf"\bhash\s*:\s*{Q}SHA-1{Q}", "SHA-1 hash", False, 0),
+    # crypto-js (CryptoJS.AES: CBC unless a mode is named nearby, see scan())
+    (r"\bCryptoJS\.MD5\b", "MD5 hash", False, 0),
+    (r"\bCryptoJS\.SHA1\b", "SHA-1 hash", False, 0),
+    (r"\bCryptoJS\.HmacMD5\b", "MD5 hash", False, 0),
+    (r"\bCryptoJS\.HmacSHA1\b", "HMAC-SHA1 MAC", False, 0),
+    (r"\bCryptoJS\.TripleDES\b", "3DES encryption", False, 0),
+    (r"\bCryptoJS\.DES\b", "DES encryption", False, 0),
+    (r"\bCryptoJS\.RC4(?:Drop)?\b", "RC4 encryption", False, 0),
+    (r"\bCryptoJS\.AES\.(?:en|de)crypt\b", "@CJSAES", False, 0),
+    # node-forge, JSEncrypt, elliptic
+    (r"\bforge\.md\.md5\b", "MD5 hash", False, 0),
+    (r"\bforge\.md\.sha1\b", "SHA-1 hash", False, 0),
+    (r"\bforge\.pki\.rsa\.generateKeyPair\b|\bpki\.rsa\.generateKeyPair\b", "@RSA", False, 0),
+    (rf"{Q}3DES-(?:CBC|ECB){Q}", "3DES encryption", True, re.I),
+    (rf"{Q}DES-(?:CBC|ECB){Q}", "DES encryption", True, 0),
+    (r"\bnew\s+JSEncrypt\s*\(", "@RSAENC", False, 0),
+    (r"\bnew\s+(?:elliptic\.)?ec\s*\(\s*['\"]", "@EC", False, re.I),
     # a plain md5(...) / sha1(...) call (PHP, JS libraries) names its hash itself
     (r"(?<![\w.$])md5\s*\(", "MD5 hash", False, 0),
     (r"(?<![\w.$])sha1\s*\(", "SHA-1 hash", False, 0),
@@ -199,10 +232,11 @@ _CALLS: List[Tuple[re.Pattern, str, bool]] = [(re.compile(p, f), s, c) for p, s,
 
 _SIZE = re.compile(r"(?:initialize\(|key_size\s*=|keySize\s*[:=]|modulusLength\s*:|GenerateKey\([^,()]*,\s*|"
                    r"RSA\.Create\(|RSACryptoServiceProvider\(|RSA\.new\(|\.generate\(|private_key_bits['\"]?\s*=>\s*|"
-                   r"KeySize\s*=\s*|set_rsa_keygen_bits\([^,()]*,\s*|RSA_generate_key(?:_ex)?\([^,()]*,?\s*)\s*(\d{3,5})\b")
+                   r"KeySize\s*=\s*|set_rsa_keygen_bits\([^,()]*,\s*|RSA_generate_key(?:_ex)?\([^,()]*,?\s*|"
+                   r"\bbits\s*:\s*|generateKeyPair\(\s*|default_key_size\s*:\s*['\"]?)\s*(\d{3,5})\b")
 _CURVE = re.compile(r"secp256r1|prime256v1|\bP-?256\b|SECP256R1|nistP256|elliptic\.P256|secp384r1|\bP-?384\b|"
                     r"SECP384R1|nistP384|elliptic\.P384|secp521r1|\bP-?521\b|SECP521R1|nistP521|elliptic\.P521|"
-                    r"secp256k1|SECP256K1")
+                    r"secp256k1|SECP256K1", re.I)
 
 
 def _curve_name(token: str) -> str:
@@ -226,6 +260,51 @@ def _quote_safely(code: str, spans: List[Tuple[int, int]]) -> str:
         keep = any(m.start() < e and s < m.end() for s, e in spans) or _CURVE.search(m.group(0))
         return m.group(0) if keep else m.group(0)[0] + "…" + m.group(0)[-1]
     return _LITERAL.sub(repl, code)
+
+
+_JS_KINDS = {"RSAENC", "RSASIG", "RSAPSS", "ECDSA", "ECDH", "CJSAES"}
+_CJS_MODE = re.compile(r"CryptoJS\.mode\.(ECB|CBC|CTR|CFB|OFB)\b")
+
+
+def _call_text(lines, idx: int, start: int) -> str:
+    """The call that starts at `start` on line idx, up to its closing bracket (at most 6 lines):
+    the options of CryptoJS.AES.encrypt(t, k, { mode: ... }) and not the next call's."""
+    out, depth, opened = [], 0, False
+    for n, (_no, code) in enumerate(lines[idx: idx + 6]):
+        seg = code[start:] if n == 0 else code
+        for i, ch in enumerate(seg):
+            if ch == "(":
+                depth, opened = depth + 1, True
+            elif ch == ")":
+                depth -= 1
+                if opened and depth == 0:
+                    out.append(seg[: i + 1])
+                    return " ".join(out)
+        out.append(seg)
+    return " ".join(out)
+
+
+def _js_statement(kind: str, window: str) -> str:
+    """A WebCrypto / JavaScript-library algorithm with the key size or curve stated nearby."""
+    if kind == "CJSAES":
+        mode = _CJS_MODE.search(window)
+        mode = mode.group(1) if mode else "CBC"           # crypto-js's default mode
+        if mode == "ECB":
+            return "AES encryption in ECB mode (no IV, patterns leak)"
+        return "AES encryption in CBC mode" if mode == "CBC" else f"AES encryption in {mode} mode (key size not shown)"
+    if kind in ("ECDSA", "ECDH"):
+        cm = _CURVE.search(window)
+        curve = _curve_name(cm.group(0)) if cm else ""
+        if kind == "ECDSA":
+            return f"ECDSA signature on {curve}" if curve else "ECDSA signature (curve not shown in the code)"
+        return f"ECDH key exchange on {curve}" if curve else "ECDH key exchange"
+    sm = _SIZE.search(window)
+    size = f" {sm.group(1)}" if sm else ""
+    if kind == "RSAENC":
+        return f"RSA{size} encryption for key transport" if size else "RSA encryption for key transport"
+    if kind == "RSAPSS":
+        return f"RSA{size} RSA-PSS signature" if size else "RSA-PSS signature"
+    return f"RSA{size} signature" if size else "RSA signature (key size not shown in the code)"
 
 
 def _fill(statement: str, m: re.Match) -> str:
@@ -262,7 +341,9 @@ def scan(path: str, text: str, limit: int = 2000) -> List[Item]:
         for _pos, statement, m in sorted(found, key=lambda x: x[0]):
             if statement.startswith("@"):
                 kind = statement[1:]
-                if kind == "EC":
+                if kind in _JS_KINDS:
+                    statement = _js_statement(kind, _call_text(lines, idx, m.start()) if kind == "CJSAES" else window)
+                elif kind == "EC":
                     cm = _CURVE.search(window)
                     statement = f"ECC {_curve_name(cm.group(0))} key pair" if cm else \
                         "ECC key pair (curve not shown in the code)"

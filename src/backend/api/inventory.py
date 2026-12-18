@@ -29,6 +29,7 @@ from src.backend.api.login import _require_auth
 from src.backend.inventory import catalog as cat
 from src.backend.inventory import asset_types, importer, jobs, secrets
 from src.backend.inventory.collectors import CollectorError, for_source
+from src.backend.inventory.collectors.base import failure as collector_failure, passed as collector_steps_passed
 from src.backend.inventory.profiles import profile_for
 from src.database.db import (SessionLocal, force_master, AuditReport, EvidenceFile, InventoryAsset,
                              InventoryDiscovery, InventorySchedule, InventorySource)
@@ -480,9 +481,13 @@ def api_test_connection(body: TestIn, request: Request):
              "host": fields["host"], "port": fields["port"], "database": fields["database_name"],
              "username": fields["username"], "path": fields["path"]}
     try:
-        return {"success": True, "ok": True, "message": collector.test_connection(asset, secret)}
+        msg = collector.test_connection(asset, secret)
+        steps = collector_steps_passed()
+        if "LIMITED" in msg:                       # signed in, but the account cannot read everything
+            steps[-1]["state"] = "warn"
+        return {"success": True, "ok": True, "message": msg, "steps": steps, "warn": "LIMITED" in msg}
     except CollectorError as exc:
-        return {"success": True, "ok": False, "message": str(exc)}
+        return {"success": True, **collector_failure(exc)}
     except Exception as exc:
         return {"success": True, "ok": False, "message": f"The test failed: {type(exc).__name__}: {str(exc)[:200]}"}
 
@@ -884,7 +889,10 @@ def _test_one(code: str, asset: dict, secret: str) -> dict:
     try:
         return {"ok": True, "message": for_source(code).test_connection(asset, secret)}
     except CollectorError as exc:
-        return {"ok": False, "message": str(exc)}
+        f = collector_failure(exc)
+        if f.get("fix"):
+            f["message"] = f"{f['message']} Fix: {f['fix']}"
+        return f
     except Exception as exc:
         return {"ok": False, "message": f"The test failed: {type(exc).__name__}: {str(exc)[:200]}"}
 

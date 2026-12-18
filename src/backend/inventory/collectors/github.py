@@ -69,7 +69,8 @@ CERT_EXTS = {".pem", ".crt", ".cer", ".der", ".key", ".pub", ".p12", ".pfx", ".j
 MANIFESTS = {"pom.xml", "build.gradle", "build.gradle.kts", "requirements.txt", "pyproject.toml", "pipfile",
              "setup.py", "package.json", "go.mod", "cargo.toml", "gemfile", "composer.json"}
 _CRYPTO_LIB = re.compile(
-    r"(bcprov[\w-]*|bcpkix[\w-]*|bc-fips|bcfips|bouncycastle[\w.-]*|cryptography|pycryptodomex?|pyopenssl|"
+    r"(djangorestframework-simplejwt|jsencrypt|sjcl|@peculiar/webcrypto|asmcrypto(?:\.js)?|js-md5|blueimp-md5|"
+    r"crypto-browserify|bcprov[\w-]*|bcpkix[\w-]*|bc-fips|bcfips|bouncycastle[\w.-]*|cryptography|pycryptodomex?|pyopenssl|"
     r"pyjwt|python-jose|paramiko|liboqs[\w-]*|pqcrypto|oqs|node-forge|jsrsasign|crypto-js|jsonwebtoken|"
     r"\bjose\b|tweetnacl|@noble/[\w-]+|node-rsa|elliptic|golang\.org/x/crypto|cloudflare/circl|"
     r"open-quantum-safe/[\w-]+|\bring\b|rustls|openssl(?:-sys)?|phpseclib/[\w-]+|firebase/php-jwt|"
@@ -82,10 +83,12 @@ def parse_repo_url(url: str) -> Tuple[str, str, str]:
     """(api base, owner, repo) for a repository URL on github.com or a GitHub Enterprise Server."""
     u = urlparse((url or "").strip())
     if u.scheme not in ("https", "http") or not u.netloc:
-        raise CollectorError("Enter the repository's URL, e.g. https://github.example.com/team/repo")
+        raise CollectorError("Enter the repository's URL, e.g. https://github.example.com/team/repo", "address",
+                             "Copy the URL from the repository's page in the browser, starting with https://")
     parts = [p for p in u.path.split("/") if p]
     if len(parts) < 2:
-        raise CollectorError("The URL must name the owner and the repository: https://<host>/<owner>/<repo>")
+        raise CollectorError("The URL must name the owner and the repository: https://<host>/<owner>/<repo>",
+                             "target", "Add the owner and the repository name to the URL.")
     owner, repo = parts[0], re.sub(r"\.git$", "", parts[1])
     host = u.netloc.lower()
     api = "https://api.github.com" if host in ("github.com", "www.github.com") else f"{u.scheme}://{u.netloc}/api/v3"
@@ -121,7 +124,8 @@ def _trust_bundle() -> str:
 def _session(token: str, api: str = ""):
     import requests
     if token and api.startswith("http://"):
-        raise CollectorError("Use the repository's https:// URL: the appliance does not send a token unencrypted.")
+        raise CollectorError("Use the repository's https:// URL: the appliance does not send a token unencrypted.",
+                             "tls", "Change http:// to https:// in the URL.")
     s = requests.Session()
     s.headers.update({"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
                       "User-Agent": "AISecurityAuditOps-inventory"})
@@ -136,23 +140,77 @@ def _session(token: str, api: str = ""):
 
 def _get(s, url: str, what: str, **kw):
     import requests
+    host = urlparse(url).netloc
     try:
         r = s.get(url, timeout=TIMEOUT, **kw)
     except requests.exceptions.SSLError as exc:
-        raise CollectorError(f"The GitHub server's certificate is not trusted by this appliance. If it comes from "
-                             f"an internal CA, put that CA's certificate (PEM) at {CA_FILE}.") from exc
+        raise CollectorError(
+            f"The GitHub server's certificate is not trusted by this appliance.", "tls",
+            f"If it comes from an internal CA, put that CA's certificate (PEM) at {CA_FILE}. If a proxy inspects "
+            f"TLS, add the proxy's CA there.") from exc
+    except requests.exceptions.ProxyError as exc:
+        raise CollectorError(f"The proxy refused the connection to {host}.", "network",
+                             "Check the proxy setting (HTTPS_PROXY) and that the proxy allows this host.") from exc
+    except requests.exceptions.ConnectTimeout as exc:
+        raise CollectorError(
+            f"No answer from {host} on port 443 within {TIMEOUT} seconds.", "network",
+            f"A firewall is probably blocking it: allow this appliance to reach {host} on port 443 (HTTPS), "
+            f"directly or through the proxy.") from exc
+    except requests.exceptions.ConnectionError as exc:
+        text = str(exc).lower()
+        if any(w in text for w in ("name or service not known", "getaddrinfo failed", "nodename nor servname",
+                                   "failed to resolve", "name resolution", "no address associated")):
+            raise CollectorError(
+                f"The server name '{host}' was not found (DNS).", "address",
+                "Check the repository URL's host. If it is right, this appliance's DNS server does not know it: "
+                "add it to the appliance's DNS, or set a proxy.") from exc
+        if "refused" in text:
+            raise CollectorError(f"{host} refused the connection on port 443.", "network",
+                                 "Check the URL; a GitHub Enterprise Server must accept HTTPS on port 443.") from exc
+        raise CollectorError(f"Cannot reach {host} from the appliance.", "network",
+                             f"Check that this appliance can reach {host} on port 443 (firewall, proxy).") from exc
     except requests.exceptions.RequestException as exc:
-        raise CollectorError(f"Cannot reach the GitHub server from the appliance: {type(exc).__name__}.") from exc
+        raise CollectorError(f"Cannot reach the GitHub server from the appliance: {type(exc).__name__}.",
+                             "network") from exc
     if r.status_code == 401:
-        raise CollectorError("GitHub rejected the token (401): it is wrong or has expired.")
-    if r.status_code == 403:
+        raise CollectorError(
+            "GitHub rejected the token (401): it is wrong or has expired.", "login",
+            "Create a new token (fine-grained: Contents and Metadata, read-only) and paste it in Token. For a "
+            "public repository you can also leave Token empty.")
+    if r.status_code in (403, 429):
         if r.headers.get("X-RateLimit-Remaining") == "0":
-            raise CollectorError("GitHub's rate limit is used up for now; add a token, or try again later.")
-        raise CollectorError(f"The token may not read {what} (403): it needs Contents and Metadata read access.")
+            import time as _t
+            try:
+                mins = max(1, int((int(r.headers.get("X-RateLimit-Reset", "0")) - _t.time()) // 60) + 1)
+                when = f" (it resets in about {mins} min)"
+            except ValueError:
+                when = ""
+            raise CollectorError(
+                f"GitHub's limit of requests without a token is used up for this appliance's address{when}.",
+                "access", "Add a token (any read-only token raises the limit to 5,000 an hour), or try again later.")
+        if r.status_code == 429:
+            raise CollectorError(
+                f"GitHub is throttling requests without a token (429) for {what}.", "access",
+                "Add a read-only token to the asset, or try again in a few minutes.")
+        if r.headers.get("X-GitHub-SSO"):
+            raise CollectorError(
+                f"The token is not authorised for this organisation's single sign-on (403).", "access",
+                "In GitHub, Settings > Developer settings > the token > Configure SSO > Authorize the organisation.")
+        raise CollectorError(
+            f"The token may not read {what} (403).", "access",
+            "Give the token read access to this repository: fine-grained, Contents and Metadata (read); "
+            "classic, the 'repo' scope for a private repository.")
     if r.status_code == 404:
-        raise CollectorError(f"{what[0].upper() + what[1:]} not found, or the token cannot see it (404).")
+        if what == "the repository":
+            raise CollectorError(
+                "The repository was not found, or the token cannot see it (404).", "target",
+                "Check the owner and repository name in the URL. GitHub answers 404 for a private repository "
+                "when no token, or a token without access to it, is given: add one that can read it.")
+        raise CollectorError(f"{what[0].upper() + what[1:]} was not found (404).", "target",
+                             "Check the name (it is case-sensitive), or leave Branch empty for the default branch.")
     if r.status_code >= 400:
-        raise CollectorError(f"GitHub answered {r.status_code} for {what}.")
+        raise CollectorError(f"GitHub answered {r.status_code} for {what}.", None,
+                             "Try again; if it persists, the GitHub server has a problem.")
     return r
 
 
@@ -165,9 +223,26 @@ def test_connection(asset: dict, secret: str) -> str:
     s = _session(secret, api)
     info = _repo(s, api, owner, repo)
     branch = asset.get("branch") or info.get("default_branch") or "main"
-    _get(s, f"{api}/repos/{owner}/{repo}/branches/{branch}", f"branch '{branch}'")
+    try:
+        _get(s, f"{api}/repos/{owner}/{repo}/branches/{branch}", f"branch '{branch}'")
+    except CollectorError as exc:
+        if exc.step == "target" and info.get("default_branch"):
+            exc.fix = (f"Check the branch name (it is case-sensitive). This repository's default branch is "
+                       f"'{info['default_branch']}'; leave Branch empty to use it.")
+        raise
+    folder = (asset.get("path") or "").strip().strip("/")
+    if folder:
+        from urllib.parse import quote
+        try:
+            _get(s, f"{api}/repos/{owner}/{repo}/contents/{quote(folder)}?ref={quote(branch)}", f"folder '{folder}'")
+        except CollectorError as exc:
+            if exc.step == "target":
+                raise CollectorError(f"The folder '{folder}' is not in branch {branch}.", "target",
+                                     "Check the folder path (case-sensitive, from the repository's top, e.g. "
+                                     "services/payments), or leave it empty to read the whole repository.") from exc
+            raise
     vis = "private" if info.get("private") else "public"
-    return f"Connected · {info.get('full_name', owner + '/' + repo)} ({vis}) · branch {branch} · read access confirmed"
+    return f"Connected · {info.get('full_name', owner + '/' + repo)} ({vis}) · branch {branch}" + (f" · folder {folder}" if folder else "") + " · read access confirmed"
 
 
 def _download(s, url: str, progress) -> str:
@@ -499,7 +574,9 @@ def collect(asset: dict, secret: str, profile: str, progress) -> Collected:
             pass
 
     if folder and not in_folder:
-        raise CollectorError(f"The folder '{folder}' is not in branch {branch} of {out.meta['repository']}.")
+        raise CollectorError(f"The folder '{folder}' is not in branch {branch} of {out.meta['repository']}.",
+                             "target", "Check the folder path (case-sensitive, from the repository's top, e.g. "
+                             "services/payments), or leave it empty to read the whole repository.")
     progress(88, "Writing the evidence")
     where = (f"{out.meta['repository']}" + (f" folder {folder}" if folder else "")
              + f" (branch {branch}, commit {commit[:12]})")

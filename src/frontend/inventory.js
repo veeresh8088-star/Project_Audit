@@ -694,8 +694,9 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                     <span>This is a <b>service account with MFA disabled</b> and read-only rights. Discovery runs unattended, so it cannot answer an MFA prompt.</span></label>` : ""}
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
                 <button type="button" class="inv-btn" id="inv-f-test" onclick="invTestConnection()" ${(inv.catalog || []).length && reader ? "" : "disabled"} title="${reader ? "" : "No automatic reader for this type yet"}">Test connection</button>
-                ${t ? `<span role="status" style="font-size:.74rem;font-weight:700;color:${t.ok === true ? "#10b981" : (t.ok === false ? "#ef4444" : "var(--text-muted)")};">${esc(t.message)}</span>` : ""}
+                ${t ? `<span role="status" id="inv-f-test-msg" style="font-size:.74rem;font-weight:700;color:${t.ok === true ? (t.warn ? "#d97706" : "#10b981") : (t.ok === false ? "#ef4444" : "var(--text-muted)")};">${esc(t.message)}</span>` : ""}
               </div>
+              ${testSteps(t)}
               <div class="inv-muted">🔒 Stored encrypted on this appliance. Never shown again, never written to logs or reports.</div>
             </fieldset>
             <div id="inv-f-error" class="inv-warn" style="display:${f.error ? "block" : "none"};">${esc(f.error || "")}</div>
@@ -756,6 +757,16 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         renderModal();
     };
 
+    // Where a test failed and what to correct: each step passed (✓), the one that failed (✕), the rest not reached.
+    function testSteps(t) {
+        if (!t || !t.steps || !t.steps.length) return "";
+        const mark = { ok: ["✓", "#10b981"], fail: ["✕", "#ef4444"], warn: ["!", "#d97706"], skip: ["·", "var(--text-muted)"] };
+        const row = s => { const [m, c] = mark[s.state] || mark.skip;
+            return `<span id="inv-f-step-${esc(s.key)}" style="color:${c};font-weight:${s.state === "fail" ? 800 : 600};white-space:nowrap;">${m} ${esc(s.label)}${s.state === "skip" ? " <span style='font-weight:400'>(not reached)</span>" : ""}</span>`; };
+        return `<div id="inv-f-steps" style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.7rem;margin-top:6px;">${t.steps.map(row).join("")}</div>`
+            + (t.ok === false && t.fix ? `<div id="inv-f-fix" class="inv-warn" style="margin-top:6px;font-size:.72rem;"><b>What to correct:</b> ${esc(t.fix)}</div>` : "");
+    }
+
     window.invTestConnection = async function () {
         const body = Object.assign(formBody(), { asset_id: inv.form.id });
         if (!body.name) body.name = "connection test";
@@ -764,7 +775,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         try {
             const res = await api("/test-connection", jsonOpts("POST", body));
             const d = res.ok ? await res.json() : { ok: false, message: await readError(res) };
-            inv.form.test = { ok: d.ok, message: d.message };
+            inv.form.test = { ok: d.ok, message: d.message, step: d.step, fix: d.fix, steps: d.steps, warn: !!d.warn };
         } catch (e) { inv.form.test = { ok: false, message: String(e) }; }
         renderModal();
     };

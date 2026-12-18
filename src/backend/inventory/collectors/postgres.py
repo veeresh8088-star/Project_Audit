@@ -18,7 +18,7 @@ from typing import Optional, Tuple
 
 from src.backend.inventory import records as rec
 from src.backend.inventory.records import Doc, Item
-from .base import Collected, CollectorError, header
+from .base import Collected, CollectorError, header, reach
 
 SETTINGS = ("ssl", "ssl_min_protocol_version", "ssl_max_protocol_version", "ssl_ciphers",
             "ssl_ecdh_curve", "ssl_groups", "ssl_prefer_server_ciphers", "password_encryption")
@@ -38,18 +38,53 @@ _TYPE = {"ssl": "protocol", "ssl_min_protocol_version": "protocol", "ssl_max_pro
 
 
 def _friendly(exc: Exception, asset: dict) -> str:
+    return str(_classify(exc, asset))
+
+
+def _classify(exc: Exception, asset: dict) -> CollectorError:
+    """The driver's error as the step it failed at and what to correct."""
     msg = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
-    low = msg.lower()
+    low = str(exc).lower()
     where = f"{asset.get('host')}:{asset.get('port') or 5432}"
-    if "password authentication failed" in low or "authentication failed" in low:
-        return "The database rejected the user ID or password."
+    user, dbname = asset.get("username") or "", asset.get("database") or "postgres"
+    if "password authentication failed" in low or "authentication failed" in low or "no password supplied" in low:
+        return CollectorError(
+            "The database rejected the user ID or password.", "login",
+            "Check both (the password is case-sensitive). If they are right, ask the DBA whether the account "
+            "exists, may log in (LOGIN) and has not expired (VALID UNTIL).")
     if "no pg_hba.conf entry" in low:
-        return f"The server does not let this appliance sign in (no pg_hba.conf entry for it): {msg}"
-    if "does not exist" in low:
-        return f"Not found on the server: {msg}"
-    if "timeout" in low or "could not connect" in low or "connection refused" in low or "translate host" in low:
-        return f"Cannot reach {where} from the appliance: {msg}"
-    return msg
+        return CollectorError(
+            "The server does not accept a sign-in from this appliance's address (no pg_hba.conf entry for it).",
+            "login",
+            f"Ask the DBA to add a line to pg_hba.conf, e.g. 'hostssl {dbname} {user} <appliance IP>/32 "
+            f"scram-sha-256', then reload PostgreSQL (SELECT pg_reload_conf()).")
+    if "role" in low and "does not exist" in low:
+        return CollectorError(f"The user '{user}' does not exist on this server.", "login",
+                              "Check the user ID, or ask the DBA to create the account.")
+    if "database" in low and "does not exist" in low:
+        return CollectorError(
+            f"The database '{dbname}' does not exist on this server.", "target",
+            "Check the database name, or leave it blank to use 'postgres' (every server has it).")
+    if "permission denied" in low or "must be superuser" in low:
+        return CollectorError(
+            f"Signed in, but this account may not read the settings: {msg}", "access",
+            f"Ask the DBA to run: GRANT pg_monitor TO \"{user}\";")
+    if "server closed the connection unexpectedly" in low or "invalid response to ssl negotiation" in low \
+            or "expected authentication request" in low or "received invalid response" in low:
+        return CollectorError(
+            f"Something answered on {where}, but it is not PostgreSQL.", "network",
+            "Check the port: PostgreSQL usually listens on 5432. Another service is on this one.")
+    if "ssl" in low and ("error" in low or "certificate" in low or "handshake" in low):
+        return CollectorError(f"The secure connection (TLS) to {where} failed: {msg}", "tls",
+                              "Check the server's TLS settings (ssl = on, a valid certificate and key).")
+    if "timeout" in low:
+        return CollectorError(
+            f"{where} accepted the connection but did not finish signing in within the time allowed.", "network",
+            "The server is overloaded or a firewall/proxy is interfering; try again, or ask the DBA.")
+    if "could not connect" in low or "connection refused" in low or "translate host" in low:
+        return CollectorError(f"Cannot reach {where} from the appliance: {msg}", "network",
+                              "Check the host and port, and that a firewall allows this appliance through.")
+    return CollectorError(msg)
 
 
 def _connect(asset: dict, password: str, timeout: int = 10):
@@ -60,21 +95,26 @@ def _connect(asset: dict, password: str, timeout: int = 10):
     kw = dict(host=asset.get("host"), port=int(asset.get("port") or 5432),
               dbname=asset.get("database") or "postgres", user=asset.get("username"), password=password,
               connect_timeout=timeout, application_name="AISecurityAuditOps discovery (read-only)")
+    reach(kw["host"], kw["port"], "PostgreSQL", 5432)
     try:
         conn = psycopg2.connect(sslmode="require", **kw)
     except Exception as exc:
         if "does not support ssl" not in str(exc).lower():
-            raise CollectorError(_friendly(exc, asset)) from exc
+            raise _classify(exc, asset) from exc
         # No TLS on the server. Its settings are still worth reading -- "TLS is
         # off" is the finding -- but only over SCRAM sign-in, which proves the
         # password without sending it. libpq refuses any other method here.
         try:
             conn = psycopg2.connect(sslmode="disable", require_auth="scram-sha-256", **kw)
         except Exception as exc2:
+            err = _classify(exc2, asset)
+            if err.step == "login" and "rejected" in str(err):
+                raise err from exc2
             raise CollectorError(
                 "The server offers no TLS, and it does not sign this account in with SCRAM: the appliance "
-                "will not send the password over the network unprotected. Turn on TLS on the server "
-                "(ssl = on), or give this account a SCRAM password.") from exc2
+                "will not send the password over the network unprotected.", "tls",
+                "Turn on TLS on the server (ssl = on in postgresql.conf, with a certificate), or give this "
+                "account a SCRAM password (password_encryption = scram-sha-256, then set the password again).") from exc2
     conn.set_session(readonly=True, autocommit=True)
     return conn
 
@@ -93,6 +133,19 @@ def server_certificate(host: str, port: int, timeout: int = 10) -> Optional[Tupl
             return der, tls.version() or "", (tls.cipher() or ("",))[0]
 
 
+def _access_word(cur, asset: dict) -> str:
+    """Whether the account can read what discovery reads (pg_monitor, or a superuser)."""
+    try:
+        cur.execute("SELECT pg_has_role(current_user, 'pg_monitor', 'MEMBER') OR "
+                    "(SELECT rolsuper FROM pg_roles WHERE rolname = current_user)")
+        if cur.fetchone()[0]:
+            return "read access confirmed"
+    except Exception:
+        pass
+    return (f"read access LIMITED: the account is not in pg_monitor, so some settings will not be read. "
+            f"Fix: GRANT pg_monitor TO \"{asset.get('username') or ''}\";")
+
+
 def test_connection(asset: dict, secret: str) -> str:
     conn = _connect(asset, secret)
     try:
@@ -106,7 +159,7 @@ def test_connection(asset: dict, secret: str) -> str:
             tls = f" · connection over {row[1]}" if row and row[0] else " · connection NOT encrypted"
         except Exception:
             pass
-        return f"Connected · PostgreSQL {version}{tls} · read access confirmed"
+        return f"Connected · PostgreSQL {version}{tls} · " + _access_word(cur, asset)
     finally:
         conn.close()
 

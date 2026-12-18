@@ -225,7 +225,7 @@ def _run_one(session_id: str, report_id: int, asset_id: int, discovery_id: int, 
         summary_extra = {"notes": result.notes, "meta": result.meta, "files": len(evidence_ids)}
         status = "done"
     except (CollectorError, secrets.SecretUnreadable) as exc:
-        error = str(exc)
+        error = str(exc) + (f" Fix: {exc.fix}" if getattr(exc, "fix", None) else "")
     except Exception as exc:
         traceback.print_exc()
         error = f"Discovery failed unexpectedly ({type(exc).__name__}: {str(exc)[:200]})."

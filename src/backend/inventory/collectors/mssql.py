@@ -21,7 +21,7 @@ from typing import Optional, Tuple
 
 from src.backend.inventory import records as rec
 from src.backend.inventory.records import Doc, Item
-from .base import Collected, CollectorError, header
+from .base import Collected, CollectorError, header, reach
 
 # SQL Server algorithm names -> the standard name the PQC scanner reads
 _SYM = {
@@ -51,20 +51,68 @@ def _column_alg(name: str) -> str:
     return n
 
 
+def _raw(exc: Exception) -> str:
+    raw = " ".join((a.decode("utf-8", "replace") if isinstance(a, bytes) else str(a))
+                   for a in getattr(exc, "args", ()) if a) or str(exc) or type(exc).__name__
+    return raw
+
+
 def _friendly(exc: Exception, asset: dict) -> str:
-    raw = " ".join(str(a) for a in getattr(exc, "args", ()) if a) or str(exc) or type(exc).__name__
-    if isinstance(raw, bytes):
-        raw = raw.decode("utf-8", "replace")
-    low = raw.lower()
+    return str(_classify(exc, asset))
+
+
+def _classify(exc: Exception, asset: dict) -> CollectorError:
+    """pymssql's error as the step it failed at and what to correct. pymssql tags every
+    failure 18456, so the words decide, never the number."""
+    low = _raw(exc).lower()
     where = f"{asset.get('host')}:{asset.get('port') or 1433}"
-    if "login failed" in low or "18456" in low:
-        return "SQL Server rejected the user ID or password."
     if "cannot open database" in low or "4060" in low:
-        return f"The database '{asset.get('database')}' cannot be opened with this account."
-    if "unable to connect" in low or "adaptive server is unavailable" in low or "timed out" in low \
-            or "connection refused" in low:
-        return f"Cannot reach {where} from the appliance."
-    return raw[:300]
+        return _wrong_database(asset)
+    if "unexpected eof" in low:
+        return CollectorError(
+            f"Something answered on {where}, but it is not SQL Server (or it closed the connection at once).",
+            "network",
+            "Check the port: SQL Server usually listens on 1433; a named instance has its own port (SQL Server "
+            "Configuration Manager > Protocols > TCP/IP > IP Addresses > IPAll).")
+    if "login failed" in low or "20018" in low:
+        return CollectorError(
+            "SQL Server rejected the user ID or password.", "login",
+            "Check both (the password is case-sensitive). A SQL login needs the server in 'SQL Server and Windows "
+            "Authentication mode', and the login must be enabled and not locked out.")
+    if "permission" in low and "denied" in low:
+        return CollectorError(
+            f"Signed in, but this account may not read it: {_raw(exc)[:200]}", "access",
+            f"Ask the DBA to run: GRANT VIEW SERVER STATE, VIEW ANY DEFINITION TO [{asset.get('username') or ''}];")
+    if "unable to connect" in low or "adaptive server is unavailable" in low or "20009" in low:
+        return CollectorError(
+            f"{where} accepted the connection, but no encrypted (TLS) session could be set up.", "tls",
+            "The appliance signs in to SQL Server only over TLS, so the password is never sent unprotected. "
+            "Check that the server accepts encrypted connections (a certificate in SQL Server Configuration "
+            "Manager, or its self-signed one) and that its TLS versions include TLS 1.2.")
+    if "timed out" in low or "timeout" in low:
+        return CollectorError(f"{where} did not finish signing in within the time allowed.", "network",
+                              "The server is busy or a firewall/proxy is interfering; try again, or ask the DBA.")
+    return CollectorError(_raw(exc)[:300])
+
+
+def _wrong_database(asset: dict) -> CollectorError:
+    return CollectorError(
+        f"Signed in, but the database '{asset.get('database')}' does not exist or this account cannot open it.",
+        "target",
+        "Check the database name (SELECT name FROM sys.databases), or ask the DBA to give the account a user in it: "
+        f"USE [{asset.get('database')}]; CREATE USER [{asset.get('username') or ''}] FOR LOGIN "
+        f"[{asset.get('username') or ''}];")
+
+
+def _open(pymssql, asset: dict, password: str, database: str, timeout: int):
+    # encryption="require": the whole session, the sign-in included, goes over TLS.
+    # Checked on SQL Server 2022: "request" left the session unencrypted
+    # (encrypt_option FALSE); "require" gives TRUE. A server that refuses TLS is
+    # not read: the service account's password is never sent unprotected.
+    return pymssql.connect(server=asset.get("host"), port=str(asset.get("port") or 1433),
+                           user=asset.get("username"), password=password, database=database,
+                           login_timeout=timeout, timeout=60, encryption="require",
+                           appname="AISecurityAuditOps discovery (read-only)")
 
 
 def _connect(asset: dict, password: str, timeout: int = 10):
@@ -72,22 +120,21 @@ def _connect(asset: dict, password: str, timeout: int = 10):
         import pymssql
     except ImportError as exc:                              # pragma: no cover - shipped in the image
         raise CollectorError("The SQL Server driver (pymssql) is not installed on this appliance.") from exc
-    # encryption="require": the whole session, the sign-in included, goes over TLS.
-    # Checked on SQL Server 2022: "request" left the session unencrypted
-    # (encrypt_option FALSE); "require" gives TRUE. A server that refuses TLS is
-    # not read: the service account's password is never sent unprotected.
+    reach(asset.get("host"), int(asset.get("port") or 1433), "SQL Server", 1433)
+    database = asset.get("database") or "master"
     try:
-        return pymssql.connect(server=asset.get("host"), port=str(asset.get("port") or 1433),
-                               user=asset.get("username"), password=password,
-                               database=asset.get("database") or "master",
-                               login_timeout=timeout, timeout=60, encryption="require",
-                               appname="AISecurityAuditOps discovery (read-only)")
+        return _open(pymssql, asset, password, database, timeout)
     except Exception as exc:
-        msg = _friendly(exc, asset)
-        if "rejected the user" not in msg and "cannot be opened" not in msg:
-            msg += (" (The appliance connects to SQL Server only over TLS, so the password is never sent "
-                    "unprotected; check that the server accepts encrypted connections.)")
-        raise CollectorError(msg) from exc
+        err = _classify(exc, asset)
+        if err.step == "login" and database.lower() != "master":
+            # SQL Server answers a database it cannot open exactly as a wrong password.
+            # Signing in to master tells them apart.
+            try:
+                _open(pymssql, asset, password, "master", timeout).close()
+                err = _wrong_database(asset)
+            except Exception:
+                pass
+        raise err from exc
 
 
 # ── The server's TLS certificate, from TDS pre-login ──────────────────────────
@@ -172,6 +219,22 @@ def server_certificate(host: str, port: int, timeout: int = 10) -> Optional[Tupl
                 return tls.getpeercert(binary_form=True), tls.version() or "", (tls.cipher() or ("",))[0]
 
 
+def _access_word(cur, asset: dict) -> str:
+    """Whether the account holds what discovery reads with (VIEW SERVER STATE, VIEW ANY DEFINITION)."""
+    missing = []
+    for perm in ("VIEW SERVER STATE", "VIEW ANY DEFINITION"):
+        try:
+            cur.execute(f"SELECT HAS_PERMS_BY_NAME(NULL, NULL, '{perm}')")
+            if not cur.fetchone()[0]:
+                missing.append(perm)
+        except Exception:
+            missing.append(perm)
+    if not missing:
+        return "read access confirmed"
+    return (f"read access LIMITED: the account lacks {' and '.join(missing)}, so TDE, keys or connection details "
+            f"may not be read. Fix: GRANT {', '.join(missing)} TO [{asset.get('username') or ''}];")
+
+
 def test_connection(asset: dict, secret: str) -> str:
     conn = _connect(asset, secret)
     try:
@@ -186,7 +249,7 @@ def test_connection(asset: dict, secret: str) -> str:
             enc = " · connection encrypted" if row and str(row[0]).upper() == "TRUE" else " · connection NOT encrypted"
         except Exception:
             pass
-        return f"Connected · SQL Server {version} ({edition}){enc} · read access confirmed"
+        return f"Connected · SQL Server {version} ({edition}){enc} · " + _access_word(cur, asset)
     finally:
         conn.close()
 
