@@ -62,5 +62,9 @@ def test_a_certificates_key_size_is_read():
 
 
 def test_a_named_pqc_parameter_set_is_one_finding():
-    assert _scan("ssl_certificate /etc/ssl/certs/api.crt;    # ML-DSA-65 hybrid certificate") == \
-        [("SAFE", "ML-DSA-65 (Dilithium3)")]
+    """... and it is about the certificate: the key exchange of the same service is still not shown
+    (until 2026-12-20 any post-quantum name closed that gap)."""
+    got = _scan("ssl_certificate /etc/ssl/certs/api.crt;    # ML-DSA-65 hybrid certificate")
+    assert [g for g in got if g[0] == "SAFE"] == [("SAFE", "ML-DSA-65 (Dilithium3)")]
+    assert [g[1] for g in got if g[0] != "SAFE"] == ["Web server TLS - post-quantum key exchange not evidenced"]
+    assert len(_scan("ssl_certificate /etc/ssl/certs/api.crt;\nssl_ecdh_curve X25519MLKEM768;")) == 1

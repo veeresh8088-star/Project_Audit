@@ -105,12 +105,11 @@ def test_hmac_sha1_is_not_the_sha1_collision():
         assert macs and all(f.severity == "LOW" and f.cve_list == [] for f in macs)
 
 
-def test_cves_are_the_protocols_own():
-    ssh_cbc = next(f for f in _scan("sshd_config") if "CBC" in f.title)
-    tls_cbc = next(f for f in _scan("nginx_edge.conf") if "CBC" in f.title)
-    assert ssh_cbc.cve_list == ["CVE-2008-5161"] and tls_cbc.cve_list == ["CVE-2013-0169"]
-    for f in _scan("ipsec_branch.conf"):
-        assert "CVE-2015-4000" not in f.cve_list, f.title          # Logjam is a TLS export-suite flaw
+def test_no_golden_finding_cites_a_cve():
+    """The owner, December 2026: keep the CVSS score, remove the CVE."""
+    for name in EXPECTED:
+        for f in _scan(name):
+            assert f.cve_list == [] and "CVE-" not in f.description, f.title
 
 
 def test_3des_named_by_openssl_is_3des():

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Standards references on PQC findings: impacted FIPS, NIST SP 800-53, and CVEs.
+Standards references on PQC findings: impacted FIPS and NIST SP 800-53, and no CVE.
 
 Pure unit tests -- no LLM, no database:
 
@@ -9,7 +9,8 @@ Pure unit tests -- no LLM, no database:
 From auditor review feedback on the PQC output:
 
   1. "NIST 53 PQC compliance standard"  -- findings carry no 800-53 reference.
-  2. "CVE reference to be done"          -- the cve_list field was never populated.
+  2. "CVE reference to be done"          -- withdrawn by the owner in December 2026 ("kep cvss
+     remove cve"): a PQC finding keeps its CVSS score and cites no CVE.
   3. "Vuln Description should be more specific like NIST FIPS 203, 204, 205, 206
      which is impacted only to be mentioned" -- the remediation text listed every
      PQC standard on every finding, which tells the reader nothing.
@@ -22,15 +23,13 @@ finding would be exactly the vagueness the feedback is asking to remove, so
 these tests assert the absence as carefully as the presence.
 
 Revised in the lead-auditor review (2026-11-04): "DES-CBC3-SHA" is 3DES, not
-single DES; "RC4-MD5"'s MD5 is the suite's MAC (its RC4 is the finding), so
-MD5's collision CVE is tested on an MD5 certificate signature; when the curves
-are listed (ssl_ecdh_curve) they are the key-exchange findings, not ECDHE; and
-Logjam's CVE is a TLS export-suite flaw, not an IKE group's.
+single DES; "RC4-MD5"'s MD5 is the suite's MAC (its RC4 is the finding); when
+the curves are listed (ssl_ecdh_curve) they are the key-exchange findings, not
+ECDHE.
 """
 import pytest
 
 from src.backend.vapt.parsers import parse_tool_file
-from src.backend.vapt.parsers.pqc_parser import _dh_group_cves
 
 
 def _scan(content, filename="test.conf"):
@@ -63,31 +62,15 @@ IPSEC_CONFIG = """conn tunnel-a
 """
 
 
-# ── CVE references: real ones only ───────────────────────────────────────────
+# ── No CVE on a PQC finding ──────────────────────────────────────────────────
 
-@pytest.mark.parametrize("rule_id,expected", [
-    ("md5",  ["CVE-2004-2761"]),          # an MD5 certificate signature
-    ("des",  ["CVE-2016-2183"]),          # SWEET32 (DES-CBC-SHA)
-    ("3des", ["CVE-2016-2183"]),          # SWEET32 (DES-CBC3-SHA is 3DES)
-    ("rc4",  ["CVE-2013-2566", "CVE-2015-2808"]),
-])
-def test_classical_breaks_carry_their_published_cve(rule_id, expected):
+@pytest.mark.parametrize("rule_id", ["md5", "des", "3des", "rc4", "rsa-sized", "dhe", "ecc-p384", "rsa-kx"])
+def test_a_pqc_finding_carries_no_cve(rule_id):
+    """There is none for 'RSA-2048 will be broken by Shor's algorithm', and the classical breaks'
+    (SWEET32, POODLE ...) are left to VAPT."""
     f = _by_rule(_scan(TLS_CONFIG), rule_id)
     assert f is not None, f"rule {rule_id} did not fire"
-    assert f.cve_list == expected
-
-
-@pytest.mark.parametrize("rule_id", ["rsa-sized", "dhe", "ecc-p384", "rsa-kx"])
-def test_quantum_only_findings_carry_no_cve(rule_id):
-    """There is no CVE for 'RSA-2048 will be broken by Shor's algorithm'.
-
-    Inventing one would put a fabricated identifier into an audit report, which
-    is worse than an empty column -- bg_worker already renders empty as
-    'No CVE assigned'.
-    """
-    f = _by_rule(_scan(TLS_CONFIG), rule_id)
-    assert f is not None, f"rule {rule_id} did not fire"
-    assert f.cve_list == [], f"fabricated CVE on a quantum-only finding: {f.cve_list}"
+    assert f.cve_list == [] and "CVE-" not in f.description
 
 
 @pytest.mark.parametrize("group,severity", [
@@ -97,18 +80,11 @@ def test_quantum_only_findings_carry_no_cve(rule_id):
     ("DH Group 14", "HIGH"),              # 2048-bit: quantum-vulnerable key exchange on a VPN gateway
     ("DH Group 18", "HIGH"),              # 8192-bit
 ])
-def test_ike_groups_are_rated_by_size_and_cite_no_tls_cve(group, severity):
-    """Logjam's CVE (CVE-2015-4000) is about TLS DHE_EXPORT suites; citing it
-    on an IKE group misattributed it. A short group is what makes it
-    critical (CWE-326), and that is what the finding says."""
+def test_ike_groups_are_rated_by_size(group, severity):
+    """A short group is what makes it critical (CWE-326), and that is what the finding says."""
     f = _by_rule(_scan(IPSEC_CONFIG.format(group=group), "ipsec.conf"), "dh-group")
     assert f is not None, f"dh-group rule did not fire for {group}"
     assert f.cve_list == [] and f.severity == severity
-
-
-def test_dh_group_cve_helper_cites_nothing():
-    assert _dh_group_cves("DH Group 2") == []
-    assert _dh_group_cves("") == []
 
 
 # ── Impacted FIPS: name one, not all four ────────────────────────────────────

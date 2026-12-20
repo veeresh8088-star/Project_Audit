@@ -418,9 +418,69 @@ def _dh_group_severity(m: "re.Match") -> str:
     return "CRITICAL"
 
 
+# IKE group numbers that are elliptic curves (IANA "IKEv2 Key Exchange Method Transform IDs").
+_DH_GROUP_CURVES = {"19": "ECP-256", "20": "ECP-384", "21": "ECP-521", "25": "ECP-192", "26": "ECP-224",
+                    "27": "brainpoolP224r1", "28": "brainpoolP256r1", "29": "brainpoolP384r1",
+                    "30": "brainpoolP512r1", "31": "X25519", "32": "X448"}
+
+
 def _dh_group_namer(m: "re.Match") -> str:
     grp_m = re.search(r'(\d{1,2})', m.group(0))
-    return f"Diffie-Hellman Group {grp_m.group(1)}" if grp_m else "Diffie-Hellman Group"
+    if not grp_m:
+        return "Diffie-Hellman Group"
+    curve = _DH_GROUP_CURVES.get(grp_m.group(1))
+    return f"Diffie-Hellman Group {grp_m.group(1)}" + (f" ({curve})" if curve else "")
+
+
+class _Within:
+    """A pattern that counts only inside another: the number in a firewall's "group 14 19", the ECB of
+    "AES/ECB/PKCS5Padding". Each step is searched inside the one before it; the last one is the match."""
+
+    def __init__(self, *steps: "re.Pattern"):
+        self.steps = steps
+
+    def finditer(self, text: str, start: int = 0, end: Optional[int] = None):
+        def go(i, s, e):
+            for m in self.steps[i].finditer(text, s, e):
+                if i == len(self.steps) - 1:
+                    yield m
+                else:
+                    yield from go(i + 1, m.start(), m.end())
+        return go(0, start, len(text) if end is None else end)
+
+
+_GROUP_NUMBER = re.compile(r'(?<![\d.])(?:3[0-2]|[12]\d|[1-9])(?![\d.])')
+# How each vendor writes a VPN's Diffie-Hellman groups. A bare "group 14" means nothing on its own.
+_VENDOR_DH = [
+    # Cisco IOS and ASA: "group 14 19" inside an ISAKMP / IKE policy or proposal
+    _Within(re.compile(r'^crypto (?:isakmp policy|ikev1 policy|ikev2 (?:policy|proposal))[^\n]*(?:\n[ \t]+[^\n]*)*',
+                       re.IGNORECASE | re.MULTILINE),
+            re.compile(r'^[ \t]+group[ \t]+[\d \t]+$', re.IGNORECASE | re.MULTILINE), _GROUP_NUMBER),
+    # "set pfs group14" (Cisco), "perfect-forward-secrecy { keys group14; }" (Junos)
+    _Within(re.compile(r'\b(?:pfs|perfect-forward-secrecy)\b[\s{]*(?:keys[ \t]+)?group[ \t]?\d{1,2}\b', re.IGNORECASE),
+            _GROUP_NUMBER),
+    # FortiGate: "set dhgrp 14 5"
+    _Within(re.compile(r'^[ \t]*set[ \t]+dhgrp[ \t]+[\d \t]+$', re.IGNORECASE | re.MULTILINE), _GROUP_NUMBER),
+    # PAN-OS and Junos: "dh-group group14", "dh-group [ group14 group19 ]", and PAN-OS's XML
+    _Within(re.compile(r'\bdh-group[ \t]*(?:\[[ \t]*)?(?:group[ \t-]?\d{1,2}[ \t]*)+', re.IGNORECASE), _GROUP_NUMBER),
+    _Within(re.compile(r'<dh-group>(?:\s*<member>[^<\n]*</member>)+', re.IGNORECASE),
+            re.compile(r'group\d{1,2}', re.IGNORECASE), _GROUP_NUMBER),
+    # Written out: "Diffie-Hellman groups: 14, 19", "DH groups 14/19"
+    _Within(re.compile(r'\b(?:DH|Diffie[\s-]?Hellman)[ \t_-]*groups?[ \t]*[:=]?[ \t]*(?:group[ \t]*)?\d{1,2}\b'
+                       r'(?:[ \t]*[,/][ \t]*(?:group[ \t]*)?\d{1,2}\b)*', re.IGNORECASE), _GROUP_NUMBER),
+]
+
+
+def _sized_dh_namer(m: "re.Match") -> str:
+    return f"Diffie-Hellman {re.findall(r'[0-9]{3,5}', m.group(0))[-1]}-bit"
+
+
+_SLH_RE = re.compile(r'(SHA2|SHAKE)[_-]?(\d{3})[_-]?([SF])', re.IGNORECASE)
+
+
+def _slh_namer(m: "re.Match") -> str:
+    p = _SLH_RE.search(m.group(0))
+    return f"SLH-DSA-{p.group(1).upper()}-{p.group(2)}{p.group(3).lower()}" if p else "SLH-DSA"
 
 
 ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, str, Union[str, Callable]]] = [
@@ -439,6 +499,10 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
         r'|\brsaEncryption\b[^\n]*\n[ \t]*Public[\s\-]Key:\s*\(\s*(?:512|1024|2048|3072|4096)\s*bit\s*\))',
         re.IGNORECASE),
      _rsa_sized_namer, "VULNERABLE", "Asymmetric Encryption (RSA)", _rsa_sized_severity),
+    # Google Cloud KMS: RSA_SIGN_PKCS1_2048_SHA256, RSA_SIGN_RAW_PKCS1_2048, RSA_DECRYPT_OAEP_3072_SHA256
+    ("rsa-sized", re.compile(r'(?<![A-Za-z0-9])RSA_(?:SIGN|DECRYPT)_(?:RAW_)?(?:PKCS1|PSS|OAEP)_(?:2048|3072|4096)'
+                             r'(?:_SHA\d+)?(?![A-Za-z0-9])'),
+     _rsa_sized_namer, "VULNERABLE", "Asymmetric Encryption (RSA)", _rsa_sized_severity),
     ("rsa-generic", re.compile(r'\bRSA\b(?!\s*[\d])', re.IGNORECASE),
      "RSA (key size not shown)", "VULNERABLE", "Asymmetric Encryption (RSA)", "MEDIUM"),
     # dsa: must NOT match the NIST PQC signature names that embed 'DSA' after a
@@ -455,7 +519,7 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     # sensitive: OpenSSL and IANA write these in capitals, and IPsec/SSH
     # proposals ("aes128-sha1") are not suites.
     ("rsa-kx", re.compile(
-        r'\b(?:TLS|SSL)-RSA-WITH-[A-Z0-9-]+'
+        r'\b(?:TLS|SSL)-RSA-(?:EXPORT(?:1024)?-)?WITH-[A-Z0-9-]+'
         r'|(?<![\w-])(?:AES(?:128|256)(?:-GCM)?-SHA(?:256|384)?|AES(?:128|256)-CCM8?|DES-CBC3-SHA|DES-CBC-SHA'
         r'|RC4-(?:SHA|MD5)|CAMELLIA(?:128|256)-SHA(?:256)?|SEED-SHA|IDEA-CBC-SHA|ARIA(?:128|256)-GCM-SHA(?:256|384)'
         r'|NULL-(?:SHA256|SHA|MD5))(?![\w-])'),
@@ -465,6 +529,9 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
      "ssh-rsa (RSA signatures with SHA-1)", "WEAK", "Digital Signature (RSA with SHA-1)", "MEDIUM"),
     ("dsa", re.compile(r'(?<![\w-])DSA\b', re.IGNORECASE),
      "DSA", "VULNERABLE", "Asymmetric Digital Signature (DSA)", "CRITICAL"),
+    # ... by its older name, DSS: an SSH host key, or a TLS suite's certificate
+    ("dsa", re.compile(r'(?<![\w-])ssh-dss(?![\w-])|(?<=-)DSS(?=-WITH-)|(?<=DHE-)DSS(?=-)'),
+     "DSA", "VULNERABLE", "Asymmetric Digital Signature (DSA)", "CRITICAL"),
     # SSH's finite-field Diffie-Hellman methods, read whole with their hash:
     # "diffie-hellman-group14-sha1" was "Diffie-Hellman" plus a separate SHA-1
     # finding, and its group (2048-bit) went unstated. SSH's "group1" is
@@ -473,8 +540,21 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
         r'\bdiffie-hellman-group(?:(1|14|15|16|17|18)-sha(?:1|256|512)|-exchange-sha(?:1|256))\b',
         re.IGNORECASE),
      lambda m: _ssh_dh_namer(m), "VULNERABLE", "Key Exchange (Diffie-Hellman)", "MEDIUM"),
-    ("dh-group", re.compile(r'\bDH\s*Group\s*(?:1[0-8]|[1-9])\b', re.IGNORECASE),
+    # "DH group 19 (ECP-256)": the name in brackets is the same group, not a second finding.
+    ("dh-group", re.compile(r'\bDH\s*Group\s*(?:3[0-2]|[12]\d|[1-9])\b'
+                            r'(?:\s*\((?:ECP|MODP|X25519|X448|brainpoolP)[^)\n]{0,24}\))?', re.IGNORECASE),
      _dh_group_namer, "VULNERABLE", "Key Exchange (Diffie-Hellman)", _dh_group_severity),
+    *[("dh-group", rx, _dh_group_namer, "VULNERABLE", "Key Exchange (Diffie-Hellman)", _dh_group_severity)
+      for rx in _VENDOR_DH],
+    ("ffdhe", re.compile(r'\bffdhe(2048|3072|4096|6144|8192)\b', re.IGNORECASE),
+     lambda m: f"Diffie-Hellman ffdhe{m.group(1)} ({m.group(1)}-bit)", "VULNERABLE", "Key Exchange (Diffie-Hellman)",
+     "MEDIUM"),
+    # A group whose size is measured or set: "Diffie-Hellman 1024-bit", "DHE group size: 2048 bit",
+    # Cisco's "ip ssh dh min size 2048"
+    ("dh-sized", re.compile(r'\b(?:DHE?|Diffie[\s\-]?Hellman)(?:[ \t]+(?:group|parameters?|params?|key|size|min))*'
+                            r'[ \t]*[:=]?[ \t]*(?:\d{4,5}[\s\-]?bits?|(?:512|768)[\s\-]?bits?)\b'
+                            r'|\bdh min size \d{3,5}\b', re.IGNORECASE),
+     _sized_dh_namer, "VULNERABLE", "Key Exchange (Diffie-Hellman)", "MEDIUM"),
     ("dhe", re.compile(r'\bDHE\b', re.IGNORECASE),
      "DHE (Diffie-Hellman Ephemeral)", "VULNERABLE", "Key Exchange (Diffie-Hellman)", "HIGH"),
     ("dh-generic", re.compile(r'\bDiffie[\s\-]?Hellman\b', re.IGNORECASE),
@@ -490,6 +570,24 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     ("ecc-x25519", re.compile(r'\b(?:Curve25519|X25519)\b', re.IGNORECASE),
      "Curve25519 / X25519", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
     ("ecc-ed25519", re.compile(r'\bEd25519\b', re.IGNORECASE),
+     "Ed25519", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
+    ("ecc-x448", re.compile(r'\b(?:X448|Curve448)\b', re.IGNORECASE),
+     "X448", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
+    ("ecc-ed448", re.compile(r'\bEd448\b', re.IGNORECASE),
+     "Ed448", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
+    ("ecc-brainpool", re.compile(r'\bbrainpoolP(\d{3})[rt]1(?:tls13)?\b', re.IGNORECASE),
+     lambda m: f"ECC brainpoolP{m.group(1)}r1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
+    ("ecc-sm2", re.compile(r'\b(?:SM2|curveSM2|sm2p256v1)\b', re.IGNORECASE),
+     "SM2", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
+    # The same curves as strongSwan (ecp256), AWS KMS (ECC_NIST_P256) and Google Cloud KMS
+    # (EC_SIGN_P256_SHA256) write them.
+    *[(rule, re.compile(rf'(?<![A-Za-z0-9])(?:ecp{bits}(?:bp)?|ECC_NIST_P{bits}|EC_SIGN_P{bits}(?:_SHA\d+)?|EC_P{bits})'
+                        r'(?![A-Za-z0-9])', re.IGNORECASE),
+       f"ECC P-{bits} / secp{bits}r1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH")
+      for rule, bits in (("ecc-p256", 256), ("ecc-p384", 384), ("ecc-p521", 521))],
+    ("ecc-secp256k1", re.compile(r'(?<![A-Za-z0-9])(?:ECC_SECG_P256K1|EC_SIGN_SECP256K1(?:_SHA\d+)?)(?![A-Za-z0-9])'),
+     "ECC secp256k1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
+    ("ecc-ed25519", re.compile(r'(?<![A-Za-z0-9])(?:ECC_NIST_EDWARDS25519|EC_SIGN_ED25519)(?![A-Za-z0-9])'),
      "Ed25519", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
     # ecdhe: the dominant quantum-vulnerable key exchange in real TLS configs,
     # and previously undetected entirely -- '\bDHE\b' cannot match it (preceded
@@ -513,6 +611,15 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     # such suite is CBC, RC4 or 3DES, which have findings of their own (the CBC
     # one says the suites use HMAC-SHA1), so it is not a finding by itself.
     # SSH and IPsec name HMAC-SHA1 outright.
+    # Suites that encrypt nothing, use 40/56-bit keys, or do not say who the server is. Placed first: they
+    # claim only their own word, so the suite's other parts keep their findings.
+    ("tls-null", re.compile(r'(?<=-WITH-)NULL(?=-)|(?<![\w!-])NULL(?=-(?:SHA256|SHA384|SHA|MD5)(?![\w-]))'
+                            r'|(?<=[A-Z0-9]-)NULL(?=-(?:SHA256|SHA384|SHA|MD5)(?![\w-]))'),
+     "NULL cipher suites (no encryption)", "WEAK", "Symmetric Cipher", "CRITICAL"),
+    ("tls-export", re.compile(r'(?<=-)EXPORT(?:1024)?(?=-WITH-)|(?<![\w!-])EXP(?:1024)?(?=-[A-Z0-9])'),
+     "Export-grade cipher suites (40 or 56-bit keys)", "WEAK", "Symmetric Cipher", "CRITICAL"),
+    ("tls-anon", re.compile(r'(?<=-)anon(?=-(?:EXPORT-)?WITH-)|(?<![\w!-])A(?:EC)?DH(?=-[A-Z0-9])'),
+     "Anonymous cipher suites (no server authentication)", "WEAK", "Key Exchange (no authentication)", "CRITICAL"),
     ("hmac-sha1", re.compile(r'\bhmac[-_]sha1(?:-96|-etm@openssh\.com)?(?![\w-])', re.IGNORECASE),
      "HMAC-SHA1", "WEAK", "Message Authentication (MAC)", "LOW"),
     ("md5", re.compile(r'\bMD5(?:(?=with)|(?=rsa)|\b)', re.IGNORECASE),
@@ -526,8 +633,25 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
      "3DES / Triple DES", "WEAK", "Symmetric Cipher", "CRITICAL"),
     ("des", re.compile(r'\bDES\b', re.IGNORECASE),
      "DES", "WEAK", "Symmetric Cipher", "CRITICAL"),
-    ("rc4", re.compile(r'\bRC4\b', re.IGNORECASE),
+    ("rc4", re.compile(r'\bRC4\b|\barcfour(?:128|256)?\b', re.IGNORECASE),
      "RC4", "WEAK", "Symmetric Cipher", "CRITICAL"),
+    # 64-bit block ciphers besides 3DES: open to the same birthday attack (SWEET32). Only as a cipher's
+    # name: "idea", "cast" and "rc2" are ordinary words too.
+    ("block64", re.compile(r'\bblowfish(?=-(?:cbc|ctr|ecb|cfb|ofb)\b)|(?<![\w-])BF(?=-(?:CBC|ECB|CFB|OFB)\b)'
+                           r'|\bBlowfish\b(?=\s*/|["\'])', re.IGNORECASE),
+     "Blowfish (64-bit block cipher)", "WEAK", "Symmetric Cipher", "HIGH"),
+    ("block64", re.compile(r'\bcast(?:128|5)(?=-(?:cbc|ctr|ecb|cfb|ofb)\b)', re.IGNORECASE),
+     "CAST-128 (64-bit block cipher)", "WEAK", "Symmetric Cipher", "HIGH"),
+    ("block64", re.compile(r'(?<![\w!])IDEA(?=-CBC\b)', re.IGNORECASE),
+     "IDEA (64-bit block cipher)", "WEAK", "Symmetric Cipher", "HIGH"),
+    ("block64", re.compile(r'(?<![\w!])RC2(?=-(?:CBC|ECB|40|64|128)\b)', re.IGNORECASE),
+     "RC2 (64-bit block cipher)", "WEAK", "Symmetric Cipher", "HIGH"),
+    # ECB encrypts equal blocks to equal blocks. "ECB" alone is also a bank.
+    ("ecb-mode", _Within(re.compile(r'\b(?:AES|DESede|3DES|DES|SM4|ARIA|Camellia|Blowfish|RC2)[-_/ ]?(?:\d{3}[-_/ ]?)?ECB\b'
+                                    r'|\bECB[\s_-]?mode\b|\bmode["\']?\s*[:=]\s*["\']?ECB\b|\bMODE_ECB\b'
+                                    r'|\bCipherMode\.ECB\b|\bmodes\.ECB\b', re.IGNORECASE),
+                         re.compile(r'ECB', re.IGNORECASE)),
+     "ECB-mode cipher", "WEAK", "Cipher Mode", "MEDIUM"),
     ("sslv2", re.compile(r'\bSSL\s?v?2\b', re.IGNORECASE),
      "SSLv2", "WEAK", "Protocol Version", "CRITICAL"),
     ("sslv3", re.compile(r'\bSSL\s?v?3\b', re.IGNORECASE),
@@ -556,10 +680,20 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
         r'(?:\bAES[\s\-_]?256[\s\-_]?GCM\b|(?<![A-Z0-9])AES_256_GCM(?![A-Z0-9])|TLS_AES_256_GCM|\baes256gcm\d*\b)',
         re.IGNORECASE),
      "AES-256-GCM", "SAFE", "Symmetric Cipher (AEAD)", _SEV_INFO),
+    # A cloud's default key: AWS KMS SYMMETRIC_DEFAULT and Google's GOOGLE_SYMMETRIC_ENCRYPTION are AES-256-GCM.
+    ("aes256-gcm", re.compile(r'(?<![A-Za-z0-9_])(?:SYMMETRIC_DEFAULT|GOOGLE_SYMMETRIC_ENCRYPTION)(?![A-Za-z0-9_])'),
+     "AES-256-GCM", "SAFE", "Symmetric Cipher (AEAD)", _SEV_INFO),
     ("aes256", re.compile(r'\bAES[\s\-_]?256\b', re.IGNORECASE),
      "AES-256", "SAFE", "Symmetric Cipher", _SEV_INFO),
     ("aes128", re.compile(r'\bAES[\s\-_]?128\b|\baes128gcm\d*\b', re.IGNORECASE),
      "AES-128 (quantum-safe but AES-256 preferred)", "SAFE", "Symmetric Cipher", _SEV_INFO),
+    # SSH's hybrid key exchanges, whole with their hash.
+    ("pqc-hybrid-kem", re.compile(r'(?<![\w-])mlkem\d{3,4}(?:x25519|nistp(?:256|384))-sha\d{3}(?:@openssh\.com)?(?![\w-])',
+                                  re.IGNORECASE),
+     lambda m: m.group(0).split("@")[0], "SAFE", "PQC Hybrid Key Exchange (NIST-selected, hybrid mode)", _SEV_INFO),
+    ("pqc-hybrid-kem", re.compile(r'(?<![\w-])sntrup761x25519-sha512(?:@openssh\.com)?(?![\w-])', re.IGNORECASE),
+     "sntrup761x25519-sha512", "SAFE",
+     "PQC Hybrid Key Exchange (Streamlined NTRU Prime: quantum-resistant, not a NIST standard)", _SEV_INFO),
     ("sha384", re.compile(r'\bSHA[\s\-_]?384\b', re.IGNORECASE),
      "SHA-384", "SAFE", "Hash Function", _SEV_INFO),
     ("sha512", re.compile(r'\bSHA[\s\-_]?512\b', re.IGNORECASE),
@@ -583,6 +717,17 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
         r'[\s\-_]?\d{3,4}(?:Draft\d+)?\b',
         re.IGNORECASE),
      None, "SAFE", "PQC Hybrid Key Exchange (NIST-selected, hybrid mode)", _SEV_INFO),
+    # strongSwan's additional key exchange (RFC 9370)
+    ("pqc-hybrid-kem", re.compile(r'(?<![A-Za-z0-9_])ke[1-7]_mlkem(512|768|1024)(?![A-Za-z0-9_])', re.IGNORECASE),
+     lambda m: f"ML-KEM-{m.group(1)} (IKEv2 additional key exchange)", "SAFE",
+     "PQC Hybrid Key Exchange (NIST-selected, hybrid mode)", _SEV_INFO),
+    # Without hyphens: OpenSSL's group "MLKEM768", a cloud's "ML_KEM_768", "PQ_SIGN_ML_DSA_65"
+    ("kyber", re.compile(r'(?<![A-Za-z0-9])ML_?KEM_?(512|768|1024)(?![A-Za-z0-9])', re.IGNORECASE),
+     lambda m: f"ML-KEM-{m.group(1)}", "SAFE", "PQC Key Encapsulation (NIST-selected)", _SEV_INFO),
+    ("dilithium", re.compile(r'(?<![A-Za-z0-9])ML_?DSA_?(44|65|87)(?![A-Za-z0-9])', re.IGNORECASE),
+     lambda m: f"ML-DSA-{m.group(1)}", "SAFE", "PQC Digital Signature (NIST-selected)", _SEV_INFO),
+    ("sphincs", re.compile(r'(?<![A-Za-z0-9])SLH_DSA_(?:SHA2|SHAKE)_\d{3}[SF](?![A-Za-z0-9])', re.IGNORECASE),
+     _slh_namer, "SAFE", "PQC Digital Signature (NIST-selected)", _SEV_INFO),
     ("kyber", re.compile(r'\b(?:CRYSTALS[\s\-]?Kyber|ML[\s\-]?KEM)\b', re.IGNORECASE),
      "CRYSTALS-Kyber / ML-KEM", "SAFE", "PQC Key Encapsulation (NIST-selected)", _SEV_INFO),
     ("dilithium", re.compile(r'\b(?:CRYSTALS[\s\-]?Dilithium|ML[\s\-]?DSA)\b', re.IGNORECASE),
@@ -748,7 +893,7 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  STANDARDS REFERENCES -- impacted FIPS, NIST SP 800-53 controls, and CVEs
+#  STANDARDS REFERENCES -- impacted FIPS and NIST SP 800-53 controls
 # ══════════════════════════════════════════════════════════════════════════════
 # Auditor feedback: a finding that says "NIST Reference: FIPS 203, FIPS 204,
 # FIPS 205" tells the reader nothing -- it lists every PQC standard regardless
@@ -815,49 +960,8 @@ _NIST_80053_BY_CATEGORY = {
 }
 _NIST_80053_DEFAULT = "SC-13"
 
-# Real, published CVEs only.
-#
-# Being quantum-vulnerable is NOT a CVE: there is no CVE for "RSA-2048 will be
-# broken by Shor's algorithm", and inventing one would put a fabricated
-# identifier into an audit report. So this table covers only the CLASSICAL
-# breaks that carry a genuine CVE, and every quantum-only finding leaves
-# cve_list empty -- which bg_worker already renders as "No CVE assigned".
-_CVE_BY_RULE = {
-    "md5":     ["CVE-2004-2761"],                    # MD5 collision -> cert forgery
-    "sha1":    ["CVE-2005-4900"],                    # SHA-1 collision
-    "3des":    ["CVE-2016-2183"],                    # SWEET32, 64-bit block birthday
-    "des":     ["CVE-2016-2183"],                    # SWEET32
-    "rc4":     ["CVE-2013-2566", "CVE-2015-2808"],   # RC4 biases; Bar Mitzvah
-    "sslv2":   ["CVE-2016-0800"],                    # DROWN
-    "sslv3":   ["CVE-2014-3566"],                    # POODLE
-    "tls10":   ["CVE-2011-3389"],                    # BEAST
-    "gnutls-tls10":       ["CVE-2011-3389"],
-    "winreg-schannel-tls10": ["CVE-2011-3389"],
-    "cbc-mode": ["CVE-2013-0169"],                   # Lucky Thirteen
-}
-
-# Logjam applies to 512/768/1024-bit groups, not to every Diffie-Hellman group.
-# Attaching it to DH Group 14 (2048-bit) would be a false citation, so the
-# group number decides -- the same callable idiom ALGORITHM_RULES already uses
-# for its namers and severities.
-_LOGJAM_GROUPS = {"1", "2"}          # Group 1 = 768-bit, Group 2 = 1024-bit
-
-
-def _dh_group_cves(matched_text: str):
-    """None. Logjam's CVE (CVE-2015-4000) is a TLS flaw -- DHE_EXPORT suites --
-    and citing it on an IKE group misattributed it. A short group is CWE-326
-    (and CRITICAL by its size); the CVE stays on TLS export suites only."""
-    return []
-
-
-def _cves_for(rule_id: str, matched_text: str, extra: str = ""):
-    """Published CVEs for this rule, or [] when the weakness is quantum-only.
-    `extra` "ssh": SSH's CBC mode has its own CVE, not TLS's Lucky Thirteen."""
-    if rule_id == "dh-group":
-        return _dh_group_cves(matched_text)
-    if rule_id == "cbc-mode" and extra == "ssh":
-        return ["CVE-2008-5161"]
-    return list(_CVE_BY_RULE.get(rule_id, ()))
+# A PQC finding cites no CVE (the owner: "kep cvss remove cve"). Being quantum-vulnerable has none, and the
+# classical breaks' CVEs (SWEET32, POODLE ...) are about a product's flaw, which VAPT reports.
 
 
 def _fips_impacted(rule_id: str, crypto_category: str) -> str:
@@ -1315,12 +1419,15 @@ def _parse_dependency_chains(content: str) -> List[List[str]]:
 #             service
 #   INFO      quantum-safe
 
-_KEX_RULES = frozenset({"dh-group", "ssh-dh", "dhe", "dh-generic", "ecdhe", "ecdh", "ecc-x25519", "ipsec-modp",
-                        "haproxy-dh-param", "rsa-kx", "pqc-hybrid-kem", "kyber"})
-_SIG_RULES = frozenset({"dsa", "ecdsa", "ecc-ed25519", "dilithium", "sphincs", "falcon", "ssh-rsa"})
+_KEX_RULES = frozenset({"dh-group", "ssh-dh", "dhe", "dh-generic", "ecdhe", "ecdh", "ecc-x25519", "ecc-x448",
+                        "ipsec-modp", "haproxy-dh-param", "ffdhe", "dh-sized", "rsa-kx", "pqc-hybrid-kem", "kyber"})
+_SIG_RULES = frozenset({"dsa", "ecdsa", "ecc-ed25519", "ecc-ed448", "dilithium", "sphincs", "falcon", "ssh-rsa"})
 _PK_RULES = frozenset({"rsa-sized", "rsa-generic", "ecc-p256", "ecc-p384", "ecc-p521", "ecc-secp256k1",
-                       "ecc-generic"})
-_CURVE_RULES = frozenset({"ecc-x25519", "ecc-p256", "ecc-p384", "ecc-p521", "ecc-secp256k1"})
+                       "ecc-brainpool", "ecc-sm2", "ecc-generic"})
+_CURVE_RULES = frozenset({"ecc-x25519", "ecc-x448", "ecc-p256", "ecc-p384", "ecc-p521", "ecc-secp256k1",
+                          "ecc-brainpool"})
+# Offered beside a hybrid group on the same line, these are for clients that cannot use it yet.
+_FALLBACK_KEX = frozenset({"ecc-x25519", "ecc-x448", "ecdhe", "ecdh", "ssh-dh", "dh-group", "ffdhe", "ipsec-modp"})
 _NON_CLAIMING_RULES = frozenset({"rsa-kx", "ssh-rsa"})
 
 # Rules that show TLS is configured, not an algorithm: they feed one "PQC
@@ -1354,7 +1461,10 @@ _PASSWORD_MARKERS = re.compile(
     r'auth[_-]?method|\bpasswd\b|password)', re.IGNORECASE | re.MULTILINE)
 _HYBRID_RE = re.compile(
     r'(?:X25519|X448|SecP256r1|SecP384r1|P256|P384)[\s_-]?(?:MLKEM|ML[\s-]KEM|Kyber)[\s_-]?\d{3,4}'
-    r'|mlkem\d{3,4}x25519|sntrup761x25519|ke\d_mlkem\d{3,4}', re.IGNORECASE)
+    r'|mlkem\d{3,4}(?:x25519|nistp\d{3})|sntrup761x25519|ke\d_mlkem\d{3,4}', re.IGNORECASE)
+# One IKE proposal with ML-KEM in it: its classical group is the other half of the same key exchange.
+_IKE_HYBRID_PROPOSAL = re.compile(r'(?:^|-)ke\d_mlkem\d{3,4}(?:-|$)', re.IGNORECASE)
+_SIGN_TOKEN = re.compile(r'(?:^|_)SIGN(?:_|$)')
 _SUITE_CIPHERS = re.compile(r'(?:AES|CHACHA20|CAMELLIA|3DES|DES|RC4|RC2|SEED|ARIA|IDEA|NULL|GCM|CBC)',
                             re.IGNORECASE)
 _SUITE_KEX_PREFIX = ("ECDHE", "DHE", "ECDH", "DH", "RSA", "PSK", "SRP", "EDH", "AECDH", "ADH", "KRB5", "EXP",
@@ -1444,6 +1554,9 @@ def _is_negated(rule_id: str, text: str, start: int, line: str) -> bool:
         ts -= 1
     if text[ts:start].startswith(("-", "!")) and (ts == 0 or text[ts - 1] in " 	:,;'\"=(+|"):
         return True
+    # ... or just before it: "!EXP-RC4-MD5" leaves out the suite, so its RC4 too.
+    if ts > 0 and text[ts - 1] == "!":
+        return True
     logical = _logical_line(text, start)
     if _OPENSSH_REMOVE.match(logical):
         return True
@@ -1501,19 +1614,49 @@ def _context(text: str, start: int, lines_around: int = 2) -> str:
     return around
 
 
+_KEY_SPEC = re.compile(r'key_?spec', re.IGNORECASE)
+_KEY_USAGE = re.compile(r'key_?usage["\']?\s*[:=]\s*["\']?(SIGN_VERIFY|ENCRYPT_DECRYPT|KEY_AGREEMENT)', re.IGNORECASE)
+
+
+def _stated_key_usage(text: str, start: int, code: str) -> str:
+    """sig / kex as an AWS KMS export says it: the KeyUsage nearest a KeySpec, within the same few lines."""
+    if not _KEY_SPEC.search(code):
+        return ""
+    lo, hi = start, start
+    for _ in range(6):
+        lo = max(0, text.rfind("\n", 0, lo))
+        nxt = text.find("\n", hi + 1)
+        hi = len(text) if nxt == -1 else nxt
+    near = [(abs(m.start() - start), m.group(1).upper()) for m in _KEY_USAGE.finditer(text, lo, hi)]
+    if not near:
+        return ""
+    return "sig" if min(near)[1] == "SIGN_VERIFY" else "kex"
+
+
 def _role_of(rule_id: str, text: str, start: int, end: int, line: str) -> str:
     """kex | sig | pk | fallback | suite-mac | mac | password | hash | cipher | mode | protocol | safe-*"""
     if rule_id in _KEX_RULES:
         if rule_id in ("pqc-hybrid-kem", "kyber"):
             return "kex"
-        return "fallback" if _HYBRID_RE.search(line) and rule_id in ("ecc-x25519", "ecdhe", "ecdh") else "kex"
+        if _IKE_HYBRID_PROPOSAL.search(_token_at(text, start, end)):
+            return "hybrid-half"
+        return "fallback" if _HYBRID_RE.search(line) and rule_id in _FALLBACK_KEX else "kex"
     if rule_id in _SIG_RULES:
         return "sig"
     if rule_id in _PK_RULES:
         tok = _token_at(text, start, end)
         if _is_suite_token(tok):
             return "sig"            # the suite's authentication: the certificate's key
+        if _IKE_HYBRID_PROPOSAL.search(tok):
+            return "hybrid-half"
+        if _SIGN_TOKEN.search(tok):
+            return "sig"            # EC_SIGN_P256_SHA256: the name says what the key is for
+        if tok.startswith("RSA_DECRYPT"):
+            return "kex"
         code = _code_part(line)
+        usage = _stated_key_usage(text, start, code)
+        if usage:
+            return usage
         k, s = bool(_KEX_MARKERS.search(code)), bool(_SIG_MARKERS.search(code))
         if k and s:
             # Both on one line ("bind ... crt site.pem curves X25519:P-256"):
@@ -1548,14 +1691,15 @@ def _role_of(rule_id: str, text: str, start: int, end: int, line: str) -> str:
         return "mac"
     if rule_id in ("sha256", "sha384", "sha512", "sha3"):
         return "hash"
-    if rule_id == "cbc-mode":
+    if rule_id in ("cbc-mode", "ecb-mode"):
         return "mode"
     if rule_id in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10"):
         return "protocol"
     return "cipher"
 
 
-_DH_GROUP_BITS = {"1": 768, "2": 1024, "5": 1536, "14": 2048, "15": 3072, "16": 4096, "17": 6144, "18": 8192}
+_DH_GROUP_BITS = {"1": 768, "2": 1024, "5": 1536, "14": 2048, "15": 3072, "16": 4096, "17": 6144, "18": 8192,
+                  "22": 1024, "23": 2048, "24": 2048}
 _SSH_DH_BITS = {"1": 1024, "14": 2048, "15": 3072, "16": 4096, "17": 6144, "18": 8192}
 _KEYSIZE_ON_LINE = re.compile(r'(?:key[\s_-]?size|keysize|key[\s_-]?length|\bbits?\b)\D{0,4}(\d{3,5})|'
                               r'(\d{3,5})[\s-]?bits?\b', re.IGNORECASE)
@@ -1578,8 +1722,10 @@ def _bits_of(rule_id: str, m: "re.Match", line: str) -> Optional[int]:
             return _DH_GROUP_BITS.get(d.group(1)) if d else None
         if rule_id == "ssh-dh":
             return _SSH_DH_BITS.get(m.group(1) or "")
-        if rule_id in ("ipsec-modp", "haproxy-dh-param"):
+        if rule_id in ("ipsec-modp", "haproxy-dh-param", "ffdhe"):
             return int(m.group(1))
+        if rule_id == "dh-sized":
+            return int(re.findall(r'[0-9]{3,5}', g)[-1])
     except (ValueError, IndexError, TypeError):
         return None
     return None
@@ -1596,7 +1742,7 @@ def _severity_for(rule_id: str, role: str, quantum_status: str, bits: Optional[i
                   long_lived_signer: bool) -> str:
     if quantum_status == "SAFE":
         return _SEV_INFO
-    if rule_id in ("sslv2", "sslv3", "rc4", "des"):
+    if rule_id in ("sslv2", "sslv3", "rc4", "des", "tls-null", "tls-export", "tls-anon"):
         return "CRITICAL"
     if bits and bits < 2048:
         return "CRITICAL"
@@ -1604,7 +1750,7 @@ def _severity_for(rule_id: str, role: str, quantum_status: str, bits: Optional[i
         return {"sig": "CRITICAL", "password": "MEDIUM", "hash": "MEDIUM"}.get(role, "LOW")
     if rule_id == "sha1":
         return {"sig": "HIGH", "password": "MEDIUM", "hash": "MEDIUM"}.get(role, "LOW")
-    if rule_id == "3des":
+    if rule_id in ("3des", "block64"):
         return "HIGH"
     if rule_id in ("tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10", "ssh-rsa"):
         return "MEDIUM"
@@ -1749,9 +1895,15 @@ def _describe(rule_id: str, role: str, qs: str, algo: str, category: str, filena
             "hmac-sha1": "HMAC-SHA1 is not broken (SHA-1 collisions do not affect HMAC) but is deprecated; "
                          "HMAC-SHA2 is the current choice.",
             "ssh-rsa": "The ssh-rsa algorithm signs with SHA-1; OpenSSH turned it off by default in 8.8.",
+            "tls-null": "These suites authenticate the traffic but send it unencrypted.",
+            "tls-export": "These suites were limited to 40 or 56-bit keys in the 1990s and are broken by brute force.",
+            "tls-anon": "The server proves no identity, so anyone on the path can stand in for it and read the traffic.",
+            "block64": "A cipher with 64-bit blocks leaks plaintext over long sessions (the SWEET32 birthday attack), "
+                       "and NIST never approved this one.",
+            "ecb-mode": "ECB encrypts equal blocks of data to equal blocks of ciphertext, so patterns in the data show.",
         }.get(rule_id, "")
         if rule_id == "cbc-mode":
-            why = ("SSH's CBC ciphers allow plaintext recovery (CVE-2008-5161); OpenSSH no longer enables them "
+            why = ("SSH's CBC ciphers allow plaintext recovery; OpenSSH no longer enables them "
                    "by default." if extra == "ssh" else
                    "CBC-mode suites (not AEAD) have a history of padding-oracle and timing attacks (Lucky "
                    "Thirteen); TLS 1.3 removed them."
@@ -1983,7 +2135,7 @@ class PQCParser(BaseParser):
         # IANA cipher-suite names ("TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA") are read
         # with "-" for "_" ("_" is a word character, so "\bRSA\b" found nothing in
         # them). Same length: every position and quoted line is the original's.
-        _scan = re.sub(r'\b(?:TLS|SSL)_[A-Z0-9_]*?_WITH_[A-Z0-9_]+|\bTLS_(?:AES|CHACHA20|SM4)_[A-Z0-9_]+',
+        _scan = re.sub(r'\b(?:TLS|SSL)_(?:[A-Z0-9_]|anon)*?_WITH_[A-Z0-9_]+|\bTLS_(?:AES|CHACHA20|SM4)_[A-Z0-9_]+',
                        lambda mm: mm.group(0).replace("_", "-"), content)
 
         def _asset(asset_ctx: str, start: int) -> dict:
@@ -2013,7 +2165,9 @@ class PQCParser(BaseParser):
                     exposure, exposure_basis = "EXTERNAL", "inferred"
                 elif category in ("Database", "Server", "SSH / Remote Access"):
                     exposure, exposure_basis = "INTERNAL", "inferred"
-            if declared.get("exposure") == "unknown":
+            if declared.get("exposure") in ("external", "internal"):
+                exposure, exposure_basis = declared["exposure"].upper(), "stated"      # said in the inventory
+            elif declared.get("exposure") == "unknown":
                 exposure, exposure_basis = "", "stated"     # source code: where it runs is not in the evidence
             tls13, versions = _tls_state(text)
             info = {
@@ -2062,7 +2216,7 @@ class PQCParser(BaseParser):
                     continue
 
                 role = _role_of(rule_id, _scan, start, end, line)
-                if role == "suite-mac":
+                if role in ("suite-mac", "hybrid-half"):
                     continue
                 algo_name = _resolve(namer, m)
                 bits = _bits_of(rule_id, m, line)
@@ -2112,13 +2266,6 @@ class PQCParser(BaseParser):
                     title = f"Classically Weak / Deprecated Algorithm Detected: {algo_name}"
                 else:
                     title = f"Quantum-Vulnerable Algorithm Detected: {algo_name}"
-                cves = _cves_for(rule_id, m.group(0), extra)
-                if role == "sig" and rule_id == "md5":
-                    cves = ["CVE-2004-2761"]
-                elif rule_id in ("md5", "sha1") and role not in ("sig",):
-                    cves = []
-                cve_note = f" It also carries a published classical weakness: {', '.join(cves)}." if cves else ""
-                description += cve_note
                 facts = {"bits": bits, "tls13": info["tls13"], "ca": ca, "codesign": codesign, "line": line}
                 rec, steps = pqc_fixes.advise(rule_id, role, quantum_status, algo_name, info["platform"],
                                               dict(facts, suite=suite))
@@ -2126,7 +2273,6 @@ class PQCParser(BaseParser):
                     title=title, severity=severity, target=asset_ctx, description=description,
                     remediation=rec, evidence=f"Found at: {where}\n{line}" if where else line,
                     plugin_id=f"PQC-{rule_id}", source_tool="PQC-Scan",
-                    cve_list=cves,
                 )
                 finding._pqc_where = where
                 finding._pqc_declared_asset = bool(declared.get("category"))
@@ -2136,7 +2282,7 @@ class PQCParser(BaseParser):
                     # Should a certificate or key name it later in the file, its own wording replaces this.
                     finding._pqc_cert_texts = (
                         _describe(rule_id, role, quantum_status, algo_name, crypto_category, filename, bits,
-                                  fips, (ca, codesign), extra) + cve_note,
+                                  fips, (ca, codesign), extra),
                     ) + tuple(pqc_fixes.advise(rule_id, role, quantum_status, algo_name, info["platform"], facts))
                 finding.pqc_role = role
                 finding.nist_80053_controls = _nist_80053_role(crypto_category, role)
@@ -2186,10 +2332,10 @@ class PQCParser(BaseParser):
             if _rules_in(asset, _CURVE_RULES | {"ecdsa", "ecdh", "ecdhe", "ecc-ed25519"}):
                 for f in _rules_in(asset, {"ecc-generic"}):
                     drop.add(id(f))
-            if _rules_in(asset, {"dh-group", "ssh-dh", "ipsec-modp", "haproxy-dh-param"}):
+            if _rules_in(asset, {"dh-group", "ssh-dh", "ipsec-modp", "haproxy-dh-param", "ffdhe", "dh-sized"}):
                 for f in _rules_in(asset, {"dh-generic"}):
                     drop.add(id(f))
-            if _rules_in(asset, {"haproxy-dh-param"}):
+            if _rules_in(asset, {"haproxy-dh-param", "dh-sized"}):
                 for f in _rules_in(asset, {"dhe"}):
                     drop.add(id(f))
             # ECDHE / ECDH are the mechanism; the named curves are the groups it
@@ -2314,7 +2460,7 @@ class PQCParser(BaseParser):
         # when the asset shows a post-quantum algorithm (the gap is disproved)
         # or names its classical groups (those findings already say it).
         pqc_assets = {f.target for f in findings
-                      if getattr(f, "_pqc_rule_id", "") in _PQC_ALGORITHM_RULES}
+                      if getattr(f, "_pqc_rule_id", "") in _PQC_ALGORITHM_RULES and f.pqc_role == "kex"}
         classical_kex_assets = {f.target for f in findings
                                 if f.quantum_status == "VULNERABLE" and f.pqc_role in ("kex", "fallback")}
         for asset_ctx, sigs in tls_signals.items():
