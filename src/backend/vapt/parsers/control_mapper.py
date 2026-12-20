@@ -384,8 +384,15 @@ def map_finding_to_pqc_control(finding: Finding) -> str:
     if cat == "ssh / remote access" or rule in ("ssh-dh", "ssh-rsa") or re.search(
             r'\b(?:sshd?|openssh|kexalgorithms|hostkeyalgorithms|hostkey|ssh-ed25519)\b|@openssh\.com|ssh_host_', text):
         return "PQC-3"
+    # A router or firewall holds VPN, SSH and TLS settings in one file: its TLS lines are TLS.
+    if cat in ("vpn", "firewall") and not re.search(r'\bopenvpn\b', text) and (role == "protocol" or re.match(
+            r'\s*(?:ssl (?:cipher|dh-group|ecdh-group)|ip http|set (?:admin-https|ssl)-)', _evidence, re.IGNORECASE)):
+        return "PQC-2"
     if cat == "vpn" or rule == "ipsec-modp" or re.search(
-            r'\b(?:ipsec|ikev[12]|strongswan|swanctl|libreswan|vpn|leftcert|rightcert)\b|\bike\s*=|\besp\s*=', text):
+            r'\b(?:ipsec|ikev[12]|strongswan|swanctl|libreswan|vpn|leftcert|rightcert)\b|\bike\s*=|\besp\s*=|'
+            r'\bset (?:dhgrp|proposal|addke\d)\b|\bcrypto (?:isakmp|map)\b|\b(?:ike|ipsec)-crypto-profiles\b|'
+            r'\bsecurity (?:ike|ipsec)\b|\bpfs\b|\b(?:esp|ah)-(?:aes|3des|des|gcm|sha|md5)\b|\bike (?:sa|proposal|phase)\b',
+            text) or (rule == "dh-group" and not re.search(r'\b(?:ssl|tls)\b', text)):
         return "PQC-4"
     if re.search(r'code[\s_-]?sign|authenticode|jarsigner|signtool|firmware[\s_-]?sign', text):
         return "PQC-9"

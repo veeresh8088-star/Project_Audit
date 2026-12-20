@@ -13,7 +13,7 @@
     "CWE-326": {
       "name": "Inadequate Encryption Strength",
       "url": "https://cwe.mitre.org/data/definitions/326.html",
-      "used_for": "RSA or Diffie-Hellman keys below 2048 bits"
+      "used_for": "RSA or Diffie-Hellman keys below 2048 bits, and EXPORT cipher suites"
     },
     "CWE-328": {
       "name": "Use of Weak Hash",
@@ -24,6 +24,11 @@
       "name": "Cleartext Transmission of Sensitive Information",
       "url": "https://cwe.mitre.org/data/definitions/319.html",
       "used_for": "NULL cipher suites"
+    },
+    "CWE-322": {
+      "name": "Key Exchange without Entity Authentication",
+      "url": "https://cwe.mitre.org/data/definitions/322.html",
+      "used_for": "Anonymous cipher suites: the key exchange works, but the server proves no identity"
     }
   },
   "standards": {

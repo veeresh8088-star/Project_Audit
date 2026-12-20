@@ -1,0 +1,11 @@
+set network ike crypto-profiles ike-crypto-profiles default encryption [ aes-128-cbc 3des ]
+set network ike crypto-profiles ike-crypto-profiles default hash sha1
+set network ike crypto-profiles ike-crypto-profiles default dh-group group2
+set network ike crypto-profiles ike-crypto-profiles Strong encryption aes-256-gcm
+set network ike crypto-profiles ike-crypto-profiles Strong hash sha512
+set network ike crypto-profiles ike-crypto-profiles Strong dh-group [ group20 group19 ]
+set network ike crypto-profiles ipsec-crypto-profiles default esp encryption [ aes-128-cbc 3des ]
+set network ike crypto-profiles ipsec-crypto-profiles default esp authentication sha1
+set network ike crypto-profiles ipsec-crypto-profiles default dh-group group2
+set shared ssl-tls-service-profile Mgmt protocol-settings min-version tls1-0
+set shared ssl-tls-service-profile Mgmt protocol-settings max-version tls1-2

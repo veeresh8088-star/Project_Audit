@@ -8747,10 +8747,11 @@ function renderFindingsList() {
                     </div>`;
                 })() : ""}
 
+                    ${isPqc ? "" : `
                     <div class="finding-detail-row" style="margin-bottom: 10px;">
                         <label style="font-weight:700; font-size:0.78rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:4px;">🔴 CVE References (click to view on NVD)</label>
                         <div style="margin-top: 4px;">${cveBadges}</div>
-                    </div>
+                    </div>`}
 
                     ${_cvssVec && !isPqc ? `
                     <div class="finding-detail-row" style="margin-bottom: 10px;">

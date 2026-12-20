@@ -86,7 +86,8 @@ def _title(f):
     return str(f.get("title") or f.get("control_name") or f.get("finding") or "")
 
 
-_SHORT_KEY_RE = re.compile(r"(?:RSA\s?|modp|\bDH\s|group\s?\d+\s\()(\d{3,4})(?:-bit)?\b|\((\d{3,4})-bit\)", re.I)
+_SHORT_KEY_RE = re.compile(r"(?:RSA\s?|modp|\bDH\s|Diffie-Hellman\s|group\s?\d+\s\()(\d{3,4})(?:-bit)?\b|"
+                           r"\((\d{3,4})-bit\)", re.I)
 
 
 def cwe_for(f: dict) -> str:
@@ -99,8 +100,12 @@ def cwe_for(f: dict) -> str:
     bits = int(next(g for g in m.groups() if g)) if m else 0
     if bits and bits < 2048:
         return "CWE-326"
-    if "NULL" in title.upper() and "cipher" in title.lower():
+    if rule == "tls-null" or ("NULL" in title.upper() and "cipher" in title.lower()):
         return "CWE-319"
+    if rule == "tls-export":
+        return "CWE-326"
+    if rule == "tls-anon":
+        return "CWE-322"
     if rule in ("md5", "sha1", "ssh-rsa") or (rule.startswith("db-") and re.search(r"\b(?:MD5|SHA1)with", title, re.I)):
         return "CWE-328"
     return "CWE-327"
@@ -140,14 +145,15 @@ def standards(f: dict) -> list:
     sp131 = std.get("NIST_SP_800_131A") or {}
     if qs == "VULNERABLE" and ir.get("quantum_vulnerable"):
         out.append(f"NIST IR 8547: {ir['quantum_vulnerable']}")
-    if cwe == "CWE-326" and sp131.get("short_keys"):
+    if cwe == "CWE-326" and rule != "tls-export" and sp131.get("short_keys"):
         out.append(f"NIST SP 800-131A Rev. 2: {sp131['short_keys']}")
     if rule == "sha1" or "SHA-1" in title:
         if ir.get("sha1"):
             out.append(f"NIST IR 8547: {ir['sha1']}")
     if rule == "3des" and sp131.get("3des"):
         out.append(f"NIST SP 800-131A Rev. 2: {sp131['3des']}")
-    if rule in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10", "tls-gap"):
+    if rule in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10", "tls-gap", "tls-null",
+                "tls-export", "tls-anon"):
         p52 = (std.get("NIST_SP_800_52") or {}).get("protocols")
         if p52:
             out.append(f"NIST SP 800-52 Rev. 2: {p52}")
@@ -253,10 +259,15 @@ def _answers(code, fs, every):
         return [f"Yes: {files}.",
                 f"Shown: {', '.join(shown) or 'none'}" + (f"; not shown: {', '.join(missing)}." if missing else ".")]
     if code == "PQC-4":
-        shown, missing = _shown(text, [("phase 1 (IKE) proposal", r"\bike\s*=|ike_proposal|proposals|phase\s*1"),
-                                        ("phase 2 (ESP) proposal", r"\besp\s*=|esp_proposals|phase\s*2"),
-                                        ("DH group", r"modp|ecp\d|\bgroup\s*\d|curve25519|mlkem"),
-                                        ("authentication", r"authby|leftcert|rightcert|\bpsk\b|rsasig|pubkey|certificate")])
+        shown, missing = _shown(text, [("phase 1 (IKE) proposal", r"\bike\s*=|ike_proposal|proposals|phase[\s-]*1|"
+                                                                  r"crypto (?:ikev[12]|isakmp)|ike-crypto|\bIKEv[12]\b|"
+                                                                  r"security ike"),
+                                        ("phase 2 (ESP) proposal", r"\besp\s*=|esp_proposals|phase[\s-]*2|transform-set|"
+                                                                   r"ipsec-crypto|security ipsec|\besp-"),
+                                        ("DH group", r"modp|ecp\d|\bgroup\s*\d|curve25519|mlkem|ml-kem|dhgrp|dh-group"),
+                                        ("authentication", r"authby|leftcert|rightcert|\bpsk\b|rsasig|pubkey|certificate|"
+                                                           r"authentication (?:pre-share|rsa-sig|ecdsa-sig|local|remote)|"
+                                                           r"pre-shared|authmethod")])
         return [f"Yes: {files}.",
                 f"Shown: {', '.join(shown) or 'none'}" + (f"; not shown: {', '.join(missing)}." if missing else ".")]
     if code == "PQC-5":

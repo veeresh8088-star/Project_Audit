@@ -463,8 +463,10 @@ _VENDOR_DH = [
     _Within(re.compile(r'^[ \t]*set[ \t]+dhgrp[ \t]+[\d \t]+$', re.IGNORECASE | re.MULTILINE), _GROUP_NUMBER),
     # PAN-OS and Junos: "dh-group group14", "dh-group [ group14 group19 ]", and PAN-OS's XML
     _Within(re.compile(r'\bdh-group[ \t]*(?:\[[ \t]*)?(?:group[ \t-]?\d{1,2}[ \t]*)+', re.IGNORECASE), _GROUP_NUMBER),
-    _Within(re.compile(r'<dh-group>(?:\s*<member>[^<\n]*</member>)+', re.IGNORECASE),
+    _Within(re.compile(r'<dh-group>(?:(?:\s*<member>[^<\n]*</member>)+|\s*group\d{1,2}\s*(?=<))', re.IGNORECASE),
             re.compile(r'group\d{1,2}', re.IGNORECASE), _GROUP_NUMBER),
+    # ASA's TLS: "ssl ecdh-group group20"
+    re.compile(r'(?<=\bssl )ecdh-group[ \t]+group\d{1,2}\b', re.IGNORECASE),
     # Written out: "Diffie-Hellman groups: 14, 19", "DH groups 14/19"
     _Within(re.compile(r'\b(?:DH|Diffie[\s-]?Hellman)[ \t_-]*groups?[ \t]*[:=]?[ \t]*(?:group[ \t]*)?\d{1,2}\b'
                        r'(?:[ \t]*[,/][ \t]*(?:group[ \t]*)?\d{1,2}\b)*', re.IGNORECASE), _GROUP_NUMBER),
@@ -473,6 +475,15 @@ _VENDOR_DH = [
 
 def _sized_dh_namer(m: "re.Match") -> str:
     return f"Diffie-Hellman {re.findall(r'[0-9]{3,5}', m.group(0))[-1]}-bit"
+
+
+# FortiGate's additional key exchange (RFC 9370), by number: "set addke1 36"
+_FORTI_ADDKE = {"35": "ML-KEM-512", "36": "ML-KEM-768", "37": "ML-KEM-1024", "1080": "Kyber512 (draft)",
+                "1081": "Kyber768 (draft)", "1082": "Kyber1024 (draft)"}
+
+
+def _forti_addke_namer(m: "re.Match") -> str:
+    return f"{_FORTI_ADDKE.get(m.group(0), 'Post-quantum KEM')} (IKEv2 additional key exchange)"
 
 
 _SLH_RE = re.compile(r'(SHA2|SHAKE)[_-]?(\d{3})[_-]?([SF])', re.IGNORECASE)
@@ -503,6 +514,11 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     ("rsa-sized", re.compile(r'(?<![A-Za-z0-9])RSA_(?:SIGN|DECRYPT)_(?:RAW_)?(?:PKCS1|PSS|OAEP)_(?:2048|3072|4096)'
                              r'(?:_SHA\d+)?(?![A-Za-z0-9])'),
      _rsa_sized_namer, "VULNERABLE", "Asymmetric Encryption (RSA)", _rsa_sized_severity),
+    # Cisco: "rsakeypair SITE-KEY 2048", "crypto key generate rsa modulus 2048"
+    ("rsa-sized", _Within(re.compile(r'\brsakeypair[ \t]+\S+[ \t]+\d{3,4}\b|\bkey generate rsa\b[^\n]*?\bmodulus[ \t]+\d{3,4}\b',
+                                     re.IGNORECASE),
+                          re.compile(r'(?<=[ \t])(?:512|768|1024|2048|3072|4096)\Z')),
+     _rsa_sized_namer, "VULNERABLE", "Asymmetric Encryption (RSA)", _rsa_sized_severity),
     ("rsa-generic", re.compile(r'\bRSA\b(?!\s*[\d])', re.IGNORECASE),
      "RSA (key size not shown)", "VULNERABLE", "Asymmetric Encryption (RSA)", "MEDIUM"),
     # dsa: must NOT match the NIST PQC signature names that embed 'DSA' after a
@@ -522,7 +538,8 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
         r'\b(?:TLS|SSL)-RSA-(?:EXPORT(?:1024)?-)?WITH-[A-Z0-9-]+'
         r'|(?<![\w-])(?:AES(?:128|256)(?:-GCM)?-SHA(?:256|384)?|AES(?:128|256)-CCM8?|DES-CBC3-SHA|DES-CBC-SHA'
         r'|RC4-(?:SHA|MD5)|CAMELLIA(?:128|256)-SHA(?:256)?|SEED-SHA|IDEA-CBC-SHA|ARIA(?:128|256)-GCM-SHA(?:256|384)'
-        r'|NULL-(?:SHA256|SHA|MD5))(?![\w-])'),
+        r'|NULL-(?:SHA256|SHA|MD5))(?![\w-])'
+        r'|\bset ssl-static-key-ciphers enable\b'),            # FortiGate's administration page
      "Static RSA key exchange (no forward secrecy)", "VULNERABLE", "Key Exchange (RSA key transport)", "MEDIUM"),
     # "ssh-rsa" signs with SHA-1; OpenSSH turned it off by default in 8.8.
     ("ssh-rsa", re.compile(r'(?<![\w-])ssh-rsa(?![\w-])'),
@@ -539,6 +556,11 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     ("ssh-dh", re.compile(
         r'\bdiffie-hellman-group(?:(1|14|15|16|17|18)-sha(?:1|256|512)|-exchange-sha(?:1|256))\b',
         re.IGNORECASE),
+     lambda m: _ssh_dh_namer(m), "VULNERABLE", "Key Exchange (Diffie-Hellman)", "MEDIUM"),
+    # ... as ASA and Junos write them: "ssh key-exchange group dh-group14-sha1", "ssh key-exchange group14-sha1"
+    ("ssh-dh", _Within(re.compile(r'\bssh\b[^\n]*\bkey-exchange\b[^\n]*', re.IGNORECASE),
+                       re.compile(r'(?<![\w-])(?:dh-)?group(?:(1|14|15|16|17|18)-sha(?:1|256|512)|-exchange-sha(?:1|2|256))'
+                                  r'(?![\w-])', re.IGNORECASE)),
      lambda m: _ssh_dh_namer(m), "VULNERABLE", "Key Exchange (Diffie-Hellman)", "MEDIUM"),
     # "DH group 19 (ECP-256)": the name in brackets is the same group, not a second finding.
     ("dh-group", re.compile(r'\bDH\s*Group\s*(?:3[0-2]|[12]\d|[1-9])\b'
@@ -585,6 +607,11 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
                         r'(?![A-Za-z0-9])', re.IGNORECASE),
        f"ECC P-{bits} / secp{bits}r1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH")
       for rule, bits in (("ecc-p256", 256), ("ecc-p384", 384), ("ecc-p521", 521))],
+    # ... and F5 and Go in a list of groups: "dh-groups X25519MLKEM768:P256"
+    *[(rule, _Within(re.compile(r'\b(?:dh-groups?|ecdhe?-groups?|curves?|groups?|CurvePreferences)\b[^\n]*', re.IGNORECASE),
+                     re.compile(rf'(?<![\w-])(?:Curve)?P{bits}(?![\w-])')),
+       f"ECC P-{bits} / secp{bits}r1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH")
+      for rule, bits in (("ecc-p256", 256), ("ecc-p384", 384), ("ecc-p521", 521))],
     ("ecc-secp256k1", re.compile(r'(?<![A-Za-z0-9])(?:ECC_SECG_P256K1|EC_SIGN_SECP256K1(?:_SHA\d+)?)(?![A-Za-z0-9])'),
      "ECC secp256k1", "VULNERABLE", "Elliptic Curve Cryptography (ECC)", "HIGH"),
     ("ecc-ed25519", re.compile(r'(?<![A-Za-z0-9])(?:ECC_NIST_EDWARDS25519|EC_SIGN_ED25519)(?![A-Za-z0-9])'),
@@ -622,6 +649,14 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
      "Anonymous cipher suites (no server authentication)", "WEAK", "Key Exchange (no authentication)", "CRITICAL"),
     ("hmac-sha1", re.compile(r'\bhmac[-_]sha1(?:-96|-etm@openssh\.com)?(?![\w-])', re.IGNORECASE),
      "HMAC-SHA1", "WEAK", "Message Authentication (MAC)", "LOW"),
+    # Cisco's bare "sha" is SHA-1: "hash sha" and "integrity sha" in an IKE policy, "esp-sha-hmac"
+    ("hmac-sha1", re.compile(r'\b(?:esp|ah)-sha-hmac\b', re.IGNORECASE),
+     "HMAC-SHA1", "WEAK", "Message Authentication (MAC)", "LOW"),
+    ("hmac-sha1", _Within(re.compile(r'^crypto (?:isakmp policy|ikev1 policy|ikev2 (?:policy|proposal))[^\n]*(?:\n[ \t]+[^\n]*)*',
+                                     re.IGNORECASE | re.MULTILINE),
+                          re.compile(r'^[ \t]+(?:hash|integrity|prf)[ \t]+[^\n]+$', re.IGNORECASE | re.MULTILINE),
+                          re.compile(r'(?<![\w-])sha(?![\w-])', re.IGNORECASE)),
+     "HMAC-SHA1", "WEAK", "Message Authentication (MAC)", "LOW"),
     ("md5", re.compile(r'\bMD5(?:(?=with)|(?=rsa)|\b)', re.IGNORECASE),
      "MD5", "WEAK", "Hash Function", "HIGH"),
     # sha1: matches 'SHA-1', 'SHA1', 'SHA 1' (including fused forms like SHA1withRSA)
@@ -657,9 +692,10 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     ("sslv3", re.compile(r'\bSSL\s?v?3\b', re.IGNORECASE),
      "SSLv3", "WEAK", "Protocol Version", "CRITICAL"),
     # tls10: matches 'TLSv1.0' and bare 'TLSv1' (no .0 suffix -- common in NGINX ssl_protocols)
-    ("tls10", re.compile(r'\bTLS\s?v?1(?:\.0)?(?![\.\d])', re.IGNORECASE),
+    # FortiGate writes "tlsv1-1" and PAN-OS "tls1-0"; "TLSv1_2" is Java's TLS 1.2, "TLSv1_2016" AWS's old policy.
+    ("tls10", re.compile(r'\bTLS\s?v?1(?:\.0|[-_]0(?!\d))?(?![.\d]|[-_][1-3](?!\d))', re.IGNORECASE),
      "TLS 1.0", "WEAK", "Protocol Version", "CRITICAL"),
-    ("tls11", re.compile(r'\bTLS\s?v?1\.1\b', re.IGNORECASE),
+    ("tls11", re.compile(r'\bTLS\s?v?1(?:\.1\b|[-_]1(?!\d))', re.IGNORECASE),
      "TLS 1.1", "WEAK", "Protocol Version", "CRITICAL"),
     ("cbc-mode", re.compile(r'\bCBC\b', re.IGNORECASE),
      "CBC-mode cipher (non-AEAD)", "WEAK", "Cipher Mode", "MEDIUM"),
@@ -683,9 +719,15 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     # A cloud's default key: AWS KMS SYMMETRIC_DEFAULT and Google's GOOGLE_SYMMETRIC_ENCRYPTION are AES-256-GCM.
     ("aes256-gcm", re.compile(r'(?<![A-Za-z0-9_])(?:SYMMETRIC_DEFAULT|GOOGLE_SYMMETRIC_ENCRYPTION)(?![A-Za-z0-9_])'),
      "AES-256-GCM", "SAFE", "Symmetric Cipher (AEAD)", _SEV_INFO),
-    ("aes256", re.compile(r'\bAES[\s\-_]?256\b', re.IGNORECASE),
+    ("aes256-gcm", re.compile(r'\b(?:esp-)?aes-?gcm[- ]256\b|\besp-gcm 256\b', re.IGNORECASE),
+     "AES-256-GCM", "SAFE", "Symmetric Cipher (AEAD)", _SEV_INFO),
+    ("aes256", re.compile(r'\bAES[\s\-_]?256\b|(?<=\bAES-CBC-)256\b|(?<=\bAES-CTR-)256\b', re.IGNORECASE),
      "AES-256", "SAFE", "Symmetric Cipher", _SEV_INFO),
-    ("aes128", re.compile(r'\bAES[\s\-_]?128\b|\baes128gcm\d*\b', re.IGNORECASE),
+    ("aes192", re.compile(r'\bAES[\s\-_]?192\b|\baes192gcm\d*\b|(?<=\bAES-CBC-)192\b|(?<=\bAES-CTR-)192\b', re.IGNORECASE),
+     "AES-192 (quantum-safe but AES-256 preferred)", "SAFE", "Symmetric Cipher", _SEV_INFO),
+    # Cisco's "esp-aes" with no size is AES-128
+    ("aes128", re.compile(r'\bAES[\s\-_]?128\b|\baes128gcm\d*\b|(?<=\bAES-CBC-)128\b|(?<=\bAES-CTR-)128\b'
+                          r'|\b(?:esp-)?aes-?gcm[- ]128\b|\besp-aes(?![\w-])(?![ \t]+(?:128|192|256)\b)', re.IGNORECASE),
      "AES-128 (quantum-safe but AES-256 preferred)", "SAFE", "Symmetric Cipher", _SEV_INFO),
     # SSH's hybrid key exchanges, whole with their hash.
     ("pqc-hybrid-kem", re.compile(r'(?<![\w-])mlkem\d{3,4}(?:x25519|nistp(?:256|384))-sha\d{3}(?:@openssh\.com)?(?![\w-])',
@@ -721,6 +763,10 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
     ("pqc-hybrid-kem", re.compile(r'(?<![A-Za-z0-9_])ke[1-7]_mlkem(512|768|1024)(?![A-Za-z0-9_])', re.IGNORECASE),
      lambda m: f"ML-KEM-{m.group(1)} (IKEv2 additional key exchange)", "SAFE",
      "PQC Hybrid Key Exchange (NIST-selected, hybrid mode)", _SEV_INFO),
+    # FortiGate: "set addke1 36"
+    ("pqc-hybrid-kem", _Within(re.compile(r'^[ \t]*set[ \t]+addke[1-7][ \t]+[\d \t]+$', re.IGNORECASE | re.MULTILINE),
+                               re.compile(r'(?<=[ \t])(?:3[5-7]|10(?:8[0-5]|89|9[0-4]))(?!\d)')),
+     _forti_addke_namer, "SAFE", "PQC Hybrid Key Exchange (NIST-selected, hybrid mode)", _SEV_INFO),
     # Without hyphens: OpenSSL's group "MLKEM768", a cloud's "ML_KEM_768", "PQ_SIGN_ML_DSA_65"
     ("kyber", re.compile(r'(?<![A-Za-z0-9])ML_?KEM_?(512|768|1024)(?![A-Za-z0-9])', re.IGNORECASE),
      lambda m: f"ML-KEM-{m.group(1)}", "SAFE", "PQC Key Encapsulation (NIST-selected)", _SEV_INFO),
@@ -1453,9 +1499,13 @@ _SIG_MARKERS = re.compile(
     r'(?:certificate|\bcert\b|\bcrt\b|\.crt\b|\.pem\b|signature|signing|\bsign\b|sign_verify|hostkey|'
     r'host[\s_-]?key|x\.?509|public[\s_-]key|asn1 oid|keyalg|key[\s_-]?algorithm|-----begin|\bcsr\b|'
     r'default_bits|code[\s_-]?sign|authenticode|jarsigner|signtool|keyspec|\bissuer\b|\bsubject\b|leftcert|'
-    r'rightcert|authby|\bwith(?:rsa|dsa|ecdsa)|ssh-|rsa-sha2|sha\d*rsa|ecdsa-with)', re.IGNORECASE)
-_MAC_MARKERS = re.compile(r'(?:\bmacs?\b|\bhmac|integrity|\bike\s*=|\besp\s*=|proposals?\s*=|\bprf)',
-                          re.IGNORECASE)
+    r'rightcert|authby|\bwith(?:rsa|dsa|ecdsa)|ssh-|rsa-sha2|sha\d*rsa|ecdsa-with|'
+    r'\b(?:rsa|ecdsa|dsa|dss)-sig(?:natures?)?\b)', re.IGNORECASE)
+# An IPsec proposal names its parts with "-" as a TLS suite does: "aes128-sha1" there is HMAC-SHA1.
+_IPSEC_PROPOSAL = re.compile(r'\b(?:ike|esp|ah)\s*=|proposals?\s*=|^\s*set\s+proposal\b', re.IGNORECASE)
+_MAC_MARKERS = re.compile(r'(?:\bmacs?\b|\bhmac|integrity|\b(?:ike|esp|ah)\s*=|proposals?\s*=|\bprf|^\s*set\s+proposal\b|'
+                          r'\bauthentication-algorithm\b|\besp authentication\b|ike-crypto-profiles\b.*\bhash\b|'
+                          r'<(?:hash|authentication)>\s*<member>|ssh-mac-algo)', re.IGNORECASE)
 _PASSWORD_MARKERS = re.compile(
     r'(?:password_encryption|^\s*host(?:ssl|nossl|gssenc)?\s+\S+\s+\S+|^\s*local\s+\S+\s+\S+|pg_hba|'
     r'auth[_-]?method|\bpasswd\b|password)', re.IGNORECASE | re.MULTILINE)
@@ -1473,6 +1523,38 @@ _OPENSSH_REMOVE = re.compile(
     r'^\s*(?:Ciphers|MACs|KexAlgorithms|HostKeyAlgorithms|PubkeyAcceptedAlgorithms|PubkeyAcceptedKeyTypes|'
     r'CASignatureAlgorithms|HostbasedAcceptedAlgorithms|HostbasedAcceptedKeyTypes)\s+-', re.IGNORECASE)
 _DISABLE_WORDS = re.compile(r'disabledalgorithms|\bdisabled?\b|\bdeny\b|\bdenied\b|\bblacklist', re.IGNORECASE)
+
+
+def _combined_with_pqc(text: str, start: int) -> str:
+    """A firewall's or router's Diffie-Hellman group whose tunnel also does ML-KEM: "required" (both keys are always
+    used together, RFC 9370), "optional" (a peer without ML-KEM still gets the classical group alone), or ""."""
+    ls = text.rfind("\n", 0, start) + 1
+    line = text[ls:text.find("\n", start) if text.find("\n", start) != -1 else len(text)]
+    if re.match(r'\s*set\s+dhgrp\b', line, re.IGNORECASE):                              # FortiGate: edit ... next
+        s = max(text.rfind("\n    edit ", 0, start), text.rfind("edit ", 0, start))
+        e = re.compile(r'^\s*(?:next|end)\s*$', re.IGNORECASE | re.MULTILINE).search(text, start)
+        block = text[max(s, 0):e.start() if e else len(text)]
+        rounds = re.findall(r'^\s*set\s+addke[1-7]\s+([\d \t]+)$', block, re.IGNORECASE | re.MULTILINE)
+        rounds = [r.split() for r in rounds if r.split() != ["0"]]
+        return "" if not rounds else ("required" if any("0" not in r for r in rounds) else "optional")
+    if re.match(r'[ \t]+group\s', line, re.IGNORECASE):                                  # Cisco: an indented block
+        head = [m.start() for m in re.finditer(r'^\S', text[:start], re.MULTILINE)]
+        nxt = re.compile(r'^\S', re.MULTILINE).search(text, start)
+        block = text[head[-1] if head else 0:nxt.start() if nxt else len(text)]
+        m = re.search(r'^\s+pqc\s+mlkem\d+(?:\s+(optional|required))?', block, re.IGNORECASE | re.MULTILINE)
+        return "" if not m else ("required" if (m.group(1) or "").lower() == "required" else "optional")
+    return ""
+
+
+def _cisco_block(text: str, start: int) -> str:
+    """The unindented line heading the indented block `start` is in ("crypto isakmp policy 10"), or ""."""
+    ls = text.rfind("\n", 0, start) + 1
+    if text[ls:ls + 1] not in (" ", "\t"):
+        return ""
+    head = None
+    for head in re.finditer(r'^\S[^\n]*', text[:ls], re.MULTILINE):
+        pass
+    return head.group(0) if head else ""
 
 
 def _token_at(text: str, start: int, end: int) -> str:
@@ -1640,6 +1722,10 @@ def _role_of(rule_id: str, text: str, start: int, end: int, line: str) -> str:
             return "kex"
         if _IKE_HYBRID_PROPOSAL.search(_token_at(text, start, end)):
             return "hybrid-half"
+        if rule_id == "dh-group":
+            beside = _combined_with_pqc(text, start)
+            if beside:
+                return "hybrid-half" if beside == "required" else "fallback"
         return "fallback" if _HYBRID_RE.search(line) and rule_id in _FALLBACK_KEX else "kex"
     if rule_id in _SIG_RULES:
         return "sig"
@@ -1676,10 +1762,13 @@ def _role_of(rule_id: str, text: str, start: int, end: int, line: str) -> str:
         return "pk"
     if rule_id in ("md5", "sha1"):
         tok = _token_at(text, start, end)
+        code = _code_part(line)
+        if _IPSEC_PROPOSAL.search(code) or re.match(r'crypto (?:isakmp|ikev[12]|ipsec)\b', _cisco_block(text, start),
+                                                    re.IGNORECASE):
+            return "mac"
         if _SUITE_CIPHERS.search(tok) and re.search(r'(?:MD5|SHA1?)$', tok, re.IGNORECASE) and "-" in tok:
             return "suite-mac"      # "RC4-MD5": the suite's MAC; its cipher has the finding
         before = text[max(0, start - 5):start].lower()
-        code = _code_part(line)
         if before.endswith(("hmac-", "hmac_")) or _MAC_MARKERS.search(code):
             return "mac"
         if rule_id == "md5" and _PASSWORD_MARKERS.search(code):
@@ -1794,17 +1883,18 @@ def _long_lived_signer(text: str, start: int) -> Tuple[bool, bool]:
 
 # ── TLS versions an asset enables ─────────────────────────────────────────────
 _TLS_SETTING_RE = re.compile(
-    r'^[ \t]*(?P<key>ssl_protocols|SSLProtocol|tls_version|tls-version|server\.ssl\.enabled-protocols|'
+    r'^[ \t]*(?:ip[ \t]+http[ \t]+|set[ \t]+(?:[^\n]*?\bprotocol-settings[ \t]+)?)?'
+    r'(?P<key>admin-https-ssl-versions|ssl-(?:min|max)-proto-ver|ssl_protocols|SSLProtocol|tls_version|tls-version|server\.ssl\.enabled-protocols|'
     r'ssl\.enabled\.protocols|-?D?https?\.protocols|ssl-protocols|ssl-max-ver|ssl-min-ver|'
     r'ssl_max_protocol_version|ssl_min_protocol_version|MaxProtocol|MinProtocol|TLS_VERSION|tls_versions?|'
     r'min[_-]?(?:tls[_-]?)?version|max[_-]?(?:tls[_-]?)?version|ssl-default-bind-options|bind)\b'
     r'["\']?\s*[:=]?\s*(?P<val>.*)$', re.IGNORECASE | re.MULTILINE)
-_VERSION_TOKEN_RE = re.compile(r'([+\-!]?)\b(?:TLS\s?v?|VERS-TLS)(1(?:\.[0-3])?|1_[0-3])(?![\d.])|'
+_VERSION_TOKEN_RE = re.compile(r'([+\-!]?)\b(?:TLS\s?v?|VERS-TLS)(1[-_][0-3](?!\d)|1(?:\.[0-3])?)(?![\d.])|'
                                r'([+\-!]?)\ball\b', re.IGNORECASE)
 
 
 def _norm_version(v: str) -> str:
-    v = v.replace("_", ".")
+    v = v.replace("_", ".").replace("-", ".")
     return {"1": "TLSv1.0", "1.0": "TLSv1.0", "1.1": "TLSv1.1", "1.2": "TLSv1.2", "1.3": "TLSv1.3"}.get(v, "")
 
 
@@ -1823,7 +1913,7 @@ def _tls_state(text: str) -> Tuple[Optional[bool], List[str]]:
             if mx:
                 states.append(mx.group(1) == "1.3")
             continue
-        if "min" in key:
+        if re.search(r'(?<!ad)min', key):                   # a minimum; FortiGate's "admin-https-..." is a list
             continue
         toks = [(t.group(1) or t.group(3) or "", t.group(2) or "all") for t in _VERSION_TOKEN_RE.finditer(val)]
         if not toks:
@@ -1846,6 +1936,8 @@ def _tls_state(text: str) -> Tuple[Optional[bool], List[str]]:
         if on:
             enabled.extend(v for v in sorted(on) if v not in enabled)
             states.append("TLSv1.3" in on)
+    if not states and re.search(r'^(?![ \t]*[#!;]).*\bno-tlsv?1\.?3\b', text or "", re.IGNORECASE | re.MULTILINE):
+        states.append(False)                                # F5 "options { no-tlsv1.3 }", HAProxy "no-tlsv13"
     if any(states):
         return True, enabled
     if states:
