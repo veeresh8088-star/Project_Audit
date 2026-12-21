@@ -116,6 +116,11 @@
 .inv-st.WEAK{color:#d97706;background:rgba(245,158,11,.14)}
 .inv-st.SAFE{color:#10b981;background:rgba(16,185,129,.12)}
 .inv-st.INFO{color:var(--text-muted);background:rgba(148,163,184,.14)}
+.inv-ready{display:inline-block;font-size:.62rem;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.inv-ready.r-ready{color:#047857;background:rgba(16,185,129,.14)}
+.inv-ready.r-partly{color:#b45309;background:rgba(245,158,11,.16)}
+.inv-ready.r-not{color:#b91c1c;background:rgba(239,68,68,.13)}
+.inv-ready.r-unknown{color:var(--text-muted);background:rgba(148,163,184,.16)}
 .inv-table{width:100%;border-collapse:collapse;font-size:.72rem;table-layout:fixed}
 .inv-table td{overflow-wrap:anywhere}
 .inv-table .inv-mono{word-break:normal;overflow-wrap:anywhere}
@@ -312,6 +317,12 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     }
     window.invRender = render;
 
+    // An asset's PQC readiness (src/backend/vapt/pqc_readiness.py): a word, and what is done and left.
+    function readyPill(r) {
+        if (!r || !r.level) return "";
+        const cls = { "Ready": "r-ready", "Partly ready": "r-partly", "Not ready": "r-not" }[r.level] || "r-unknown";
+        return `<span class="inv-ready ${cls}" title="${esc(r.line || "")}">PQC: ${esc(r.level)}</span>`;
+    }
     function discoveryLine(a) {
         const d = a.discovery || { status: "new" };
         if (d.status === "running") {
@@ -319,7 +330,8 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                     <div class="inv-bar"><div style="width:${Math.max(3, d.progress || 0)}%"></div></div>`;
         }
         if (d.status === "done") {
-            return `<div style="font-size:.72rem;color:var(--text-main);"><b style="color:#10b981;">✓ Discovered ${esc(ago(d.finished_at))}</b>
+            return (d.readiness ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.7rem;">${readyPill(d.readiness)}<span class="inv-muted">${esc(d.readiness.line || "")}</span></div>` : "")
+                + `<div style="font-size:.72rem;color:var(--text-main);"><b style="color:#10b981;">✓ Discovered ${esc(ago(d.finished_at))}</b>
                     · ${plural(d.records || 0, "record", "records")} · ${d.vulnerable || 0} vulnerable · ${d.weak || 0} weak
                     · <button type="button" class="inv-link" data-run-lock-exempt="1" onclick="invViewRecords(${a.id})">${inv.viewAssetId === a.id ? "Hide records" : "View records"}</button></div>`
                 + ((d.notes || []).length ? `<div class="inv-muted" style="color:#d97706;">⚠ ${esc(d.notes.join(" "))}</div>` : "");
@@ -439,7 +451,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             const r = inv.records;
             html += `<div class="inv-card" id="inv-records-panel" style="border-color:#60a5fa;">
               <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;">
-                <span class="inv-h">Records pulled from ${esc(r.asset)} · ${plural((r.records || []).length, "record", "records")}</span>
+                <span class="inv-h">Records pulled from ${esc(r.asset)} · ${plural((r.records || []).length, "record", "records")} ${readyPill(r.readiness)}</span>
                 <button type="button" class="inv-link" style="font-size:.74rem;" data-run-lock-exempt="1" onclick="invViewRecords(null)">Hide</button>
               </div>
               <div id="inv-records-scroll" style="overflow-x:auto;max-height:320px;overflow-y:auto;">

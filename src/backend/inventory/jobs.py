@@ -25,6 +25,7 @@ from src.backend.inventory import records as rec
 from src.backend.inventory import secrets
 from src.backend.inventory.collectors import CollectorError, for_source
 from src.backend.inventory.profiles import profile_for
+from src.backend.vapt.pqc_readiness import readiness
 
 # session_id -> {asset_id: {"pct", "step", "discovery_id", "started_at"}}
 _active: Dict[str, Dict[int, dict]] = {}
@@ -228,7 +229,8 @@ def _run_one(session_id: str, report_id: int, asset_id: int, discovery_id: int, 
         finally:
             db.close()
         records = records[:rec.MAX_RECORDS]
-        summary_extra = {"notes": result.notes, "meta": result.meta, "files": len(evidence_ids)}
+        summary_extra = {"notes": result.notes, "meta": result.meta, "files": len(evidence_ids),
+                         "readiness": readiness(records)}
         status = "done"
     except (CollectorError, secrets.SecretUnreadable) as exc:
         error = str(exc) + (f" Fix: {exc.fix}" if getattr(exc, "fix", None) else "")
@@ -332,7 +334,10 @@ def discovery_view(d, live: Optional[dict], attached: Optional[set] = None) -> d
         written = json.loads(d.evidence_ids or "[]")
         if written and not any(i in attached for i in written):
             return {"status": "removed", "finished_at": d.finished_at.isoformat() + "Z" if d.finished_at else None}
-    return {"status": status, "progress": d.progress or 0, "error": error,
+    ready = summary.get("readiness")
+    if status == "done" and not ready:                      # discovered before readiness was kept
+        ready = readiness(json.loads(d.records_json or "[]"))
+    return {"status": status, "progress": d.progress or 0, "error": error, "readiness": ready,
             "finished_at": d.finished_at.isoformat() + "Z" if d.finished_at else None,
             "records": summary.get("records", 0), "vulnerable": summary.get("vulnerable", 0),
             "weak": summary.get("weak", 0), "safe": summary.get("safe", 0), "info": summary.get("info", 0),

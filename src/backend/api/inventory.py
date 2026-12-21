@@ -602,9 +602,11 @@ def api_records(session_id: str, asset_id: int, request: Request):
             if d is None:
                 return {"success": True, "asset": a.name, "records": [], "discovered_at": None}
             summary = json.loads(d.summary_json or "{}")
-            return {"success": True, "asset": a.name, "records": json.loads(d.records_json or "[]"),
+            records = json.loads(d.records_json or "[]")
+            from src.backend.vapt.pqc_readiness import readiness
+            return {"success": True, "asset": a.name, "records": records,
                     "discovered_at": _iso(d.finished_at), "notes": summary.get("notes", []),
-                    "meta": summary.get("meta", {})}
+                    "meta": summary.get("meta", {}), "readiness": summary.get("readiness") or readiness(records)}
     finally:
         db.close()
 
