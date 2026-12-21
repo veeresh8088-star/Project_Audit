@@ -45,6 +45,7 @@ _HEAD = {"name": "Asset name", "source": "Asset type", "type_label": "What it is
          "vendor": "Vendor / product", "model": "Model", "version": "Version",
          "account": "Account / subscription / project ID", "tenant": "Tenant ID", "region": "Region",
          "exposure": "Who can reach it (Internet-facing / Internal only)",
+         "migration": "PQC migration status (Not started / In progress / Migrated)",
          "username": "User ID", "secret": "Password / token / key"}
 _HEADER_ALIASES = {
     "source": "source", "type": "source", "asset type": "source",
@@ -61,11 +62,12 @@ _HEADER_ALIASES = {
     "secret": "secret", "api key": "secret", "key": "secret",
     "name": "name", "category": "category",
     "who can reach it": "exposure", "exposure": "exposure", "internet facing": "exposure", "reachable from": "exposure",
+    "pqc migration status": "migration", "migration status": "migration", "migration": "migration",
 }
 
 
 _ORDER = ("type_label", "url", "branch", "host", "port", "database", "path", "account", "tenant", "region",
-          "protocol", "vendor", "model", "version", "exposure")
+          "protocol", "vendor", "model", "version", "exposure", "migration")
 
 
 def _category_columns(cat_code: str) -> List[str]:
@@ -118,12 +120,27 @@ def _words() -> Dict[str, str]:
         "message broker": "middleware", "active directory": "directory", "ad": "directory", "ldap": "directory",
         "sso": "directory", "idp": "directory", "jenkins": "cicd", "ci cd": "cicd", "gitlab ci": "cicd",
         "azure pipelines": "cicd", "saas": "saas", "third party": "external_link", "partner": "external_link",
-        "k8s": "kubernetes", "kubernetes": "kubernetes", "openshift": "kubernetes", "aks": "kubernetes",
-        "eks": "kubernetes", "gke": "kubernetes", "harbor": "container_registry", "registry": "container_registry",
+        "k8s": "kubernetes", "kubernetes": "kubernetes", "openshift": "kubernetes", "aks": "managed_kubernetes",
+        "eks": "managed_kubernetes", "gke": "managed_kubernetes", "istio": "service_mesh", "linkerd": "service_mesh",
+        "service mesh": "service_mesh", "docker image": "container_image", "image": "container_image",
+        "cloudhsm": "aws_kms", "aws cloudhsm": "aws_kms", "aws kms": "aws_kms", "key vault": "azure_key_vault",
+        "azure key vault": "azure_key_vault", "managed hsm": "azure_key_vault", "cloud kms": "gcp_kms",
+        "google kms": "gcp_kms", "gcp kms": "gcp_kms", "thales": "hsm", "luna": "hsm", "entrust": "hsm",
+        "nshield": "hsm", "utimaco": "hsm", "payment hsm": "hsm", "ciphertrust": "other_hsm_pki",
+        "microservice": "microservice", "sdk": "crypto_library", "crypto library": "crypto_library",
+        "library": "crypto_library", "openssl": "crypto_library", "bouncy castle": "crypto_library",
+        "openstack": "private_cloud", "private cloud": "private_cloud", "vcenter": "private_cloud",
+        "hybrid": "hybrid_cloud", "hybrid cloud": "hybrid_cloud", "on prem": "on_premises", "on premises": "on_premises",
+        "data centre": "on_premises", "data center": "on_premises", "dc": "on_premises",
+        "mobile device": "mobile_device", "android": "mobile_device", "ios": "mobile_device", "iphone": "mobile_device",
+        "vpn client": "vpn_client", "anyconnect": "vpn_client", "globalprotect": "vpn_client", "harbor": "container_registry", "registry": "container_registry",
         "docker registry": "container_registry", "nas": "nas", "file server": "nas", "san": "san", "storage array": "san",
         "s3": "object_storage", "minio": "object_storage", "backup": "backup", "veeam": "backup",
         "laptop": "laptop", "desktop": "laptop", "workstation": "laptop", "atm": "other_endpoint",
-        "pos": "other_endpoint", "kiosk": "other_endpoint", "iot": "other_endpoint",
+        "pos": "other_endpoint", "kiosk": "other_endpoint", "other endpoint atm pos kiosk iot": "other_endpoint",
+        "iot": "iot_device", "iot device": "iot_device", "camera": "iot_device", "ip camera": "iot_device",
+        "sensor": "iot_device", "ot": "ot_scada", "scada": "ot_scada", "plc": "ot_scada", "ics": "ot_scada",
+        "hmi": "ot_scada", "firmware": "embedded_firmware", "embedded": "embedded_firmware",
         "other": "other",
     })
     return out
@@ -149,8 +166,11 @@ def category_code(word) -> str:
             return code
     return {"code": "source_code", "repository": "source_code", "db": "database", "device": "network",
             "network": "network", "server": "server", "cloud": "cloud", "web": "web", "application": "application",
-            "app": "application", "digital channel": "application", "container": "container",
-            "kubernetes": "container", "storage": "storage", "backup": "storage", "endpoint": "endpoint"}.get(k, "")
+            "app": "application", "digital channel": "application", "application digital channel": "application",
+            "api": "application", "container": "container", "kubernetes": "container", "container kubernetes": "container",
+            "orchestration": "container", "storage": "storage", "backup": "storage", "endpoint": "endpoint",
+            "client device": "endpoint", "hsm": "hsm_pki", "kms": "hsm_pki", "pki": "hsm_pki", "hsm kms pki": "hsm_pki",
+            "iot": "iot", "ot": "iot", "embedded": "iot", "iot ot": "iot"}.get(k, "")
 
 
 def sheet_name(label: str) -> str:
@@ -161,7 +181,8 @@ def sheet_name(label: str) -> str:
 def _other_of(category: str) -> str:
     return {"source_code": "other_code", "database": "other_db", "web": "other_web", "network": "other_network",
             "crypto": "other_crypto", "server": "other_server", "cloud": "other_cloud", "application": "other_app",
-            "container": "other_container", "storage": "other_storage", "endpoint": "other_endpoint"}.get(category, "other")
+            "container": "other_container", "storage": "other_storage", "endpoint": "other_endpoint",
+            "hsm_pki": "other_hsm_pki", "iot": "other_iot"}.get(category, "other")
 
 
 # ── The template ─────────────────────────────────────────────────────────────
@@ -199,8 +220,12 @@ _EXAMPLES = {
     "network": {"name": "example: dc-perimeter-fw (delete this row)", "source": "Firewall", "host": "10.0.0.1",
                 "port": 22, "protocol": "SSH", "vendor": "Fortinet", "model": "FortiGate 600E",
                 "version": "7.2.8", "username": "ro_audit"},
-    "crypto": {"name": "example: payments-hsm (delete this row)", "source": "Hardware security module (HSM)",
-               "host": "hsm01.example.local", "vendor": "Thales", "model": "Luna 7"},
+    "crypto": {"name": "example: app-vault (delete this row)", "source": "Secrets vault",
+               "url": "https://vault.example.local:8200", "vendor": "HashiCorp Vault"},
+    "hsm_pki": {"name": "example: payments-hsm (delete this row)", "source": "Hardware security module (HSM)",
+                "host": "hsm01.example.local", "vendor": "Thales", "model": "Luna 7", "migration": "Not started"},
+    "iot": {"name": "example: plant-plc-07 (delete this row)", "source": "OT / SCADA / PLC", "host": "10.30.0.7",
+            "vendor": "Siemens", "model": "S7-1500", "exposure": "Internal only"},
     "server": {"name": "example: app01 (delete this row)", "source": "Linux / Unix server",
                "host": "app01.example.local", "port": 22, "version": "RHEL 9.4", "username": "svc_audit"},
     "cloud": {"name": "example: prod-aws (delete this row)", "source": "Amazon Web Services (AWS)",
@@ -211,7 +236,7 @@ _EXAMPLES = {
                   "url": "https://k8s.example.local:6443", "exposure": "Internal only"},
     "storage": {"name": "example: dc-nas (delete this row)", "source": "NAS / file storage", "host": "10.0.3.20",
                 "port": 443, "vendor": "NetApp", "exposure": "Internal only"},
-    "endpoint": {"name": "example: branch-atm-0421 (delete this row)", "source": "Other endpoint (ATM, POS, kiosk, IoT)",
+    "endpoint": {"name": "example: branch-atm-0421 (delete this row)", "source": "Other endpoint (ATM, POS, kiosk)",
                  "type_label": "ATM", "host": "10.8.4.21", "exposure": "Internal only"},
     "other": {"name": "example: scada-gateway (delete this row)", "source": "Any other asset",
               "type_label": "SCADA gateway", "host": "10.20.0.7", "vendor": "Siemens"},

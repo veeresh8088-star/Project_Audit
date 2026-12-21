@@ -298,8 +298,21 @@ def cert_dump(cert) -> str:
 
 
 def cert_names(cert) -> str:
-    """Subject and issuer, for a comment line (never a judged line)."""
-    return f"subject {_subject(cert.subject)}, issuer {_subject(cert.issuer)}"
+    """Subject, issuer, serial number and expiry, for a comment line (never a judged line: a
+    serial's hex digits or a name such as "CN=rsa-gw" would read as algorithms). The CBOM
+    (vapt/pqc_cbom.py) reads them back from the finding's "Found at" line."""
+    out = f"subject {_subject(cert.subject)}, issuer {_subject(cert.issuer)}"
+    try:
+        out += f", serial {cert.serial_number:X}"
+    except Exception:
+        pass
+    try:
+        na = cert.not_valid_after_utc
+    except AttributeError:
+        na = getattr(cert, "not_valid_after", None)
+    if na is not None:
+        out += f", expires {na:%Y-%m-%d}"
+    return out
 
 
 def cert_what(cert) -> str:

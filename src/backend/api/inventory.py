@@ -252,6 +252,11 @@ def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
                 if v is None:
                     raise HTTPException(status_code=400, detail=(
                         "Who can reach it: pick Internet-facing or Internal only, or leave it empty."))
+            if k == "migration" and v:
+                v = asset_types.migration_word(v)
+                if v is None:
+                    raise HTTPException(status_code=400, detail=(
+                        "PQC migration status: pick Not started, In progress or Migrated, or leave it empty."))
             need(k, v)
             if v:
                 details[k] = v
@@ -611,6 +616,52 @@ def api_records(session_id: str, asset_id: int, request: Request):
         db.close()
 
 
+# ── Crypto inventory (CBOM) ───────────────────────────────────────────────────
+
+def _cbom_rows(db, report, session_id: str):
+    """The session's crypto inventory: its PQC findings, read back by vapt/pqc_cbom.py."""
+    from sqlalchemy import inspect as _sa_inspect
+    from src.database.db import Finding
+    from src.backend.vapt import pqc_cbom
+    fs = []
+    cols = [c.key for c in _sa_inspect(Finding).mapper.column_attrs]
+    for f in db.query(Finding).filter(Finding.report_id == report.id).all():
+        d = {k: getattr(f, k) for k in cols}
+        if str(d.get("status") or "").strip().lower() in ("rejected", "deleted", "false positive"):
+            continue
+        fs.append(d)
+    return pqc_cbom.rows(fs, pqc_cbom.inventory_assets(db, session_id))
+
+
+@router.get("/cbom")
+def api_cbom(session_id: str, request: Request, format: str = "table"):
+    """table: the rows and their columns; cyclonedx: a CycloneDX 1.6 CBOM file; csv: the table as CSV."""
+    from src.backend.vapt import pqc_cbom
+    user = _auth(request)
+    fmt = (format or "table").strip().lower()
+    if fmt not in ("table", "cyclonedx", "csv"):
+        raise HTTPException(status_code=400, detail="format is table, cyclonedx or csv.")
+    db = SessionLocal()
+    try:
+        with force_master():
+            report = _session_report(db, session_id, user)
+            rows = _cbom_rows(db, report, session_id)
+            title = report.framework or "PQC Readiness Assessment"
+    finally:
+        db.close()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    base = f"cbom_{re.sub(r'[^A-Za-z0-9_-]+', '_', session_id)[:40]}_{stamp}"
+    if fmt == "cyclonedx":
+        body = json.dumps(pqc_cbom.cyclonedx(rows, title, session_id), indent=2)
+        return Response(content=body, media_type="application/vnd.cyclonedx+json",
+                        headers={"Content-Disposition": f'attachment; filename="{base}.cdx.json"'})
+    if fmt == "csv":
+        return Response(content="\ufeff" + pqc_cbom.csv_text(rows), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{base}.csv"'})
+    return {"success": True, "columns": [{"key": k, "label": l} for k, l in pqc_cbom.COLUMNS],
+            "rows": pqc_cbom.public_rows(rows), "assets": len({r["asset"] for r in rows})}
+
+
 # ── Schedule ──────────────────────────────────────────────────────────────────
 
 def _schedule_view(sch) -> dict:
@@ -878,6 +929,7 @@ class ImportRowIn(BaseModel):
     account: Optional[str] = Field(None, max_length=200)
     tenant: Optional[str] = Field(None, max_length=200)
     exposure: Optional[str] = Field(None, max_length=40)
+    migration: Optional[str] = Field(None, max_length=40)
     secret: Optional[str] = Field(None, max_length=8192)       # blank keeps what the row has
 
 

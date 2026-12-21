@@ -465,6 +465,13 @@ def _gcp_collect(asset: dict, secret: str, out: Collected, lines: List[tuple], p
 from src.backend.vapt.pqc_evidence import _cloud_lines  # noqa: E402  (one converter for uploads and the API)
 
 _PROVIDERS = {"aws": _aws_collect, "azure": _azure_collect, "gcp": _gcp_collect}
+# A cloud key service added as its own asset (HSM / KMS / PKI) is read through its cloud's API.
+_PROVIDER_OF = {"aws_kms": "aws", "azure_key_vault": "azure", "gcp_kms": "gcp"}
+
+
+def _as_provider(asset: dict) -> dict:
+    t = asset.get("type") or ""
+    return dict(asset, type=_PROVIDER_OF.get(t, t))
 
 
 def _need(asset: dict, secret: str) -> None:
@@ -486,6 +493,7 @@ def _gather(asset: dict, secret: str, progress) -> tuple:
 
 
 def test_connection(asset: dict, secret: str) -> str:
+    asset = _as_provider(asset)
     _need(asset, secret)
     code = asset["type"]
     if code == "aws":
@@ -500,12 +508,15 @@ def test_connection(asset: dict, secret: str) -> str:
 
 def collect(asset: dict, secret: str, profile: str, progress) -> Collected:
     from cryptography import x509
+    from src.backend.inventory import asset_types
+    category = asset_types.scan_category(asset.get("type") or "")
+    asset = _as_provider(asset)
     out, lines, label = _gather(asset, secret, progress)
     out.meta["account"] = label
     progress(92, "Writing the evidence")
     doc = Doc(filename=f"realtime_a{asset.get('id') or 0}_{rec.slug(asset.get('name') or label)}_cloud.conf",
               header=header(asset, label, label, asset.get("username") or "", profile),
-              asset={"category": "Cloud", "platform": asset.get("type"), "name": asset.get("name") or label})
+              asset={"category": category, "platform": asset.get("type"), "name": asset.get("name") or label})
     from .github import _key_items
     for kind, text, where in lines:
         if kind == "certificate-der":

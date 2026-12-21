@@ -24,10 +24,12 @@ _WERE_LATER = ("bitbucket", "git", "svn")
 
 
 def ensure_catalog(db) -> None:
-    """Adds any missing category or source row. Existing rows keep their labels;
-    categories and sources follow the list's order, and the three once listed as
-    "later" are turned on."""
-    from src.database.db import InventoryCategory, InventorySource
+    """Brings the rows in line with asset_types: adds a missing category or source, gives
+    categories the list's labels and order (2026-12-21: "Application / API", "Endpoint /
+    Client Device", "Container / Orchestration"), moves a source whose category changed
+    (HSM, KMS and CA to "HSM / KMS / PKI Infrastructure") and its saved assets with it,
+    renames a source whose label changed, and turns on the three once listed as "later"."""
+    from src.database.db import InventoryCategory, InventorySource, InventoryAsset
     changed = False
     cats: Dict[str, InventoryCategory] = {c.code: c for c in db.query(InventoryCategory).all()}
     for code, label, cbom_field, order in CATEGORIES:
@@ -36,11 +38,26 @@ def ensure_catalog(db) -> None:
             db.add(row)
             cats[code] = row
             changed = True
-        elif cats[code].sort_order != order:
-            cats[code].sort_order = order               # "Other" stays last as categories are added
+            continue
+        row = cats[code]
+        if (row.sort_order, row.label, row.cbom_field) != (order, label, cbom_field):
+            row.sort_order, row.label, row.cbom_field = order, label, cbom_field   # "Other" stays last
             changed = True
     if changed:
         db.flush()
+    for s in db.query(InventorySource).all():
+        want = asset_types.spec(s.code)
+        if not want:
+            continue
+        cat = cats.get(want["category"])
+        if cat is not None and s.category_id != cat.id:
+            db.query(InventoryAsset).filter(InventoryAsset.source_id == s.id).update(
+                {InventoryAsset.category_id: cat.id}, synchronize_session=False)
+            s.category_id = cat.id
+            changed = True
+        if s.label != want["label"]:
+            s.label = want["label"]
+            changed = True
     rows = {s.code: s for s in db.query(InventorySource).all()}
     for code in _WERE_LATER:
         if code in rows and not rows[code].enabled:

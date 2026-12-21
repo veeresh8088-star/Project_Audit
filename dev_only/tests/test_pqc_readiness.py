@@ -60,5 +60,6 @@ def test_the_reports_list_every_asset_least_ready_first():
          "severity": "HIGH"},
     ]
     rows = export._pqc_readiness_rows(findings)
-    assert [(a, lvl) for a, _c, lvl, _l in rows] == [("db", "Not ready"), ("web", "Partly ready")]
+    assert [(a, lvl) for a, _c, lvl, _l, _m in rows] == [("db", "Not ready"), ("web", "Partly ready")]
+    assert {m for *_x, m in rows} == {"Not recorded"}         # uploaded, not from the inventory
     assert rows[0][1] == "Database"
