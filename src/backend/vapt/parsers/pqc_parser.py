@@ -1687,6 +1687,18 @@ def _declared_asset(content: str) -> Dict[str, str]:
     return {k.strip(): v.strip() for k, _, v in parts if k.strip()}
 
 
+def _asset_sections(content: str) -> List[str]:
+    """The content split by its "# @asset" lines, sections of the same asset joined; [content] for one asset."""
+    marks = list(_DECLARED_ASSET_RE.finditer(content))
+    if len({m.group(0) for m in marks}) < 2:
+        return [content]
+    by: Dict[str, List[str]] = {}
+    for n, m in enumerate(marks):
+        end = marks[n + 1].start() if n + 1 < len(marks) else len(content)
+        by.setdefault(m.group(0), []).append(content[m.start():end])
+    return ["\n\n\n".join(parts) for parts in by.values()]
+
+
 def _provenance(content: str, start: int) -> str:
     """The "# @ " line heading the paragraph a match is in, without its marker."""
     para = content.rfind("\n\n", 0, start)
@@ -2228,6 +2240,19 @@ class PQCParser(BaseParser):
 
         if not content:
             return [], []
+
+        # A file that declares several assets (a scanner report of many hosts, made into
+        # evidence by vapt/pqc_evidence.py) is read one asset at a time: only the first
+        # "# @asset" line is read below, so every host became the first. Sections that
+        # declare the same asset are read together (one finding per algorithm per asset).
+        groups = _asset_sections(content)
+        if len(groups) > 1:
+            found, info = [], []
+            for section in groups:
+                f, i = self.parse(filename, section)
+                found += f
+                info += i
+            return found, info
 
         from src.backend.vapt import pqc_fixes
 

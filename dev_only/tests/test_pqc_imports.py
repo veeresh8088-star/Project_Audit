@@ -75,3 +75,16 @@ def test_nessus_and_qualys_csv_exports():
     text = to_evidence("q.csv", qualys)
     v = {x["name"]: x["status"] for x in judge("q.csv", text)}
     assert v["3DES / Triple DES"] == "WEAK" and "TLS 1.0" not in v and "Qualys" in text
+
+
+def test_each_host_of_a_report_is_its_own_asset():
+    from src.backend.vapt.parsers.pqc_parser import PQCParser
+    text = to_evidence("bank-web.nessus", open(os.path.join(FIX, "bank-web.nessus"), "rb").read())
+    found, info = PQCParser().parse("bank-web.nessus", text)
+    by = {}
+    for f in found + info:
+        by.setdefault(f.asset_name, set()).add(f.title.split(": ", 1)[-1])
+    assert set(by) == {"10.50.1.10", "10.50.1.20"}
+    assert any("mlkem768x25519" in t for t in by["10.50.1.20"])                  # the SSH host's, not the web's
+    assert not any("mlkem768x25519" in t for t in by["10.50.1.10"])
+    assert any("Diffie-Hellman 1024" in t for t in by["10.50.1.10"])
