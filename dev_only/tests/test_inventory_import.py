@@ -124,7 +124,7 @@ def test_template_has_a_sheet_per_category_with_dropdowns(env):
     ref = {row[1]: row for row in wb["Asset types"].iter_rows(min_row=2, values_only=True)}
     from src.backend.inventory import asset_types
     assert len(ref) == len(asset_types.TYPES)
-    assert ref["GitHub"][2].startswith("Yes, by its API") and ref["Firewall"][2] == "Yes, from the network, no login needed"
+    assert ref["GitHub"][2].startswith("Yes, by its API") and ref["Firewall"][2] == "Yes, from the network, no login needed; a login reads more"
     assert ref["PostgreSQL"][2].endswith("a login reads more") and ref["Amazon Web Services (AWS)"][2].startswith("No")
     assert "Management IP / hostname *" in ref["Firewall"][3] and "read-only administrator" in ref["Firewall"][4]
 
