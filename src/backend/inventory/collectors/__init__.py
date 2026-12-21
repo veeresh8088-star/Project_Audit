@@ -27,9 +27,9 @@ for _code in ("linux_server", "other_server", "laptop", "web_server", "app_serve
               "other_network", "nas", "san", "backup", "other_storage"):
     LOGIN_READERS[_code] = "ssh_host"
 # read by their login reader alone (no network part)
-LOGIN_ONLY = {"github": "github"}
+LOGIN_ONLY = {"github": "github", "aws": "cloud", "azure": "cloud", "gcp": "cloud"}
 # no address to read from the network, and no reader yet
-NO_READER = {"aws", "azure", "gcp", "other_cloud"}
+NO_READER = {"other_cloud"}
 
 
 def for_source(code: str):

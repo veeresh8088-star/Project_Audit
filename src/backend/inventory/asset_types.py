@@ -69,6 +69,10 @@ LOGINS = {
     "password": {"user": "User ID (service account)", "secret": "Password", "mfa": True},
     "ssh": {"user": "User ID (read-only)", "secret": "Password or SSH private key", "mfa": True},
     "api": {"user": None, "secret": "API key / token", "mfa": False},
+    # Cloud API identities: keys and secrets of a machine identity, which no MFA prompt guards.
+    "aws_key": {"user": "Access key ID", "secret": "Secret access key", "mfa": False},
+    "azure_sp": {"user": "Client (application) ID", "secret": "Client secret", "mfa": False},
+    "gcp_json": {"user": None, "secret": "Service-account JSON key", "mfa": False},
     "none": {"user": None, "secret": None, "mfa": False},
 }
 
@@ -222,15 +226,15 @@ TYPES: List[tuple] = [
       F("version", "OS and version", False, ""), F("path", "Config path (optional)", False, "")],
      "A read-only login, MFA disabled."),
     # Cloud accounts
-    ("cloud", "aws", "Amazon Web Services (AWS)", None, "password",
+    ("cloud", "aws", "Amazon Web Services (AWS)", None, "aws_key",
      [F("account", "Account ID", True, "123456789012"), F("region", "Region(s)", False, "e.g. ap-south-1")],
      "An IAM user or role with read-only access to KMS, ACM and load balancer TLS policies (for example the "
      "SecurityAudit managed policy). User ID = access key ID, password = secret access key."),
-    ("cloud", "azure", "Microsoft Azure", None, "password",
-     [F("account", "Subscription ID", True, ""), F("tenant", "Tenant ID", False, "")],
+    ("cloud", "azure", "Microsoft Azure", None, "azure_sp",
+     [F("account", "Subscription ID", True, ""), F("tenant", "Tenant ID", True, "")],
      "A service principal with the Reader role (and Key Vault Reader for vault keys). User ID = client ID, "
      "password = client secret."),
-    ("cloud", "gcp", "Google Cloud (GCP)", None, "api",
+    ("cloud", "gcp", "Google Cloud (GCP)", None, "gcp_json",
      [F("account", "Project ID", True, ""), F("region", "Region(s)", False, "")],
      "A service account with the Viewer role (or Cloud KMS Viewer for keys): paste its JSON key."),
     ("cloud", "other_cloud", "Other cloud", None, "password",

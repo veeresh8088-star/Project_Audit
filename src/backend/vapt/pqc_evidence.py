@@ -293,7 +293,7 @@ def _cloud_lines(doc) -> List[str]:
         # Azure Key Vault (az keyvault key show / list)
         key = d.get("key") if isinstance(d.get("key"), dict) else (d if "kty" in d else None)
         if key and isinstance(key.get("kty"), str):
-            kid = str(key.get("kid") or d.get("kid") or name).rstrip("/").split("/keys/")[-1][:60]
+            kid = str(key.get("kid") or d.get("kid") or name).rstrip("/").split("/keys/")[-1].split("/")[0][:60]
             size = key.get("keySize") or (len(base64.urlsafe_b64decode(key["n"] + "==")) * 8 if key.get("n") else "")
             crv = key.get("crv") or ""
             kty = key["kty"].replace("-HSM", "")
@@ -311,7 +311,7 @@ def _cloud_lines(doc) -> List[str]:
 
 def _spec_words(spec: str) -> str:
     s = spec.upper()
-    m = re.match(r"(?:RSA_?)(\d{4})", s)
+    m = re.match(r"(?:RSA[_-]?)(\d{4})", s)          # RSA_2048 (API), RSA-2048 (console)
     if m:
         return f"RSA {m.group(1)}-bit"
     m = re.search(r"P_?(\d{3})|PRIME(\d{3})V1|SECP(\d{3})", s)

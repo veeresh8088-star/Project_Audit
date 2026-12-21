@@ -40,7 +40,8 @@ def test_the_catalog_offers_every_category_and_what_each_type_needs(env):
     assert by["github"]["reader"] and by["postgresql"]["reader"] and by["mssql"]["reader"]
     fw = by["firewall"]
     assert fw["reader"] is True and fw["network"] is True and fw["enabled"] is True     # read from the network
-    assert by["aws"]["reader"] is False and by["github"]["network"] is False
+    assert by["other_cloud"]["reader"] is False and by["github"]["network"] is False
+    assert by["aws"]["reader"] is True and by["aws"]["network"] is False             # read by its API
     assert [f["key"] for f in fw["fields"]][:2] == ["host", "port"] and fw["fields"][0]["required"]
     assert fw["user_label"] and "SSH private key" in fw["secret_label"] and "read-only" in fw["need"]
     assert "pg_monitor" in by["postgresql"]["need"]
@@ -73,7 +74,8 @@ def test_a_firewall_is_saved_with_its_path_and_details(env):
     assert json.loads(row.details_json) == FIREWALL["details"] and row.path == "/config/running"
 
 
-AWS = {"name": "prod-aws", "source": "aws", "details": {"account": "123456789012"}}
+# A type with no reader yet: an "Other cloud" (AWS, Azure and GCP are read by their APIs).
+AWS = {"name": "oci-prod", "source": "other_cloud", "type_label": "Oracle Cloud", "details": {"account": "tenancy-1"}}
 
 
 def test_a_type_without_a_reader_has_nothing_to_test_and_is_not_discovered(env):
@@ -217,7 +219,7 @@ def test_excel_takes_every_category_and_an_unlisted_type(env, monkeypatch):
     assert rows["prod-aws"]["state"] == "ready" and rows["prod-aws"]["location"] == "account 123456789012 · ap-south-1"
     assert rows["plant-gw"]["state"] == "ready"
     ids = [r["id"] for r in v.json()["rows"] if r["state"] == "ready"]
-    monkeypatch.setattr(inv_api, "for_source", lambda code: None if code == "aws" else _Net)
+    monkeypatch.setattr(inv_api, "for_source", lambda code: None if code == "aws" else _Net)    # as if it had none
     t = env["client"].post("/api/inventory/import/test", json={"token": v.json()["token"], "ids": ids}).json()
     assert t["tested"] == {"ok": len(ids) - 1, "failed": 0, "no_reader": 1}           # AWS: no reader yet
     # No login given: no MFA tick needed.

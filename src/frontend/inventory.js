@@ -708,7 +708,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
               ${src.secret_label ? `<div class="inv-grid2">
                 ${src.user_label ? `<label>${esc(src.user_label)}<input type="text" id="inv-f-user" value="${esc(f.username)}" autocomplete="off" placeholder="svc_pqc_audit"></label>` : ""}
                 <label class="${src.user_label ? "" : "wide"}">${esc(src.secret_label || "Password")}${f.has_secret ? " (stored; blank keeps it)" : ""}
-                  ${src.secret_label && /key/i.test(src.secret_label) && !/API/.test(src.secret_label)
+                  ${src.secret_label && /private key|JSON key/i.test(src.secret_label)
                     ? `<textarea id="inv-f-secret" rows="2" autocomplete="off" spellcheck="false" style="font-family:monospace;font-size:.72rem;-webkit-text-security:disc;" placeholder="${f.has_secret ? "••••••••" : ""}"></textarea>`
                     : `<input type="password" id="inv-f-secret" autocomplete="new-password" placeholder="${f.has_secret ? "••••••••" : (src.login === "token" ? "blank for a public repository" : (src.network ? "optional" : ""))}">`}</label></div>` : ""}
               ${mfaBox ? `<label style="flex-direction:row;align-items:flex-start;gap:10px;font-weight:500;color:var(--text-main);cursor:pointer;">
