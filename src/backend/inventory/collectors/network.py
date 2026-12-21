@@ -398,7 +398,8 @@ def _read_port(f: Found, host: str, asset: dict, own: bool, say) -> Tuple[List[I
                 return tls_items(r), "tls", "", [f"Port {f.port} (TLS): {n}" for n in r.notes]
             except ProbeError:
                 pass
-        if said.startswith("HTTP/"):
+        # MongoDB answers bytes it cannot read with an HTTP reply ("... MongoDB over HTTP"): its own port keeps its name.
+        if said.startswith("HTTP/") and not product:
             return [plain_item("The web service (HTTP)", f.port, f"answered a plain HTTP request ({said})")], "tls", said, []
         if exc.kind == "starttls" and f.starttls == "mysql" and "refused the connection" in str(exc):
             return [], "", "", [f"Port {f.port}: {exc} Ask the DBA to allow this appliance's address."]

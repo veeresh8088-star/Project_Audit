@@ -659,8 +659,10 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
      "HMAC-SHA1", "WEAK", "Message Authentication (MAC)", "LOW"),
     ("md5", re.compile(r'\bMD5(?:(?=with)|(?=rsa)|\b)', re.IGNORECASE),
      "MD5", "WEAK", "Hash Function", "HIGH"),
-    # sha1: matches 'SHA-1', 'SHA1', 'SHA 1' (including fused forms like SHA1withRSA)
-    ("sha1", re.compile(r'\bSHA[\s\-_]?1(?:(?=with)|(?=rsa)|(?=dsa)|(?=ecdsa)|\b)', re.IGNORECASE),
+    # sha1: matches 'SHA-1', 'SHA1', 'SHA 1' (including fused forms like SHA1withRSA), and MySQL's
+    # mysql_native_password, which stores SHA1(SHA1(password)) (removed in MySQL 9.0)
+    ("sha1", re.compile(r'\bSHA[\s\-_]?1(?:(?=with)|(?=rsa)|(?=dsa)|(?=ecdsa)|\b)|\bmysql_native_password\b',
+                        re.IGNORECASE),
      "SHA-1", "WEAK", "Hash Function", "HIGH"),
     # "DES-CBC3-SHA" is OpenSSL's name for a 3DES suite; "\bDES\b" read it as
     # single DES (and CRITICAL).
@@ -1534,7 +1536,8 @@ _SUITE_KEX_PREFIX = ("ECDHE", "DHE", "ECDH", "DH", "RSA", "PSK", "SRP", "EDH", "
 _OPENSSH_REMOVE = re.compile(
     r'^\s*(?:Ciphers|MACs|KexAlgorithms|HostKeyAlgorithms|PubkeyAcceptedAlgorithms|PubkeyAcceptedKeyTypes|'
     r'CASignatureAlgorithms|HostbasedAcceptedAlgorithms|HostbasedAcceptedKeyTypes)\s+-', re.IGNORECASE)
-_DISABLE_WORDS = re.compile(r'disabledalgorithms|\bdisabled?\b|\bdeny\b|\bdenied\b|\bblacklist', re.IGNORECASE)
+# MongoDB's net.tls.disabledProtocols / --tlsDisabledProtocols lists what is turned OFF.
+_DISABLE_WORDS = re.compile(r'disabled(?:algorithms|protocols|ciphers)|\bdisabled?\b|\bdeny\b|\bdenied\b|\bblacklist', re.IGNORECASE)
 
 
 def _combined_with_pqc(text: str, start: int) -> str:
@@ -1634,7 +1637,7 @@ def _is_negated(rule_id: str, text: str, start: int, line: str) -> bool:
     """The evidence turns the algorithm OFF: "!MD5" and "-RC4" in a cipher
     string, "-TLSv1" in Apache's SSLProtocol, "-VERS-TLS1.0" in a GnuTLS
     priority string, "no-sslv3" in HAProxy, a "-" list in sshd_config, Java's
-    disabledAlgorithms, a Schannel key set to Enabled=0."""
+    disabledAlgorithms, MongoDB's disabledProtocols, a Schannel key set to Enabled=0."""
     if rule_id == "no-tls":
         return False                                        # the setting is about turning TLS off
     before = text[max(0, start - 3):start]

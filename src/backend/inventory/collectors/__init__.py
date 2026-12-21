@@ -18,7 +18,8 @@ import importlib
 from .base import CollectorError, Collected  # noqa: F401
 
 # type code -> the module that signs in and reads more than the network shows
-LOGIN_READERS = {"postgresql": "postgres", "mssql": "mssql"}
+LOGIN_READERS = {"postgresql": "postgres", "mssql": "mssql", "mysql": "mysql", "mariadb": "mysql",
+                 "redis": "redis_db", "mongodb": "mongodb"}
 # Servers and devices read over SSH (ssh_host.py): their files, or a device's "show" commands.
 for _code in ("linux_server", "other_server", "laptop", "web_server", "app_server", "mail_server", "other_web",
               "payment_system", "middleware", "directory", "cicd", "other_app", "other_container", "other_endpoint",
