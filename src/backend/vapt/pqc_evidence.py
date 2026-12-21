@@ -12,6 +12,10 @@ text it reads well, or are read by a VAPT reader instead:
                          -> the same lines the appliance writes when it reads the
                             service itself (inventory/collectors/network.py), so an
                             upload and a live reading give the same findings
+  vulnerability scans    Tenable Nessus (.nessus, CSV), Qualys (scan / asset data XML, CSV)
+                         -> only their crypto checks, and only what the tool saw on the host
+  CBOM                   CycloneDX 1.6 with cryptoProperties (AgileSec, IBM sonar-cryptography,
+                         cbomkit ...) -> each algorithm, certificate, key and protocol
   cloud key exports      AWS (kms describe-key, acm describe-certificate,
                          elbv2 describe-ssl-policies), Azure (az keyvault key
                          list/show), GCP (gcloud kms keys list --format=json)
@@ -347,6 +351,179 @@ def _gcp_words(alg: str) -> str:
 
 # ── Writing what was read ─────────────────────────────────────────────────────
 
+# ── Vulnerability scanners: Tenable Nessus, Qualys ────────────────────────────
+# Only their crypto checks are kept (ciphers, protocol versions, certificates, SSH,
+# Diffie-Hellman, IKE), and of those only the scanner's own output: what it saw on
+# the host. Its description and advice are about the check, not the host.
+
+_CRYPTO_CHECK = re.compile(r"\b(?:SSL|TLS|SSH|ciphers?|certificates?|Diffie|DHE?|IKE|IPsec|crypt\w*|RC4|3DES|DES|SWEET32|"
+                           r"POODLE|Logjam|FREAK|BEAST|DROWN|SLOTH|key exchange|MAC algorithms?|signature|hash\w*|"
+                           r"X\.509|HTTPS|STARTTLS|Kerberos|NTLM|RDP)\b", re.I)
+# Lines that say something is NOT there, and fingerprints (a hash OF a certificate is not a use of that hash).
+_NOT_THERE = re.compile(r"\b(?:not (?:supported|enabled|offered|accepted|allowed|available)|is disabled|are disabled|"
+                        r"protocol is disabled)\b|fingerprint|^\s*(?:[0-9A-F]{2}[: ]){8,}", re.I)
+
+
+def _scanner_output(text: str) -> str:
+    out = [ln.rstrip() for ln in (text or "").replace("\r", "").splitlines() if not _NOT_THERE.search(ln)]
+    text = "\n".join(ln for ln in out if ln.strip()).strip()
+    # The tools' own wording, as the scanner reads it (the scanner itself is not changed for them):
+    # Nessus 83875 "Diffie-Hellman MODP size (bits) : 1024"; OpenSSL-internal suite names "TLS1_CK_DHE_..."
+    text = re.sub(r"Diffie-Hellman MODP size \(bits\)\s*:\s*(\d{3,5})", r"Diffie-Hellman \1-bit", text)
+    text = re.sub(r"\b(?:TLS1|SSL3)_CK_([A-Z0-9_]+)", r"TLS_\1", text)
+    # Nessus 10863 "Algorithm: RSA Encryption" + "Key Length: 2048 bits"; Qualys 86002 "RSA Public Key (2048 bit)"
+    m = re.search(r"Algorithm\s*:\s*RSA Encryption.*?Key Length\s*:\s*(\d{3,5}) bits", text, re.S | re.I)
+    q = re.search(r"RSA Public Key\s*\(?(\d{3,5}) bit", text, re.I)
+    bits = (m or q).group(1) if (m or q) else ""
+    if bits:
+        text += f"\n\nPublic Key Algorithm: rsaEncryption\n    Public-Key: ({bits} bit)"
+    return text
+
+
+def _scanner_doc(tool: str, filename: str, host: str, port: str, checks: List[tuple]) -> str:
+    from src.backend.inventory import records as rec
+    where = f"{host}:{port}" if port and port != "0" else host
+    items = [rec.Item("protocol", title, f"{tool} check {cid}, {where}", output, comment=f"{tool} check {cid}: {title}")
+             for cid, title, output in checks if output]
+    if not items:
+        return ""
+    service = "ssh" if any(re.search(r"\bSSH\b", t) for _c, t, _o in checks) and not any(
+        re.search(r"\b(?:SSL|TLS)\b", t) for _c, t, _o in checks) else "tls"
+    doc = rec.Doc(filename=filename, header=[f"Read from an uploaded {tool} report ({filename}): {where}. Only its "
+                                             f"crypto checks, as {tool} saw them on the host."],
+                  items=items, asset={"service": service, "port": port or "", "exposure": "unknown", "name": host})
+    return rec.doc_text(doc)
+
+
+def _group_checks(rows) -> Dict[tuple, List[tuple]]:
+    by: Dict[tuple, List[tuple]] = {}
+    for host, port, cid, title, output in rows:
+        if not _CRYPTO_CHECK.search(title or ""):
+            continue
+        out = _scanner_output(output)
+        if out:
+            by.setdefault((host, str(port or "")), []).append((cid, title, out))
+    return by
+
+
+def _from_nessus(body: str, filename: str) -> str:
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(body)
+    rows = []
+    for h in root.iter("ReportHost"):
+        host = h.get("name") or ""
+        for it in h.iter("ReportItem"):
+            out = it.findtext("plugin_output") or ""
+            rows.append((host, it.get("port"), it.get("pluginID"), it.get("pluginName") or "", out))
+    return "\n\n\n".join(t for (host, port), checks in _group_checks(rows).items()
+                         if (t := _scanner_doc("Nessus", filename, host, port, checks)))
+
+
+def _from_qualys_xml(body: str, filename: str) -> str:
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(body)
+    rows = []
+    # Scan report: IP / (VULNS|INFOS|PRACTICES|SERVICES) / CAT port= / (VULN|INFO|PRACTICE) number= TITLE RESULT
+    for ip in root.iter("IP"):
+        host = ip.get("value") or (ip.text or "").strip()
+        for cat in ip.iter("CAT"):
+            for v in cat:
+                if v.find("TITLE") is not None:
+                    rows.append((host, cat.get("port") or "", v.get("number"), v.findtext("TITLE") or "",
+                                 v.findtext("RESULT") or ""))
+    # Asset data report: GLOSSARY gives each QID's title; HOST / VULN_INFO gives what was seen.
+    titles = {d.get("id", "").replace("qid_", ""): d.findtext("TITLE") or "" for d in root.iter("VULN_DETAILS")}
+    for h in root.iter("HOST"):
+        host = h.findtext("IP") or h.findtext("DNS") or ""
+        for v in h.iter("VULN_INFO"):
+            q = v.find("QID")
+            qid = (q.get("id") if q is not None and q.get("id") else (q.text if q is not None else "")) or ""
+            qid = qid.replace("qid_", "")
+            rows.append((host, v.findtext("PORT") or "", qid, titles.get(qid, ""), v.findtext("RESULT") or ""))
+    return "\n\n\n".join(t for (host, port), checks in _group_checks(rows).items()
+                         if (t := _scanner_doc("Qualys", filename, host, port, checks)))
+
+
+def _from_scanner_csv(body: str, filename: str) -> str:
+    """Nessus CSV (Host, Port, Plugin ID, Name, Plugin Output) or Qualys CSV (IP, Port, QID, Title, Results)."""
+    start = body.find('"IP"') if body.find('"Host"') < 0 else body.find('"Host"')
+    rd = csv.DictReader(io.StringIO(body[max(0, body.rfind("\n", 0, start) + 1 if start > 0 else 0):]))
+    rows, tool = [], "Nessus"
+    for r in rd:
+        r = {(k or "").strip().lower(): v for k, v in r.items()}
+        if "qid" in r:
+            tool = "Qualys"
+        rows.append((r.get("host") or r.get("ip") or "", r.get("port") or "", r.get("plugin id") or r.get("qid") or "",
+                     r.get("name") or r.get("title") or "", r.get("plugin output") or r.get("results") or ""))
+    return "\n\n\n".join(t for (host, port), checks in _group_checks(rows).items()
+                         if (t := _scanner_doc(tool, filename, host, port, checks)))
+
+
+# ── CycloneDX CBOM (1.6 cryptoProperties): AgileSec, IBM sonar-cryptography, cbomkit ...
+
+def _from_cbom(doc: dict, filename: str) -> str:
+    from src.backend.inventory import records as rec
+    comps = [c for c in _walk_components(doc.get("components") or [])]
+    by_ref = {c.get("bom-ref"): c for c in comps if c.get("bom-ref")}
+
+    def alg(ref):
+        c = by_ref.get(ref)
+        if not c:
+            return str(ref or "not stated")
+        rcm = (c.get("cryptoProperties") or {}).get("relatedCryptoMaterialProperties")
+        if rcm:                                             # a key: its algorithm, and its size when not in that name
+            inner = alg(rcm.get("algorithmRef")) if rcm.get("algorithmRef") else (c.get("name") or "")
+            return inner + (f" ({rcm['size']}-bit)" if rcm.get("size") and str(rcm["size"]) not in inner else "")
+        a = (c.get("cryptoProperties") or {}).get("algorithmProperties") or {}
+        name = c.get("name") or ""
+        extra = [str(x) for x in (a.get("parameterSetIdentifier"), a.get("curve")) if x and str(x).lower() not in name.lower()]
+        return " ".join([name] + extra)
+    items = []
+    for c in comps:
+        cp = c.get("cryptoProperties") or {}
+        kind, name = cp.get("assetType"), c.get("name") or ""
+        where = "; ".join(o.get("location", "") for o in ((c.get("evidence") or {}).get("occurrences") or [])[:3]) \
+            or "CBOM component " + str(c.get("bom-ref") or name)
+        line = ""
+        if kind == "algorithm":
+            a = cp.get("algorithmProperties") or {}
+            extra = " ".join(x for x in (a.get("parameterSetIdentifier"), a.get("curve"), a.get("mode"), a.get("padding"))
+                             if x and str(x).lower() not in name.lower() and x != "unknown")
+            line = f"CBOM algorithm {name}{(' ' + extra) if extra else ''} ({a.get('primitive') or 'primitive not stated'})"
+            cb = "algorithm"
+        elif kind == "certificate":
+            p = cp.get("certificateProperties") or {}
+            line = (f"CBOM certificate {p.get('subjectName') or name}: key {alg(p.get('subjectPublicKeyRef'))}, "
+                    f"signed {alg(p.get('signatureAlgorithmRef'))}")
+            cb = "certificate"
+        elif kind == "related-crypto-material":
+            p = cp.get("relatedCryptoMaterialProperties") or {}
+            key = alg(p.get("algorithmRef")) if p.get("algorithmRef") else "algorithm not stated"
+            size = f" ({p['size']}-bit)" if p.get("size") and str(p["size"]) not in key else ""
+            line = f"CBOM {p.get('type') or 'key material'} {name}: {key}{size}"
+            cb = "related-crypto-material"
+        elif kind == "protocol":
+            p = cp.get("protocolProperties") or {}
+            t, v = (p.get("type") or name or "").lower(), p.get("version") or ""
+            lines = [f"CBOM protocol {name}: " + (f"tls_versions = TLSv{v}" if t == "tls" and v else f"{t} {v}".strip())]
+            lines += [f"TLS cipher suite: {s.get('name')}" for s in p.get("cipherSuites") or [] if s.get("name")]
+            items.append(rec.Item("protocol", lines[0], where, "\n".join(lines), comment=f"CBOM: {where}"))
+            continue
+        if line:
+            items.append(rec.Item(cb, line, where, line, comment=f"CBOM: {where}"))
+    if not items:
+        return ""
+    return rec.doc_text(rec.Doc(filename=filename, header=[f"Read from an uploaded CycloneDX CBOM ({filename}): "
+                                                           f"{len(items)} cryptographic asset(s). Judged here, not by the "
+                                                           f"tool that wrote it."], items=items))
+
+
+def _walk_components(comps):
+    for c in comps:
+        yield c
+        yield from _walk_components(c.get("components") or [])
+
+
 def _doc_for(kind: str, r, filename: str, tool: str, extra_cert: str = "") -> str:
     from src.backend.inventory import records as rec
     from src.backend.inventory.collectors import network
@@ -388,6 +565,14 @@ def to_evidence(filename: str, data: bytes, text: str = "") -> str:
         head = body.lstrip()[:4000]
         parts: List[tuple] = []
         tool = ""
+        if "<NessusClientData_v2" in head:
+            return _from_nessus(body, filename)
+        if re.search(r"<(?:SCAN|ASSET_DATA_REPORT|SCAN_REPORT)\b", head) and ("<IP" in body or "<HOST>" in body):
+            return _from_qualys_xml(body, filename)
+        if re.search(r'^"?(?:Plugin ID|Host)"?,.*"?Plugin Output"?|^"?IP"?,.*"?QID"?', head, re.M | re.I):
+            return _from_scanner_csv(body, filename)
+        if head.startswith("{") and '"cryptoProperties"' in body[:2000000] and '"bomFormat"' in head:
+            return _from_cbom(json.loads(body), filename)
         if head.startswith("<?xml") and "<nmaprun" in head or head.startswith("<nmaprun"):
             parts, tool = _from_nmap(body), "nmap"
         elif head.startswith("[") and '"id"' in head and '"finding"' in head:

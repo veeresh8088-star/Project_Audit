@@ -1,0 +1,133 @@
+<?xml version="1.0" ?>
+<!-- Made-up hosts. Plugin outputs follow the layout Tenable's plugins print (21643, 56984, 10863, 70657, 83875, 22964). -->
+<NessusClientData_v2>
+<Report name="pqc-import-sample">
+<ReportHost name="10.50.1.10">
+<HostProperties><tag name="host-ip">10.50.1.10</tag></HostProperties>
+<ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="22964" pluginName="Service Detection" pluginFamily="Service detection">
+<description>The remote service could be identified.</description>
+<plugin_output>A web server is running on this port through TLSv1.2.</plugin_output>
+</ReportItem>
+<ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="56984" pluginName="SSL / TLS Versions Supported" pluginFamily="General">
+<description>This plugin detects which SSL and TLS versions are supported by the remote service for encrypting communications.</description>
+<plugin_output>
+This port supports TLSv1.0/TLSv1.2.
+</plugin_output>
+</ReportItem>
+<ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="21643" pluginName="SSL Cipher Suites Supported" pluginFamily="General">
+<description>This plugin detects which SSL ciphers are supported by the remote service for encrypting communications. RC4 and export ciphers are rated as low.</description>
+<plugin_output>
+Here is the list of SSL ciphers supported by the remote server :
+Each group is reported per SSL Version.
+
+SSL Version : TLSv12
+  High Strength Ciphers (&gt;= 112-bit key)
+
+    Name                          Code             KEX           Auth     Encryption             MAC
+    ----------------------        ----------       ---           ----     ---------------------  ---
+    ECDHE-RSA-AES128-GCM-SHA256   0xC0, 0x2F       ECDH          RSA      AES-GCM(128)           SHA256
+    AES256-SHA                    0x00, 0x35       RSA           RSA      AES-CBC(256)           SHA1
+
+SSL Version : TLSv1
+  Medium Strength Ciphers (&gt; 64-bit and &lt; 112-bit key, or 3DES)
+
+    Name                          Code             KEX           Auth     Encryption             MAC
+    ----------------------        ----------       ---           ----     ---------------------  ---
+    DES-CBC3-SHA                  0x00, 0x0A       RSA           RSA      3DES-CBC(168)          SHA1
+
+The fields above are :
+
+  {Tenable ciphername}
+  {Cipher ID code}
+  Kex={key exchange}
+  Auth={authentication}
+  Encrypt={symmetric encryption method}
+  MAC={message authentication code}
+  {export flag}
+</plugin_output>
+</ReportItem>
+<ReportItem port="443" svc_name="www" protocol="tcp" severity="0" pluginID="10863" pluginName="SSL Certificate Information" pluginFamily="General">
+<description>This plugin connects to every SSL-related port and attempts to extract and dump the X.509 certificate.</description>
+<plugin_output>
+Subject Name:
+
+Common Name: netbanking.example.test
+
+Issuer Name:
+
+Common Name: Example Issuing CA
+
+Serial Number: 0A 1B 2C 3D
+
+Version: 3
+
+Signature Algorithm: SHA-256 With RSA Encryption
+
+Not Valid Before: Jan 10 00:00:00 2026 GMT
+Not Valid After: Jan 10 23:59:59 2027 GMT
+
+Public Key Info:
+
+Algorithm: RSA Encryption
+Key Length: 2048 bits
+Public Key: 00 B3 2F 91 4C 7E 1A 55 6D 02 9F 11 3C 88 47 21 90 4E
+Exponent: 01 00 01
+
+Fingerprints :
+
+SHA-256 Fingerprint: 6D 9A 11 F0 22 33 44 55 66 77 88 99 AA BB CC DD
+SHA-1 Fingerprint: 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF 00 11 22 33 44
+MD5 Fingerprint: AA BB CC DD EE FF 00 11 22 33 44 55 66 77 88 99
+</plugin_output>
+</ReportItem>
+<ReportItem port="443" svc_name="www" protocol="tcp" severity="1" pluginID="83875" pluginName="SSL/TLS Diffie-Hellman Modulus &lt;= 1024 Bits (Logjam)" pluginFamily="Misc.">
+<description>The remote host allows SSL/TLS connections with one or more Diffie-Hellman moduli less than or equal to 1024 bits.</description>
+<plugin_output>
+Vulnerable connection combinations :
+
+  SSL/TLS version  : TLSv1.2
+  Cipher suite     : TLS1_CK_DHE_RSA_WITH_AES_128_CBC_SHA
+  Diffie-Hellman MODP size (bits) : 1024
+    Logjam attack difficulty : Hard (would require nation-state resources)
+</plugin_output>
+</ReportItem>
+</ReportHost>
+<ReportHost name="10.50.1.20">
+<HostProperties><tag name="host-ip">10.50.1.20</tag></HostProperties>
+<ReportItem port="22" svc_name="ssh" protocol="tcp" severity="0" pluginID="70657" pluginName="SSH Algorithms and Languages Supported" pluginFamily="Misc.">
+<description>This script detects which algorithms and languages are supported by the remote service for encrypting communications.</description>
+<plugin_output>
+Nessus negotiated the following encryption algorithm with the server :
+
+  Client to Server: aes256-ctr
+  Server to Client: aes256-ctr
+
+The server supports the following options for kex_algorithms :
+
+  curve25519-sha256
+  diffie-hellman-group14-sha1
+  mlkem768x25519-sha256
+
+The server supports the following options for server_host_key_algorithms :
+
+  rsa-sha2-512
+  ssh-ed25519
+
+The server supports the following options for encryption_algorithms_client_to_server :
+
+  aes128-cbc
+  aes256-ctr
+
+The server supports the following options for mac_algorithms_client_to_server :
+
+  hmac-sha1
+  hmac-sha2-256
+</plugin_output>
+</ReportItem>
+<ReportItem port="22" svc_name="ssh" protocol="tcp" severity="0" pluginID="10267" pluginName="SSH Server Type and Version Information" pluginFamily="Service detection">
+<plugin_output>SSH version : SSH-2.0-OpenSSH_9.9
+SSH supported authentication : publickey,password</plugin_output>
+</ReportItem>
+</ReportHost>
+</Report>
+</NessusClientData_v2>

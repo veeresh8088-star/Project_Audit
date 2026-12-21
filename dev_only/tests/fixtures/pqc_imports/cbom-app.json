@@ -1,0 +1,28 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "version": 1,
+  "metadata": {"timestamp": "2026-12-21T09:00:00Z", "component": {"type": "application", "name": "payments-api"}},
+  "components": [
+    {"type": "cryptographic-asset", "bom-ref": "alg-rsa", "name": "RSA-2048",
+     "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "pke", "parameterSetIdentifier": "2048", "cryptoFunctions": ["encapsulate", "decapsulate"]}},
+     "evidence": {"occurrences": [{"location": "src/main/java/com/bank/KeyWrap.java", "line": 41}]}},
+    {"type": "cryptographic-asset", "bom-ref": "alg-sha256rsa", "name": "SHA256withRSA",
+     "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "signature", "parameterSetIdentifier": "2048"}}},
+    {"type": "cryptographic-asset", "bom-ref": "alg-mlkem", "name": "ML-KEM-768",
+     "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "kem", "parameterSetIdentifier": "768", "nistQuantumSecurityLevel": 3}},
+     "evidence": {"occurrences": [{"location": "src/main/java/com/bank/Hybrid.java", "line": 12}]}},
+    {"type": "cryptographic-asset", "bom-ref": "alg-aes", "name": "AES-256-GCM",
+     "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "ae", "mode": "gcm"}}},
+    {"type": "cryptographic-asset", "bom-ref": "alg-md5", "name": "MD5",
+     "cryptoProperties": {"assetType": "algorithm", "algorithmProperties": {"primitive": "hash"}},
+     "evidence": {"occurrences": [{"location": "src/main/java/com/bank/LegacyChecksum.java", "line": 8}]}},
+    {"type": "cryptographic-asset", "bom-ref": "cert-api", "name": "api.bank.example.test",
+     "cryptoProperties": {"assetType": "certificate", "certificateProperties": {"subjectName": "CN=api.bank.example.test", "issuerName": "CN=Bank CA", "signatureAlgorithmRef": "alg-sha256rsa", "subjectPublicKeyRef": "key-api", "certificateFormat": "X.509"}}},
+    {"type": "cryptographic-asset", "bom-ref": "key-api", "name": "api-public-key",
+     "cryptoProperties": {"assetType": "related-crypto-material", "relatedCryptoMaterialProperties": {"type": "public-key", "algorithmRef": "alg-rsa", "size": 2048}}},
+    {"type": "cryptographic-asset", "bom-ref": "proto-tls", "name": "TLS",
+     "cryptoProperties": {"assetType": "protocol", "protocolProperties": {"type": "tls", "version": "1.2", "cipherSuites": [{"name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"}, {"name": "TLS_RSA_WITH_3DES_EDE_CBC_SHA"}]}}}
+  ]
+}

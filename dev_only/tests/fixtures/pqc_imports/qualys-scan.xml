@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Made-up host. Layout of a Qualys scan report (SCAN / IP / INFOS|VULNS / CAT / INFO|VULN); results follow QIDs 38116 and 86002. -->
+<SCAN value="scan/1765000000.12345">
+<HEADER><KEY value="USERNAME">auditor</KEY><KEY value="TITLE">PQC import sample</KEY></HEADER>
+<IP value="10.60.2.15" name="payments.example.test">
+<OS>Linux 5.x</OS>
+<INFOS>
+<CAT value="General remote services" port="8443" protocol="tcp">
+<INFO number="38116">
+<TITLE><![CDATA[SSL Server Information Retrieval]]></TITLE>
+<RESULT><![CDATA[CIPHER	KEY-EXCHANGE	AUTHENTICATION	MAC	ENCRYPTION(KEY-STRENGTH)	GRADE
+SSLv3 PROTOCOL IS DISABLED
+TLSv1 PROTOCOL IS DISABLED
+TLSv1.1 PROTOCOL IS ENABLED
+TLSv1.1	COMPRESSION METHOD	None
+ECDHE-RSA-AES128-SHA	ECDH	RSA	SHA1	AES(128)	MEDIUM
+TLSv1.2 PROTOCOL IS ENABLED
+TLSv1.2	COMPRESSION METHOD	None
+ECDHE-RSA-AES256-GCM-SHA384	ECDH	RSA	AEAD	AESGCM(256)	HIGH
+TLSv1.3 PROTOCOL IS ENABLED
+TLS13-AES-256-GCM-SHA384	N/A	N/A	AEAD	AESGCM(256)	HIGH]]></RESULT>
+</INFO>
+<INFO number="86002">
+<TITLE><![CDATA[SSL Certificate - Information]]></TITLE>
+<RESULT><![CDATA[NAME	VALUE
+(0)CERTIFICATE 0
+(0)Version	3 (0x2)
+(0)Serial Number	5a:3b:01:22
+(0)Signature Algorithm	ecdsa-with-SHA384
+(0)ISSUER NAME
+commonName	Example Issuing CA
+(0)SUBJECT NAME
+commonName	payments.example.test
+(0)Public Key Algorithm	id-ecPublicKey
+(0)EC Public Key	384 bits
+(0)Curve	secp384r1]]></RESULT>
+</INFO>
+</CAT>
+<CAT value="TCP/IP" port="8443" protocol="tcp">
+<INFO number="82023">
+<TITLE><![CDATA[Open TCP Services List]]></TITLE>
+<RESULT><![CDATA[Port	IANA Assigned Ports/Services	Description	Service Detected	OS On Redirected Port
+8443	pcsync-https	pcsync HTTPS	http over ssl]]></RESULT>
+</INFO>
+</CAT>
+</INFOS>
+</IP>
+</SCAN>
