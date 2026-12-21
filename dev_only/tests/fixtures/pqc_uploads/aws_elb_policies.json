@@ -1,0 +1,1 @@
+{"SslPolicies": [{"Name": "ELBSecurityPolicy-TLS-1-0-2015-04", "SslProtocols": ["TLSv1", "TLSv1.1", "TLSv1.2"], "Ciphers": [{"Name": "ECDHE-RSA-AES128-GCM-SHA256", "Priority": 1}, {"Name": "DES-CBC3-SHA", "Priority": 2}], "SupportedLoadBalancerTypes": ["application"]}]}

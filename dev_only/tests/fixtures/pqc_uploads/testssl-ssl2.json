@@ -1,0 +1,1108 @@
+[
+         {
+              "id"           : "engine_problem",
+              "ip"           : "/",
+              "port"         : "443",
+              "severity"     : "WARN",
+              "finding"      : "No engine or GOST support via engine with your /home/testssl/bin/openssl.Linux.x86_64"
+          }
+,         {
+              "id"           : "optimal_proto",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "WARN",
+              "finding"      : "192.168.65.254:14434 appears to only support SSLv2."
+          }
+,         {
+              "id"           : "service",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "HTTP"
+          }
+,         {
+              "id"           : "pre_128cipher",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No 128 cipher limit bug"
+          }
+,         {
+              "id"           : "SSLv2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "CRITICAL",
+              "finding"      : "vulnerable with 4 ciphers"
+          }
+,         {
+              "id"           : "SSLv3",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "TLS1",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "TLS1_1",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "TLS1_2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "MEDIUM",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "TLS1_3",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "LOW",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "NPN",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "ALPN",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_NULL",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cwe"          : "CWE-327",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_aNULL",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cwe"          : "CWE-327",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_EXPORT",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cwe"          : "CWE-327",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_LOW",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "cwe"          : "CWE-327",
+              "finding"      : "offered"
+          }
+,         {
+              "id"           : "cipherlist_3DES_IDEA",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "cwe"          : "CWE-310",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_OBSOLETED",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "cwe"          : "CWE-310",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_STRONG_NOFS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_STRONG_FS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "MEDIUM",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipher-ssl2_x050080",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "finding"      : "SSLv2   x050080 IDEA-CBC-MD5                      RSA        IDEA        128      SSL_CK_IDEA_128_CBC_WITH_MD5"
+          }
+,         {
+              "id"           : "cipher-ssl2_x030080",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "finding"      : "SSLv2   x030080 RC2-CBC-MD5                       RSA        RC2         128      SSL_CK_RC2_128_CBC_WITH_MD5"
+          }
+,         {
+              "id"           : "cipher-ssl2_x010080",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "finding"      : "SSLv2   x010080 RC4-MD5                           RSA        RC4         128      SSL_CK_RC4_128_WITH_MD5"
+          }
+,         {
+              "id"           : "cipher-ssl2_x0700c0",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "finding"      : "SSLv2   x0700c0 DES-CBC3-MD5                      RSA        3DES        168      SSL_CK_DES_192_EDE3_CBC_WITH_MD5"
+          }
+,         {
+              "id"           : "supportedciphers_SSLv2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "IDEA-CBC-MD5 RC2-CBC-MD5 RC4-MD5 DES-CBC3-MD5"
+          }
+,         {
+              "id"           : "FS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "MEDIUM",
+              "finding"      : "No ciphers supporting Forward Secrecy offered"
+          }
+,         {
+              "id"           : "FS_KEMs",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "MEDIUM",
+              "finding"      : "No KEMs offered, no PQ safe key exchange"
+          }
+,         {
+              "id"           : "FS_ECDHE_curves",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "MEDIUM",
+              "finding"      : ""
+          }
+,         {
+              "id"           : "TLS_extensions",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "(none)"
+          }
+,         {
+              "id"           : "TLS_session_ticket",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "no -- no lifetime advertised"
+          }
+,         {
+              "id"           : "SSL_sessionID_support",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "yes"
+          }
+,         {
+              "id"           : "sessionresumption_ticket",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "not supported"
+          }
+,         {
+              "id"           : "sessionresumption_ID",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "WARN",
+              "finding"      : "check failed because of connect problem"
+          }
+,         {
+              "id"           : "TLS_timestamp",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "None returned by SSLv3 through TLSv1.2"
+          }
+,         {
+              "id"           : "cert_compression",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "N/A"
+          }
+,         {
+              "id"           : "clientAuth",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "none"
+          }
+,         {
+              "id"           : "cert_numbers",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "1"
+          }
+,         {
+              "id"           : "cert_signatureAlgorithm",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "CRITICAL",
+              "finding"      : "MD5"
+          }
+,         {
+              "id"           : "cert_keySize",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "MEDIUM",
+              "finding"      : "RSA 1024 bits (exponent is 65537)"
+          }
+,         {
+              "id"           : "cert_keyUsage",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No server key usage information"
+          }
+,         {
+              "id"           : "cert_extKeyUsage",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No server extended key usage information"
+          }
+,         {
+              "id"           : "cert_serialNumber",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "D32C673F30A3EB40"
+          }
+,         {
+              "id"           : "cert_serialNumberLen",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "8"
+          }
+,         {
+              "id"           : "cert_fingerprintSHA1",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "4A3459066281FDBBDB4D2FA44325522E4B82ED45"
+          }
+,         {
+              "id"           : "cert_fingerprintSHA256",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "599F3B338009E3139ED7F6F5EC491A954382B33CBDA08308648EB66F07016513"
+          }
+,         {
+              "id"           : "cert",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "-----BEGIN CERTIFICATE-----\nMIICBDCCAW2gAwIBAgIJANMsZz8wo+tAMA0GCSqGSIb3DQEBBAUAMBsxGTAXBgNVBAMMEGxlZ2FjeS5sYWIubG9jYWwwHhcNMjYxMjIwMTcwODM3WhcNMjkwNjA3MTcwODM3WjAbMRkwFwYDVQQDDBBsZWdhY3kubGFiLmxvY2FsMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC9PBuVGJIEq0VHwogujucDYXUiEfgxx4Gt1EEpJmcfpYTMVwNohzYHUslhX+caMZwj1BMlPwNwUkGh9l6qOYkmW3OEdz3yYxbWOd9DRwJ5/0GBGippup3xR6Eq8r4TOsbB2ebI/qDxJn074f3fe1w2DOy+wgXkTXMaWJXXZshfwwIDAQABo1AwTjAdBgNVHQ4EFgQUwMUXK9bQ0d1IKsDNzo2pspk8KrIwHwYDVR0jBBgwFoAUwMUXK9bQ0d1IKsDNzo2pspk8KrIwDAYDVR0TBAUwAwEB/zANBgkqhkiG9w0BAQQFAAOBgQBWa8l6jTTXawhGIp6/lg6It/au2xKfY69LZe37XjpfE+CTxF62/j/khhlxIr/yOC2ypcxoFsnJwsPCv0nFGyunZqbhLn0XIGDXu0l25ibUTCFQTYh0uMJSJYWBzvLIXsvVe3l+IX0WVh6nqaIMkJDmSLAKVIkMECC37DY3B5Z3QQ==\n-----END CERTIFICATE-----"
+          }
+,         {
+              "id"           : "cert_commonName",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "finding"      : "legacy.lab.local"
+          }
+,         {
+              "id"           : "cert_commonName_wo_SNI",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "legacy.lab.local"
+          }
+,         {
+              "id"           : "cert_subjectAltName",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "finding"      : "No SAN, browsers are complaining"
+          }
+,         {
+              "id"           : "cert_trust",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "finding"      : "certificate does not match supplied URI (same w/o SNI)"
+          }
+,         {
+              "id"           : "cert_chain_of_trust",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "CRITICAL",
+              "finding"      : "failed (self signed)."
+          }
+,         {
+              "id"           : "cert_certificatePolicies_EV",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "no"
+          }
+,         {
+              "id"           : "cert_expirationStatus",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "finding"      : "899 >= 60 days"
+          }
+,         {
+              "id"           : "cert_notBefore",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "2026-12-20 17:08"
+          }
+,         {
+              "id"           : "cert_notAfter",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "finding"      : "2029-06-07 17:08"
+          }
+,         {
+              "id"           : "cert_extlifeSpan",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "MEDIUM",
+              "finding"      : "900 > 398 days"
+          }
+,         {
+              "id"           : "cert_eTLS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "not present"
+          }
+,         {
+              "id"           : "cert_crlDistributionPoints",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "cert_ocspURL",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "cert_revocation",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "finding"      : "Neither CRL nor OCSP URI provided"
+          }
+,         {
+              "id"           : "OCSP_stapling",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "finding"      : "not sure what's going on here, ''"
+          }
+,         {
+              "id"           : "cert_mustStapleExtension",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "DNS_CAArecord",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "LOW",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "certificate_transparency",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "certs_countServer",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "1"
+          }
+,         {
+              "id"           : "certs_list_ordering_problem",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "no"
+          }
+,         {
+              "id"           : "cert_caIssuers",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "legacy.lab.local"
+          }
+,         {
+              "id"           : "intermediate_cert_badOCSP",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "finding"      : "intermediate certificate(s) is/are ok"
+          }
+,         {
+              "id"           : "HTTP_status_code",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "200 ok ('/')"
+          }
+,         {
+              "id"           : "HTTP_clock_skew",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Got no HTTP time, maybe try different URL?"
+          }
+,         {
+              "id"           : "HSTS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "LOW",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "HPKP",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No support for HTTP Public Key Pinning"
+          }
+,         {
+              "id"           : "banner_server",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No Server banner line in header, interesting!"
+          }
+,         {
+              "id"           : "banner_application",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No application banner found"
+          }
+,         {
+              "id"           : "cookie_count",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "0 at '/'"
+          }
+,         {
+              "id"           : "security_headers",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "MEDIUM",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "banner_reverseproxy",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "cwe"          : "CWE-200",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "heartbleed",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2014-0160",
+              "cwe"          : "CWE-119",
+              "finding"      : "not vulnerable, no heartbeat extension"
+          }
+,         {
+              "id"           : "CCS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2014-0224",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "ticketbleed",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2016-9244",
+              "cwe"          : "CWE-200",
+              "finding"      : "no session ticket extension"
+          }
+,         {
+              "id"           : "ROBOT",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2017-17382 CVE-2017-17427 CVE-2017-17428 CVE-2017-13098 CVE-2017-1000385 CVE-2017-13099 CVE-2016-6883 CVE-2012-5081 CVE-2017-6168",
+              "cwe"          : "CWE-203",
+              "finding"      : "not vulnerable, no RSA key transport cipher"
+          }
+,         {
+              "id"           : "secure_renego",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "CRITICAL",
+              "cwe"          : "CWE-310",
+              "finding"      : "VULNERABLE"
+          }
+,         {
+              "id"           : "secure_client_renego",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "cve"          : "CVE-2011-1473",
+              "cwe"          : "CWE-310",
+              "finding"      : "VULNERABLE, DoS threat"
+          }
+,         {
+              "id"           : "CRIME_TLS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2012-4929",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "BREACH",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2013-3587",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable, no gzip/deflate/compress/br HTTP compression  - only supplied '/' tested"
+          }
+,         {
+              "id"           : "POODLE_SSL",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2014-3566",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable, no SSLv3"
+          }
+,         {
+              "id"           : "fallback_SCSV",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "CRITICAL",
+              "finding"      : "SSLv2 is the only protocol"
+          }
+,         {
+              "id"           : "SWEET32",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "LOW",
+              "cve"          : "CVE-2016-2183 CVE-2016-6329",
+              "cwe"          : "CWE-327",
+              "finding"      : "uses 64 bit block ciphers with SSLv2 only"
+          }
+,         {
+              "id"           : "FREAK",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2015-0204",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "DROWN",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "CRITICAL",
+              "cve"          : "CVE-2016-0800 CVE-2016-0703",
+              "cwe"          : "CWE-310",
+              "finding"      : "VULNERABLE, SSLv2 offered with 4 ciphers. Make sure you don't use this certificate elsewhere, see https://search.censys.io/search?resource=hosts&virtual_hosts=INCLUDE&q=599F3B338009E3139ED7F6F5EC491A954382B33CBDA08308648EB66F07016513"
+          }
+,         {
+              "id"           : "LOGJAM",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2015-4000",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable, no DH EXPORT ciphers,"
+          }
+,         {
+              "id"           : "LOGJAM-common_primes",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2015-4000",
+              "cwe"          : "CWE-310",
+              "finding"      : "no DH key with <= TLS 1.2"
+          }
+,         {
+              "id"           : "BEAST",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2011-3389",
+              "cwe"          : "CWE-20",
+              "finding"      : "not vulnerable, no SSL3 or TLS1"
+          }
+,         {
+              "id"           : "LUCKY13",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2013-0169",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "winshock",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "OK",
+              "cve"          : "CVE-2014-6321",
+              "cwe"          : "CWE-94",
+              "finding"      : "not vulnerable - doesn't seem to be IIS 8.x"
+          }
+,         {
+              "id"           : "RC4",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "HIGH",
+              "cve"          : "CVE-2013-2566 CVE-2015-2808",
+              "cwe"          : "CWE-310",
+              "finding"      : "VULNERABLE, Detected ciphers: RC4-MD5"
+          }
+,         {
+              "id"           : "clientsimulation-android_70",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-android_81",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-android_90",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-android_X",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-android_11_12",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-android_13_14",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-android_15",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-chrome_101_win10",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-chromium_137_win11",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-firefox_100_win10",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-firefox_137_win11",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-ie_8_win7",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-ie_11_win7",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-ie_11_win81",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-ie_11_winphone81",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-ie_11_win10",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-edge_15_win10",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-edge_101_win10_21h2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-edge_133_win11_23h2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-safari_184_ios_184",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-safari_154_osx_1231",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-safari_184_osx_154",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-java_7u25",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-java_80442",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-java_1102",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-java_1703",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-java_2106",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-go_1178",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-libressl_336",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-openssl_102e",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-openssl_111d",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-openssl_315",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-openssl_350",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-apple_mail_16_0",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-thunderbird_91_9",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "rating_spec",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "SSL Labs's 'SSL Server Rating Guide' (version 2009r from 2025-05-16)"
+          }
+,         {
+              "id"           : "rating_doc",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "https://github.com/ssllabs/research/wiki/SSL-Server-Rating-Guide"
+          }
+,         {
+              "id"           : "protocol_support_score",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "protocol_support_score_weighted",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "key_exchange_score",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "key_exchange_score_weighted",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "cipher_strength_score",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "cipher_strength_score_weighted",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "final_score",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "overall_grade",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "CRITICAL",
+              "finding"      : "T"
+          }
+,         {
+              "id"           : "grade_cap_reason_1",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to T. Issues with chain of trust (self signed)"
+          }
+,         {
+              "id"           : "grade_cap_reason_2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to M. Domain name mismatch"
+          }
+,         {
+              "id"           : "grade_cap_reason_3",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to F. Vulnerable to DROWN"
+          }
+,         {
+              "id"           : "grade_cap_reason_4",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to F. Supports a insecure signature (MD5)"
+          }
+,         {
+              "id"           : "grade_cap_reason_5",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to F. SSLv2 is offered"
+          }
+,         {
+              "id"           : "grade_cap_reason_6",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to C. TLS 1.2 or TLS 1.3 are not offered"
+          }
+,         {
+              "id"           : "grade_cap_reason_7",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to B. RC4 ciphers offered"
+          }
+,         {
+              "id"           : "grade_cap_reason_8",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to B. Forward Secrecy (FS) is not supported"
+          }
+,         {
+              "id"           : "grade_cap_warning_1",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "Secure renegotiation is not supported"
+          }
+,         {
+              "id"           : "grade_cap_warning_2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "TLS 1.3 is not supported"
+          }
+,         {
+              "id"           : "scanTime",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "14434",
+              "severity"     : "INFO",
+              "finding"      : "51"
+          }
+]

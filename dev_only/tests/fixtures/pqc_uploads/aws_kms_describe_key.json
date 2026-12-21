@@ -1,0 +1,1 @@
+{"KeyMetadata": {"KeyId": "1234abcd-12ab-34cd-56ef-1234567890ab", "KeyUsage": "SIGN_VERIFY", "KeySpec": "RSA_2048", "CustomerMasterKeySpec": "RSA_2048", "SigningAlgorithms": ["RSASSA_PSS_SHA_256", "RSASSA_PKCS1_V1_5_SHA_256"]}}

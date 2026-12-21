@@ -1,0 +1,1 @@
+[{"key": {"kid": "https://vault1.vault.azure.net/keys/payments-sign/abc", "kty": "RSA-HSM", "keySize": 3072}}, {"key": {"kid": "https://vault1.vault.azure.net/keys/ecc1/def", "kty": "EC", "crv": "P-256"}}]

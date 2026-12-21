@@ -1,0 +1,1586 @@
+[
+         {
+              "id"           : "engine_problem",
+              "ip"           : "/",
+              "port"         : "443",
+              "severity"     : "WARN",
+              "finding"      : "No engine or GOST support via engine with your /home/testssl/bin/openssl.Linux.x86_64"
+          }
+,         {
+              "id"           : "service",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "HTTP"
+          }
+,         {
+              "id"           : "pre_128cipher",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No 128 cipher limit bug"
+          }
+,         {
+              "id"           : "SSLv2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "SSLv3",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "TLS1",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "TLS1_1",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "TLS1_2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "offered"
+          }
+,         {
+              "id"           : "TLS1_3",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "offered with final"
+          }
+,         {
+              "id"           : "NPN",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "ALPN",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "http/1.1"
+          }
+,         {
+              "id"           : "cipherlist_NULL",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cwe"          : "CWE-327",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_aNULL",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cwe"          : "CWE-327",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_EXPORT",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cwe"          : "CWE-327",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_LOW",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cwe"          : "CWE-327",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_3DES_IDEA",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "cwe"          : "CWE-310",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cipherlist_OBSOLETED",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "cwe"          : "CWE-310",
+              "finding"      : "offered"
+          }
+,         {
+              "id"           : "cipherlist_STRONG_NOFS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "offered"
+          }
+,         {
+              "id"           : "cipherlist_STRONG_FS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "offered"
+          }
+,         {
+              "id"           : "cipher_order-tls1_2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "NOT a cipher order configured"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc030",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc030   ECDHE-RSA-AES256-GCM-SHA384       ECDH 256   AESGCM      256      TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc02c",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc02c   ECDHE-ECDSA-AES256-GCM-SHA384     ECDH 256   AESGCM      256      TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc028",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc028   ECDHE-RSA-AES256-SHA384           ECDH 256   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc024",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc024   ECDHE-ECDSA-AES256-SHA384         ECDH 256   AES         256      TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc014",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc014   ECDHE-RSA-AES256-SHA              ECDH 256   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc00a",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc00a   ECDHE-ECDSA-AES256-SHA            ECDH 256   AES         256      TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xcca9",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xcca9   ECDHE-ECDSA-CHACHA20-POLY1305     ECDH 256   ChaCha20    256      TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xcca8",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xcca8   ECDHE-RSA-CHACHA20-POLY1305       ECDH 256   ChaCha20    256      TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc0ad",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc0ad   ECDHE-ECDSA-AES256-CCM            ECDH 256   AESCCM      256      TLS_ECDHE_ECDSA_WITH_AES_256_CCM"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc077",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc077   ECDHE-RSA-CAMELLIA256-SHA384      ECDH 256   Camellia    256      TLS_ECDHE_RSA_WITH_CAMELLIA_256_CBC_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc073",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc073   ECDHE-ECDSA-CAMELLIA256-SHA384    ECDH 256   Camellia    256      TLS_ECDHE_ECDSA_WITH_CAMELLIA_256_CBC_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_x9d",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   x9d     AES256-GCM-SHA384                 RSA        AESGCM      256      TLS_RSA_WITH_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc09d",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc09d   AES256-CCM                        RSA        AESCCM      256      TLS_RSA_WITH_AES_256_CCM"
+          }
+,         {
+              "id"           : "cipher-tls1_2_x3d",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   x3d     AES256-SHA256                     RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_x35",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   x35     AES256-SHA                        RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc0",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc0     CAMELLIA256-SHA256                RSA        Camellia    256      TLS_RSA_WITH_CAMELLIA_256_CBC_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_x84",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   x84     CAMELLIA256-SHA                   RSA        Camellia    256      TLS_RSA_WITH_CAMELLIA_256_CBC_SHA"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc051",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc051   ARIA256-GCM-SHA384                RSA        ARIAGCM     256      TLS_RSA_WITH_ARIA_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc05d",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc05d   ECDHE-ECDSA-ARIA256-GCM-SHA384    ECDH 256   ARIAGCM     256      TLS_ECDHE_ECDSA_WITH_ARIA_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc061",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc061   ECDHE-ARIA256-GCM-SHA384          ECDH 256   ARIAGCM     256      TLS_ECDHE_RSA_WITH_ARIA_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc02f",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc02f   ECDHE-RSA-AES128-GCM-SHA256       ECDH 256   AESGCM      128      TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc02b",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc02b   ECDHE-ECDSA-AES128-GCM-SHA256     ECDH 256   AESGCM      128      TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc027",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc027   ECDHE-RSA-AES128-SHA256           ECDH 256   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc023",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc023   ECDHE-ECDSA-AES128-SHA256         ECDH 256   AES         128      TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc013",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc013   ECDHE-RSA-AES128-SHA              ECDH 256   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc009",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc009   ECDHE-ECDSA-AES128-SHA            ECDH 256   AES         128      TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc0ac",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc0ac   ECDHE-ECDSA-AES128-CCM            ECDH 256   AESCCM      128      TLS_ECDHE_ECDSA_WITH_AES_128_CCM"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc09c",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc09c   AES128-CCM                        RSA        AESCCM      128      TLS_RSA_WITH_AES_128_CCM"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc076",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc076   ECDHE-RSA-CAMELLIA128-SHA256      ECDH 256   Camellia    128      TLS_ECDHE_RSA_WITH_CAMELLIA_128_CBC_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc072",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xc072   ECDHE-ECDSA-CAMELLIA128-SHA256    ECDH 256   Camellia    128      TLS_ECDHE_ECDSA_WITH_CAMELLIA_128_CBC_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_x9c",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   x9c     AES128-GCM-SHA256                 RSA        AESGCM      128      TLS_RSA_WITH_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_x3c",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   x3c     AES128-SHA256                     RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_x2f",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   x2f     AES128-SHA                        RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xba",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   xba     CAMELLIA128-SHA256                RSA        Camellia    128      TLS_RSA_WITH_CAMELLIA_128_CBC_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_x41",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "TLSv1.2   x41     CAMELLIA128-SHA                   RSA        Camellia    128      TLS_RSA_WITH_CAMELLIA_128_CBC_SHA"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc050",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc050   ARIA128-GCM-SHA256                RSA        ARIAGCM     128      TLS_RSA_WITH_ARIA_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc05c",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc05c   ECDHE-ECDSA-ARIA128-GCM-SHA256    ECDH 256   ARIAGCM     128      TLS_ECDHE_ECDSA_WITH_ARIA_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_2_xc060",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.2   xc060   ECDHE-ARIA128-GCM-SHA256          ECDH 256   ARIAGCM     128      TLS_ECDHE_RSA_WITH_ARIA_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "supportedciphers_TLSv1_2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "ECDHE-RSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-SHA384 ECDHE-ECDSA-AES256-SHA384 ECDHE-RSA-AES256-SHA ECDHE-ECDSA-AES256-SHA ECDHE-ECDSA-CHACHA20-POLY1305 ECDHE-RSA-CHACHA20-POLY1305 ECDHE-ECDSA-AES256-CCM ECDHE-RSA-CAMELLIA256-SHA384 ECDHE-ECDSA-CAMELLIA256-SHA384 AES256-GCM-SHA384 AES256-CCM AES256-SHA256 AES256-SHA CAMELLIA256-SHA256 CAMELLIA256-SHA ARIA256-GCM-SHA384 ECDHE-ECDSA-ARIA256-GCM-SHA384 ECDHE-ARIA256-GCM-SHA384 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-RSA-AES128-SHA256 ECDHE-ECDSA-AES128-SHA256 ECDHE-RSA-AES128-SHA ECDHE-ECDSA-AES128-SHA ECDHE-ECDSA-AES128-CCM AES128-CCM ECDHE-RSA-CAMELLIA128-SHA256 ECDHE-ECDSA-CAMELLIA128-SHA256 AES128-GCM-SHA256 AES128-SHA256 AES128-SHA CAMELLIA128-SHA256 CAMELLIA128-SHA ARIA128-GCM-SHA256 ECDHE-ECDSA-ARIA128-GCM-SHA256 ECDHE-ARIA128-GCM-SHA256"
+          }
+,         {
+              "id"           : "cipher_order-tls1_3",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "NOT a cipher order configured"
+          }
+,         {
+              "id"           : "cipher-tls1_3_x1302",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.3   x1302   TLS_AES_256_GCM_SHA384            ECDH 253   AESGCM      256      TLS_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "cipher-tls1_3_x1303",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.3   x1303   TLS_CHACHA20_POLY1305_SHA256      ECDH 253   ChaCha20    256      TLS_CHACHA20_POLY1305_SHA256"
+          }
+,         {
+              "id"           : "cipher-tls1_3_x1301",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "TLSv1.3   x1301   TLS_AES_128_GCM_SHA256            ECDH 253   AESGCM      128      TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "supportedciphers_TLSv1_3",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "cipher_order",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "NOT a server cipher order configured"
+          }
+,         {
+              "id"           : "FS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "offered"
+          }
+,         {
+              "id"           : "FS_ciphers",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256 ECDHE-RSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-SHA384 ECDHE-ECDSA-AES256-SHA384 ECDHE-RSA-AES256-SHA ECDHE-ECDSA-AES256-SHA ECDHE-ECDSA-CHACHA20-POLY1305 ECDHE-RSA-CHACHA20-POLY1305 ECDHE-ECDSA-AES256-CCM ECDHE-RSA-CAMELLIA256-SHA384 ECDHE-ECDSA-CAMELLIA256-SHA384 ECDHE-ECDSA-ARIA256-GCM-SHA384 ECDHE-ARIA256-GCM-SHA384 TLS_AES_128_GCM_SHA256 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-RSA-AES128-SHA256 ECDHE-ECDSA-AES128-SHA256 ECDHE-RSA-AES128-SHA ECDHE-ECDSA-AES128-SHA ECDHE-ECDSA-AES128-CCM ECDHE-RSA-CAMELLIA128-SHA256 ECDHE-ECDSA-CAMELLIA128-SHA256 ECDHE-ECDSA-ARIA128-GCM-SHA256 ECDHE-ARIA128-GCM-SHA256"
+          }
+,         {
+              "id"           : "FS_KEMs",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "X25519MLKEM768"
+          }
+,         {
+              "id"           : "FS_ECDHE_curves",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "prime256v1 X25519"
+          }
+,         {
+              "id"           : "FS_TLS12_sig_algs",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "RSA-PSS-RSAE+SHA512 RSA-PSS-RSAE+SHA384 RSA-PSS-RSAE+SHA256 RSA+SHA512 RSA+SHA384 RSA+SHA256 RSA+SHA224 ECDSA+SHA512 ECDSA+SHA384 ECDSA+SHA256 ECDSA+SHA224"
+          }
+,         {
+              "id"           : "FS_TLS13_sig_algs",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "ECDSA+SHA256 RSA-PSS-RSAE+SHA512 RSA-PSS-RSAE+SHA384 RSA-PSS-RSAE+SHA256"
+          }
+,         {
+              "id"           : "TLS_extensions",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "'server name/#0' 'max fragment length/#1' 'supported_groups/#10' 'EC point formats/#11' 'application layer protocol negotiation/#16' 'encrypt-then-mac/#22' 'extended master secret/#23' 'session ticket/#35' 'supported versions/#43' 'key share/#51' 'renegotiation info/#65281'"
+          }
+,         {
+              "id"           : "TLS_session_ticket",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "valid for 300 seconds only (<daily)"
+          }
+,         {
+              "id"           : "SSL_sessionID_support",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "yes"
+          }
+,         {
+              "id"           : "sessionresumption_ticket",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "supported"
+          }
+,         {
+              "id"           : "sessionresumption_ID",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "not supported"
+          }
+,         {
+              "id"           : "TLS_timestamp",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "random"
+          }
+,         {
+              "id"           : "certificate_compression",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "none"
+          }
+,         {
+              "id"           : "clientAuth",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "none"
+          }
+,         {
+              "id"           : "cert_numbers",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "2"
+          }
+,         {
+              "id"           : "cert_signatureAlgorithm <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "SHA256 with RSA"
+          }
+,         {
+              "id"           : "cert_keySize <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "RSA 2048 bits (exponent is 65537)"
+          }
+,         {
+              "id"           : "cert_keyUsage <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No server key usage information"
+          }
+,         {
+              "id"           : "cert_extKeyUsage <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No server extended key usage information"
+          }
+,         {
+              "id"           : "cert_serialNumber <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "7A0042D2F04AA02FA7A1CB711B44590756BBA42B"
+          }
+,         {
+              "id"           : "cert_serialNumberLen <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "20"
+          }
+,         {
+              "id"           : "cert_fingerprintSHA1 <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "5C1744E78730AE53F85070BE37CFE866E8FA93AF"
+          }
+,         {
+              "id"           : "cert_fingerprintSHA256 <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "3DE8E3A2BB424DFBE96ABD1AF0D6AF7BEC6AA41A27D49AC46D0DB2C4E5795521"
+          }
+,         {
+              "id"           : "cert <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "-----BEGIN CERTIFICATE-----\nMIIDETCCAfmgAwIBAgIUegBC0vBKoC+noctxG0RZB1a7pCswDQYJKoZIhvcNAQELBQAwGDEWMBQGA1UEAwwNcHFjLmxhYi5sb2NhbDAeFw0yNjEyMjAxNzA1MTVaFw0yNzEyMjAxNzA1MTVaMBgxFjAUBgNVBAMMDXBxYy5sYWIubG9jYWwwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDBk84+yvi0HDdTrVjz+sj1P6LHt1+yNHMLSAya28wm5/jWhnmNquqRzcxiK9es7Jz0JluT9ah0tAb7kl3z32g0uuUI/KGOlZ4USatmVvIhzU/d7k7SsXxtxSFYRwNWPyuQpjN6WRuiwUpJEs/6YN3FSVex8p1MmteV3ItHwvNsHdqO41PvQ5u5wm7tnKqejN0R6ygSll2kIErHlZqAH0tBUv0IUxcrzkqPDGCSkmX/rJsTJpIEzVoRAMkZxq2leiPklor4gy9ZExyX7j6osXb1sPFwD0K201Of7iu7TuS6jLQGmGciX9VR1ccV7GBjjtwQVhlOAMKLIfoKlLggVpGhAgMBAAGjUzBRMB0GA1UdDgQWBBSa5KZ/7ZWjdxrmCqRPf8dVGi/qLTAfBgNVHSMEGDAWgBSa5KZ/7ZWjdxrmCqRPf8dVGi/qLTAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQCRiomhVWmUl+tYNTAwgQTmZbqQHQlvrILfFBvUxg8bAnjPjqHu7ybH+Tu3sUz7oB67zXEEY0YdXEq9EN8pv/VZVuPpwA58th2FrUWpnIpMRrbiW4qHFiWD2019r8lKwBPFBP62MwyEAyypiWDV31yG43foBbgq8W7bv63U2sUF4RloP/2Bk//O/Gr0oQx88E2HjgcthjWjooVsdzdRpW9Pr2gZCbs+FYWPZ4y+ZJ+gnhGf+pbN/alV1c8WUFqEbPj1ZLkYqK4eSd+r0BbY20w2e90J7NTD6Hk0thEF5nlhWtOVQi7ONcky6d8tjg8TsyGVxnFyvzajANqKjcUmlOf0\n-----END CERTIFICATE-----"
+          }
+,         {
+              "id"           : "cert_commonName <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "pqc.lab.local"
+          }
+,         {
+              "id"           : "cert_commonName_wo_SNI <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "pqc.lab.local"
+          }
+,         {
+              "id"           : "cert_subjectAltName <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "HIGH",
+              "finding"      : "No SAN, browsers are complaining"
+          }
+,         {
+              "id"           : "cert_trust <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "HIGH",
+              "finding"      : "certificate does not match supplied URI (same w/o SNI)"
+          }
+,         {
+              "id"           : "cert_chain_of_trust <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "CRITICAL",
+              "finding"      : "failed (self signed)."
+          }
+,         {
+              "id"           : "cert_certificatePolicies_EV <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "no"
+          }
+,         {
+              "id"           : "cert_expirationStatus <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "364 >= 60 days"
+          }
+,         {
+              "id"           : "cert_notBefore <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "2026-12-20 17:05"
+          }
+,         {
+              "id"           : "cert_notAfter <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "2027-12-20 17:05"
+          }
+,         {
+              "id"           : "cert_extlifeSpan <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "certificate has no extended life time according to browser forum"
+          }
+,         {
+              "id"           : "cert_eTLS <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "not present"
+          }
+,         {
+              "id"           : "cert_crlDistributionPoints <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "cert_ocspURL <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "cert_revocation <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "HIGH",
+              "finding"      : "Neither CRL nor OCSP URI provided"
+          }
+,         {
+              "id"           : "OCSP_stapling <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cert_mustStapleExtension <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "DNS_CAArecord <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "certificate_transparency <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "certs_countServer <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "1"
+          }
+,         {
+              "id"           : "certs_list_ordering_problem <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "no"
+          }
+,         {
+              "id"           : "cert_caIssuers <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "pqc.lab.local"
+          }
+,         {
+              "id"           : "intermediate_cert_badOCSP <hostCert#1>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "intermediate certificate(s) is/are ok"
+          }
+,         {
+              "id"           : "cert_signatureAlgorithm <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "ECDSA with SHA256"
+          }
+,         {
+              "id"           : "cert_keySize <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "EC 256 bits (curve P-256)"
+          }
+,         {
+              "id"           : "cert_keyUsage <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No server key usage information"
+          }
+,         {
+              "id"           : "cert_extKeyUsage <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No server extended key usage information"
+          }
+,         {
+              "id"           : "cert_serialNumber <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "6865D40670533C714F1C867C325F8FFFBB4F87E1"
+          }
+,         {
+              "id"           : "cert_serialNumberLen <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "20"
+          }
+,         {
+              "id"           : "cert_fingerprintSHA1 <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "928AB1A49BE806F405A18844B16BD672ED85BBA3"
+          }
+,         {
+              "id"           : "cert_fingerprintSHA256 <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "515476C2FD2A7E70633ADE27FFE9FE8690652BA901525CAD91FF661E93D4EC3E"
+          }
+,         {
+              "id"           : "cert <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "-----BEGIN CERTIFICATE-----\nMIIBhTCCASugAwIBAgIUaGXUBnBTPHFPHIZ8Ml+P/7tPh+EwCgYIKoZIzj0EAwIwGDEWMBQGA1UEAwwNcHFjLmxhYi5sb2NhbDAeFw0yNjEyMjAxNzA1MTVaFw0yNzEyMjAxNzA1MTVaMBgxFjAUBgNVBAMMDXBxYy5sYWIubG9jYWwwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATT6Hq3Ng0IIE6veLEDhgxXn2BF7+T/EPKjLrNqqqtPEeLwzV9XD5OieeZjH10A6enX4RBO3UhMlJvgtXbVV06No1MwUTAdBgNVHQ4EFgQUrcCcnka5n75AuZH5ktFjc1aFXsswHwYDVR0jBBgwFoAUrcCcnka5n75AuZH5ktFjc1aFXsswDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiABQW9/jOE7IFqOOHYVAbTGzUVL0GEojsq/QrrQZJ927QIhAMVj0qiKEQro9UI2cxjpnpTOd2cgzLgLUt447eE8hoI7\n-----END CERTIFICATE-----"
+          }
+,         {
+              "id"           : "cert_commonName <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "pqc.lab.local"
+          }
+,         {
+              "id"           : "cert_commonName_wo_SNI <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "pqc.lab.local"
+          }
+,         {
+              "id"           : "cert_subjectAltName <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "HIGH",
+              "finding"      : "No SAN, browsers are complaining"
+          }
+,         {
+              "id"           : "cert_trust <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "HIGH",
+              "finding"      : "certificate does not match supplied URI (same w/o SNI)"
+          }
+,         {
+              "id"           : "cert_chain_of_trust <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "CRITICAL",
+              "finding"      : "failed (self signed)."
+          }
+,         {
+              "id"           : "cert_certificatePolicies_EV <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "no"
+          }
+,         {
+              "id"           : "cert_expirationStatus <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "364 >= 60 days"
+          }
+,         {
+              "id"           : "cert_notBefore <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "2026-12-20 17:05"
+          }
+,         {
+              "id"           : "cert_notAfter <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "2027-12-20 17:05"
+          }
+,         {
+              "id"           : "cert_extlifeSpan <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "certificate has no extended life time according to browser forum"
+          }
+,         {
+              "id"           : "cert_eTLS <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "not present"
+          }
+,         {
+              "id"           : "cert_crlDistributionPoints <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "cert_ocspURL <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "cert_revocation <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "HIGH",
+              "finding"      : "Neither CRL nor OCSP URI provided"
+          }
+,         {
+              "id"           : "OCSP_stapling <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "cert_mustStapleExtension <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "DNS_CAArecord <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "certificate_transparency <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "certs_countServer <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "1"
+          }
+,         {
+              "id"           : "certs_list_ordering_problem <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "no"
+          }
+,         {
+              "id"           : "cert_caIssuers <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "pqc.lab.local"
+          }
+,         {
+              "id"           : "intermediate_cert_badOCSP <hostCert#2>",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "intermediate certificate(s) is/are ok"
+          }
+,         {
+              "id"           : "HTTP_status_code",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "200 OK ('/')"
+          }
+,         {
+              "id"           : "HTTP_clock_skew",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0 seconds from localtime"
+          }
+,         {
+              "id"           : "HTTP_headerTime",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "1797786882"
+          }
+,         {
+              "id"           : "HSTS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "finding"      : "not offered"
+          }
+,         {
+              "id"           : "HPKP",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No support for HTTP Public Key Pinning"
+          }
+,         {
+              "id"           : "banner_server",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "nginx/1.31.11"
+          }
+,         {
+              "id"           : "banner_application",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No application banner found"
+          }
+,         {
+              "id"           : "cookie_count",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0 at '/'"
+          }
+,         {
+              "id"           : "security_headers",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "MEDIUM",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "banner_reverseproxy",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "cwe"          : "CWE-200",
+              "finding"      : "--"
+          }
+,         {
+              "id"           : "heartbleed",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2014-0160",
+              "cwe"          : "CWE-119",
+              "finding"      : "not vulnerable, no heartbeat extension"
+          }
+,         {
+              "id"           : "CCS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2014-0224",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "ticketbleed",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2016-9244",
+              "cwe"          : "CWE-200",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "ROBOT",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2017-17382 CVE-2017-17427 CVE-2017-17428 CVE-2017-13098 CVE-2017-1000385 CVE-2017-13099 CVE-2016-6883 CVE-2012-5081 CVE-2017-6168",
+              "cwe"          : "CWE-203",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "secure_renego",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cwe"          : "CWE-310",
+              "finding"      : "supported"
+          }
+,         {
+              "id"           : "secure_client_renego",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2011-1473",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "CRIME_TLS",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2012-4929",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "BREACH",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2013-3587",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable, no gzip/deflate/compress/br HTTP compression  - only supplied '/' tested"
+          }
+,         {
+              "id"           : "POODLE_SSL",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2014-3566",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable, no SSLv3"
+          }
+,         {
+              "id"           : "fallback_SCSV",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "finding"      : "no protocol below TLS 1.2 offered"
+          }
+,         {
+              "id"           : "SWEET32",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2016-2183 CVE-2016-6329",
+              "cwe"          : "CWE-327",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "FREAK",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2015-0204",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "DROWN",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2016-0800 CVE-2016-0703",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable on this host and port"
+          }
+,         {
+              "id"           : "DROWN_hint",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "cve"          : "CVE-2016-0800 CVE-2016-0703",
+              "cwe"          : "CWE-310",
+              "finding"      : "Make sure you don't use this certificate elsewhere with SSLv2 enabled services, see https://search.censys.io/search?resource=hosts&virtual_hosts=INCLUDE&q=3DE8E3A2BB424DFBE96ABD1AF0D6AF7BEC6AA41A27D49AC46D0DB2C4E5795521"
+          }
+,         {
+              "id"           : "LOGJAM",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2015-4000",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable, no DH EXPORT ciphers,"
+          }
+,         {
+              "id"           : "LOGJAM-common_primes",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2015-4000",
+              "cwe"          : "CWE-310",
+              "finding"      : "no DH key with <= TLS 1.2"
+          }
+,         {
+              "id"           : "BEAST",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2011-3389",
+              "cwe"          : "CWE-20",
+              "finding"      : "not vulnerable, no SSL3 or TLS1"
+          }
+,         {
+              "id"           : "LUCKY13",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "LOW",
+              "cve"          : "CVE-2013-0169",
+              "cwe"          : "CWE-310",
+              "finding"      : "potentially vulnerable, uses obsolete TLS CBC ciphers"
+          }
+,         {
+              "id"           : "winshock",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2014-6321",
+              "cwe"          : "CWE-94",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "RC4",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "OK",
+              "cve"          : "CVE-2013-2566 CVE-2015-2808",
+              "cwe"          : "CWE-310",
+              "finding"      : "not vulnerable"
+          }
+,         {
+              "id"           : "clientsimulation-android_70",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-android_81",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-android_90",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-android_X",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-android_11_12",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-android_13_14",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-android_15",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-chrome_101_win10",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-chromium_137_win11",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-firefox_100_win10",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-firefox_137_win11",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-ie_8_win7",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-ie_11_win7",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 ECDHE-RSA-AES256-SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-ie_11_win81",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 ECDHE-RSA-AES256-SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-ie_11_winphone81",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 AES128-SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-ie_11_win10",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 ECDHE-ECDSA-AES256-GCM-SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-edge_15_win10",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 ECDHE-ECDSA-AES256-GCM-SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-edge_101_win10_21h2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-edge_133_win11_23h2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-safari_184_ios_184",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-safari_154_osx_1231",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-safari_184_osx_154",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-java_7u25",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "No connection"
+          }
+,         {
+              "id"           : "clientsimulation-java_80442",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-java_1102",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-java_1703",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-java_2106",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-go_1178",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-libressl_336",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_CHACHA20_POLY1305_SHA256"
+          }
+,         {
+              "id"           : "clientsimulation-openssl_102e",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 ECDHE-RSA-AES256-GCM-SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-openssl_111d",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-openssl_315",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-openssl_350",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-apple_mail_16_0",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.2 ECDHE-ECDSA-AES256-GCM-SHA384"
+          }
+,         {
+              "id"           : "clientsimulation-thunderbird_91_9",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+,         {
+              "id"           : "rating_spec",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "SSL Labs's 'SSL Server Rating Guide' (version 2009r from 2025-05-16)"
+          }
+,         {
+              "id"           : "rating_doc",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "https://github.com/ssllabs/research/wiki/SSL-Server-Rating-Guide"
+          }
+,         {
+              "id"           : "protocol_support_score",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "protocol_support_score_weighted",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "key_exchange_score",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "key_exchange_score_weighted",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "cipher_strength_score",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "cipher_strength_score_weighted",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "final_score",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "0"
+          }
+,         {
+              "id"           : "overall_grade",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "CRITICAL",
+              "finding"      : "T"
+          }
+,         {
+              "id"           : "grade_cap_reason_1",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to T. Issues with chain of trust (self signed)"
+          }
+,         {
+              "id"           : "grade_cap_reason_2",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "Grade capped to M. Domain name mismatch"
+          }
+,         {
+              "id"           : "scanTime",
+              "ip"           : "host.docker.internal/192.168.65.254",
+              "port"         : "18443",
+              "severity"     : "INFO",
+              "finding"      : "95"
+          }
+]

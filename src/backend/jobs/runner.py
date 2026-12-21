@@ -3302,6 +3302,21 @@ def _run_fast_technical_vapt_bg(bg_key, files_data, selected_sls, file_registry=
             if file_registry is not None and fname:
                 file_registry[fname] = ftext
 
+            # PQC: certificates, keys, TLS / SSH scanner reports and cloud key exports,
+            # as the evidence a live reading writes (vapt/pqc_evidence.py). A scanner's
+            # report would otherwise go to a VAPT reader, which gives no quantum verdict.
+            if _dispatch_framework == "pqc" and fd.get("bytes") and "realtime_a" not in fname:
+                try:
+                    from src.backend.vapt.pqc_evidence import to_evidence
+                    _converted = to_evidence(fname, fd["bytes"], ftext)
+                except Exception as _conv_err:
+                    _converted = ""
+                    print(f"[PQC] {fname}: not converted ({type(_conv_err).__name__})", flush=True)
+                if _converted:
+                    ftext = _converted
+                    if file_registry is not None and fname:
+                        file_registry[fname] = ftext
+
             # ── PQC pre-extraction for binary formats ────────────────────────────
             # PDF, DOCX and images may have empty ftext at this point if the
             # branches above didn't fire (e.g. a .pdf uploaded in PQC mode that
