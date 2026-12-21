@@ -102,23 +102,26 @@ def test_template_has_a_sheet_per_category_with_dropdowns(env):
     r = env["client"].get("/api/inventory/import/template")
     assert r.status_code == 200 and "asset_import_template.xlsx" in r.headers["content-disposition"]
     wb = load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["Source Code", "Database", "Web - TLS Server", "Network & Security Device",
-                             "Key & Certificate Store", "Server - Operating System", "Cloud Account",
-                             "Application - Digital Channel", "Container - Kubernetes", "Storage - Backup", "Endpoint",
+    # 2026-12-21: the owner's 14 categories, in the owner's order.
+    assert wb.sheetnames == ["Source Code", "Application - API", "Database", "Web - TLS Server",
+                             "Network & Security Device", "Key & Certificate Store", "HSM - KMS - PKI Infrastructure",
+                             "Server - Operating System", "Endpoint - Client Device", "Container - Orchestration",
+                             "Storage - Backup", "Cloud Account", "IoT - OT - Embedded Devices",
                              "Other", "Asset types", "Instructions", "Lists"]
     assert wb["Lists"].sheet_state == "hidden"
     assert [c.value for c in wb["Source Code"][1]] == ["Asset name", "Asset type", "What it is (Other types)",
-                                                      "URL / address", "Branch", "Path / folder", "User ID",
+                                                      "URL / address", "Branch", "Path / folder",
+                                                      "PQC migration status (Not started / In progress / Migrated)", "User ID",
                                                       "Password / token / key"]
     net = [c.value for c in wb["Network & Security Device"][1]]
     for col in ("Host", "Port", "Access", "Vendor / product", "Model", "Version", "Path / folder", "User ID"):
         assert col in net, col
     # The type is a drop-down of the category's types, read from the hidden sheet.
     lists = [dv.formula1 for dv in wb["Database"].data_validations.dataValidation]
-    assert "'Lists'!$B$1:$B$11" in lists
-    db_types = [c.value for c in wb["Lists"]["B"] if c.value]
+    assert "'Lists'!$C$1:$C$11" in lists
+    db_types = [c.value for c in wb["Lists"]["C"] if c.value]
     assert db_types[:2] == ["PostgreSQL", "Microsoft SQL Server"] and "Oracle Database" in db_types
-    fw_types = [c.value for c in wb["Lists"]["D"] if c.value]
+    fw_types = [c.value for c in wb["Lists"]["E"] if c.value]
     assert "Firewall" in fw_types and "Other network device" in fw_types
     # Every type is listed with what it needs and whether it is discovered.
     ref = {row[1]: row for row in wb["Asset types"].iter_rows(min_row=2, values_only=True)}
@@ -330,4 +333,4 @@ def test_the_page_offers_the_import():
                    "/import/save", "/import/template", "Save selected"):
         assert needle in js, needle
     html = (ROOT / "src/frontend/index.html").read_text(encoding="utf-8")
-    assert "inventory.js?v=20261218_v440016" in html
+    assert "inventory.js?v=20261221_v440017" in html

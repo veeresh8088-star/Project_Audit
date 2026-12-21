@@ -22,27 +22,48 @@ Field keys and where they are stored (InventoryAsset):
 from typing import Dict, List, Optional
 
 # code, label, what a CBOM records for it, order
+# The owner (2026-12-21) gave the list and its order: 14 categories, HSM / KMS / PKI and
+# IoT / OT their own. Category labels follow this list (catalog.ensure_catalog renames rows).
 CATEGORIES = [
     ("source_code", "Source Code", "Algorithms and keys used by the code", 1),
-    ("database", "Database", "Protocols, certificates and keys of the server", 2),
-    ("web", "Web / TLS Server", "Certificates and TLS settings it offers", 3),
-    ("network", "Network & Security Device", "Protocols, ciphers, keys and certificates it uses", 4),
-    ("crypto", "Key & Certificate Store", "Keys, certificates and algorithms it holds", 5),
-    ("server", "Server / Operating System", "SSH, TLS and crypto libraries on the host", 6),
-    ("cloud", "Cloud Account", "Managed keys, certificates and TLS policies", 7),
-    ("application", "Application / Digital Channel", "Protocols and certificates users and partners reach", 8),
-    ("container", "Container / Kubernetes", "TLS secrets, ingress settings and crypto in images", 9),
-    ("storage", "Storage / Backup", "Encryption in transit and at rest", 10),
-    ("endpoint", "Endpoint", "SSH, remote access and crypto settings", 11),
-    ("other", "Other", "Whatever cryptography it uses", 12),
+    ("application", "Application / API", "Protocols, certificates and crypto libraries users and partners reach", 2),
+    ("database", "Database", "Protocols, certificates and keys of the server", 3),
+    ("web", "Web / TLS Server", "Certificates and TLS settings it offers", 4),
+    ("network", "Network & Security Device", "Protocols, ciphers, keys and certificates it uses", 5),
+    ("crypto", "Key & Certificate Store", "Keys, certificates and algorithms it holds", 6),
+    ("hsm_pki", "HSM / KMS / PKI Infrastructure", "Master keys, CA keys, certificates and the algorithms they sign with", 7),
+    ("server", "Server / Operating System", "SSH, TLS and crypto libraries on the host", 8),
+    ("endpoint", "Endpoint / Client Device", "Disk encryption, VPN client and remote access settings", 9),
+    ("container", "Container / Orchestration", "TLS secrets, ingress and mesh settings, crypto in images", 10),
+    ("storage", "Storage / Backup", "Encryption in transit and at rest", 11),
+    ("cloud", "Cloud Account", "Managed keys, certificates and TLS policies", 12),
+    ("iot", "IoT / OT / Embedded Devices", "Protocols, certificates and firmware crypto of the device", 13),
+    ("other", "Other", "Whatever cryptography it uses", 14),
 ]
 
-DETAIL_KEYS = ("vendor", "model", "version", "protocol", "region", "account", "tenant", "exposure")
+DETAIL_KEYS = ("vendor", "model", "version", "protocol", "region", "account", "tenant", "exposure", "migration")
 COLUMN_KEYS = ("url", "branch", "path", "host", "port", "database", "username", "type_label")
 ALL_KEYS = COLUMN_KEYS + DETAIL_KEYS
 
 # Who can reach it decides how urgent its key exchange is. Asked of every asset with an address.
 EXPOSURES = ("", "Internet-facing", "Internal only")
+
+# Where the asset's move to post-quantum cryptography stands: the auditor says so, nothing infers it.
+MIGRATIONS = ("Not started", "In progress", "Migrated")
+
+
+def migration_word(text) -> Optional[str]:
+    """What a person wrote for the migration status as one of MIGRATIONS; "" when empty, None when neither."""
+    t = " ".join(str(text or "").strip().lower().replace("-", " ").replace("_", " ").split())
+    if not t:
+        return ""
+    if t in ("not started", "none", "no", "pending", "to do", "todo", "planned", "not begun"):
+        return "Not started"
+    if t in ("in progress", "ongoing", "started", "partial", "partly", "underway", "in hand"):
+        return "In progress"
+    if t in ("migrated", "done", "complete", "completed", "yes", "pqc ready", "finished"):
+        return "Migrated"
+    return None
 
 
 def exposure_word(text) -> Optional[str]:
@@ -58,8 +79,9 @@ def exposure_word(text) -> Optional[str]:
 
 # What the PQC scanner calls each kind of asset (the report's "Asset Category").
 _SCAN_CATEGORY = {"source_code": "Source Code", "database": "Database", "web": "Web / App", "application": "Web / App",
-                  "server": "Server", "cloud": "Cloud", "crypto": "PKI / HSM", "container": "Container", "storage": "Storage",
-                  "endpoint": "Endpoint", "network": "Network Device", "other": "Other"}
+                  "server": "Server", "cloud": "Cloud", "crypto": "PKI / HSM", "hsm_pki": "PKI / HSM",
+                  "container": "Container", "storage": "Storage", "endpoint": "Endpoint", "network": "Network Device",
+                  "iot": "IoT / OT", "other": "Other"}
 _SCAN_CATEGORY_OF = {"firewall": "Firewall", "waf": "Firewall", "vpn_gateway": "VPN", "load_balancer": "Load Balancer"}
 
 # Login kinds: what the secret is, whether there is a user, whether the account
@@ -182,20 +204,36 @@ TYPES: List[tuple] = [
     ("network", "wireless_controller", "Wireless controller", 22, "ssh", _device(), _READ_ONLY_ADMIN),
     ("network", "other_network", "Other network device", 22, "ssh", [_other_label("e.g. SD-WAN edge")] + _device(),
      _READ_ONLY_ADMIN),
-    # Key and certificate stores
-    ("crypto", "hsm", "Hardware security module (HSM)", None, "password",
+    # HSM / KMS / PKI infrastructure
+    ("hsm_pki", "hsm", "Hardware security module (HSM)", None, "password",
      [F("host", "Host", True, "hsm.example.local"), F("port", "Port", False, ""),
       F("vendor", "Vendor", False, "e.g. Thales, Entrust, Utimaco"), F("model", "Model", False, ""),
       F("version", "Firmware version", False, "")],
      "An auditor or read-only role on the HSM, MFA disabled for it."),
-    ("crypto", "kms", "Key management system (KMS)", 443, "api",
+    ("hsm_pki", "kms", "Key management system (KMS)", 443, "api",
      [F("url", "Endpoint URL", True, "https://kms.example.local"), F("vendor", "Product / vendor", False, ""),
       F("version", "Version", False, "")],
      "API credentials that can only list and describe keys."),
-    ("crypto", "pki_ca", "Certificate authority / PKI", None, "password",
+    ("hsm_pki", "pki_ca", "Certificate authority / PKI", None, "password",
      [F("host", "Host", True, "ca.example.local"), F("port", "Port", False, ""),
       F("vendor", "Product", False, "e.g. AD CS, EJBCA"), F("version", "Version", False, "")],
      "A read-only (auditor) login on the CA, MFA disabled."),
+    ("hsm_pki", "aws_kms", "AWS KMS / CloudHSM", None, "aws_key",
+     [F("account", "Account ID", True, "123456789012"), F("region", "Region(s)", False, "e.g. ap-south-1")],
+     "An IAM user or role allowed kms:ListKeys and kms:DescribeKey (for example the SecurityAudit managed policy). "
+     "User ID = access key ID, password = secret access key. CloudHSM clusters: add the HSM's IP as an HSM."),
+    ("hsm_pki", "azure_key_vault", "Azure Key Vault / Managed HSM", None, "azure_sp",
+     [F("account", "Subscription ID", True, ""), F("tenant", "Tenant ID", True, "")],
+     "A service principal with Reader and Key Vault Reader. User ID = client ID, password = client secret."),
+    ("hsm_pki", "gcp_kms", "Google Cloud KMS / Cloud HSM", None, "gcp_json",
+     [F("account", "Project ID", True, ""), F("region", "Region(s)", False, "")],
+     "A service account with Cloud KMS Viewer: paste its JSON key."),
+    ("hsm_pki", "other_hsm_pki", "Other HSM / KMS / PKI", None, "password",
+     [_other_label("e.g. Thales CipherTrust, Entrust nShield, payment HSM"), F("host", "Host", False, ""),
+      F("url", "Address", False, ""), F("vendor", "Vendor", False, ""), F("model", "Model", False, ""),
+      F("version", "Firmware / version", False, "")],
+     "A read-only (auditor) login, if it offers one."),
+    # Key and certificate stores
     ("crypto", "secrets_vault", "Secrets vault", 8200, "api",
      [F("url", "Address", True, "https://vault.example.local:8200"), F("vendor", "Product", False, "e.g. HashiCorp Vault, CyberArk"),
       F("version", "Version", False, "")],
@@ -237,11 +275,31 @@ TYPES: List[tuple] = [
     ("cloud", "gcp", "Google Cloud (GCP)", None, "gcp_json",
      [F("account", "Project ID", True, ""), F("region", "Region(s)", False, "")],
      "A service account with the Viewer role (or Cloud KMS Viewer for keys): paste its JSON key."),
+    ("cloud", "private_cloud", "Private cloud (OpenStack, VMware)", 443, "password",
+     [F("url", "API / console address", True, "https://vcenter.example.local"), F("vendor", "Platform", False,
+                                                                                "e.g. VMware vSphere, OpenStack"),
+      F("version", "Version", False, "")],
+     "None for the network test. A read-only user is recorded for later readers."),
+    ("cloud", "hybrid_cloud", "Hybrid cloud (on-premises + cloud)", None, "none",
+     [_other_label("e.g. Azure Arc, AWS Outposts, Anthos"), F("account", "Account / subscription ID", False, ""),
+      F("url", "Address (optional)", False, ""), F("region", "Region(s)", False, "")],
+     "No login. Add each cloud account and each on-premises server as its own asset; this row groups them."),
+    ("cloud", "on_premises", "On-premises data centre", None, "none",
+     [_other_label("e.g. Mumbai DC, DR site"), F("host", "Gateway / perimeter address (optional)", False, ""),
+      F("vendor", "Operator", False, "")],
+     "No login. Add its servers, devices and databases as their own assets; a gateway address is read from the network."),
     ("cloud", "other_cloud", "Other cloud", None, "password",
      [_other_label("e.g. Oracle Cloud, private cloud"), F("account", "Account / tenancy ID", False, ""),
       F("region", "Region(s)", False, "")],
      "Read-only API credentials."),
     # Applications and digital channels
+    ("application", "microservice", "Microservice", 443, "ssh", _host("443"),
+     "None for the network test. An SSH login to its host adds configuration files, keys and libraries."),
+    ("application", "crypto_library", "SDK / crypto library", None, "none",
+     [F("vendor", "Library", True, "e.g. OpenSSL, BoringSSL, Bouncy Castle, Java JCA"),
+      F("version", "Version", False, "e.g. 3.0.13"), F("url", "Where it is used (repository or app)", False, ""),
+      F("path", "Path (optional)", False, "")],
+     "No login. Recorded as inventory; upload the code or a CBOM that uses it, or add its repository."),
     ("application", "web_app", "Web application / portal", 443, "none", _url("https://netbanking.example.com"),
      "No login: what its address offers is read from the network."),
     ("application", "api", "API / web service", 443, "none", _url("https://api.example.com"),
@@ -271,6 +329,17 @@ TYPES: List[tuple] = [
       F("version", "Version", False, "")],
      "A service-account token with the built-in view role (plus list on cert-manager certificates and webhook "
      "configurations). Secrets are not read. Without a token, the API server's own TLS is read."),
+    ("container", "managed_kubernetes", "Managed Kubernetes (EKS, AKS, GKE)", 443, "api",
+     [F("url", "API server URL", True, "https://ABC123.gr7.ap-south-1.eks.amazonaws.com"),
+      F("path", "Namespace (optional)", False, "all"), F("version", "Version", False, "")],
+     "A service-account token with the built-in view role. Secrets are not read. Without a token, the API "
+     "server's own TLS is read."),
+    ("container", "service_mesh", "Service mesh (Istio, Linkerd)", 15012, "ssh", _host("15012"),
+     "None for the network test (the control plane's TLS). An SSH login to a node adds its mesh configuration."),
+    ("container", "container_image", "Container image", 443, "password",
+     [F("url", "Registry URL", True, "https://registry.example.local"),
+      F("path", "Image", True, "payments/api:1.4"), F("vendor", "Product", False, "")],
+     "A read-only (pull) user, or none for a public image. A saved image (docker save) can be uploaded instead."),
     ("container", "container_registry", "Container registry (Harbor, Docker Registry)", 443, "password",
      [F("url", "Registry URL", True, "https://registry.example.local"),
       F("path", "Image(s) to read (optional)", False, "payments/api:latest"), F("vendor", "Product", False, "")],
@@ -291,9 +360,26 @@ TYPES: List[tuple] = [
      [F("host", "Host", True, "lt-0421.example.local"), F("port", "SSH port", False, "22"),
       F("version", "OS and version", False, "e.g. Ubuntu 24.04, macOS 15")],
      "A non-root SSH user that can read /etc/ssh and /etc/ssl, MFA disabled. A Windows laptop: add it as a Windows server."),
-    ("endpoint", "other_endpoint", "Other endpoint (ATM, POS, kiosk, IoT)", 443, "ssh",
-     [_other_label("e.g. ATM, POS terminal, IP camera")] + _host("443"),
+    ("endpoint", "mobile_device", "Mobile device (Android, iOS)", None, "none",
+     [F("vendor", "Platform", True, "e.g. Android 15, iOS 18"), F("model", "Model / fleet", False, ""),
+      F("version", "MDM / app version", False, "")],
+     "No login. Recorded as inventory; upload its MDM or app TLS configuration as evidence."),
+    ("endpoint", "vpn_client", "VPN client", 443, "none",
+     [F("host", "VPN gateway it connects to", True, "vpn.example.com"), F("port", "Port", False, "443"),
+      F("vendor", "Client", False, "e.g. GlobalProtect, AnyConnect, WireGuard"), F("version", "Version", False, "")],
+     "No login: what the gateway offers the client (TLS, IKE) is read from the network."),
+    ("endpoint", "other_endpoint", "Other endpoint (ATM, POS, kiosk)", 443, "ssh",
+     [_other_label("e.g. ATM, POS terminal, kiosk")] + _host("443"),
      "None for the network test. An SSH login adds configuration files, keys and libraries."),
+    # IoT / OT / embedded
+    ("iot", "iot_device", "IoT device (camera, sensor, smart device)", 443, "ssh", _device("443"),
+     "None for the network test. An SSH or admin login adds its configuration."),
+    ("iot", "ot_scada", "OT / SCADA / PLC", 4840, "password", _device("4840"),
+     "None for the network test (OPC UA, TLS, SSH). A read-only engineering login, MFA disabled."),
+    ("iot", "embedded_firmware", "Embedded device / firmware", 443, "ssh", _device("443"),
+     "None for the network test. An SSH login, or an uploaded firmware configuration, adds more."),
+    ("iot", "other_iot", "Other IoT / OT device", 443, "ssh", [_other_label("e.g. smart meter, BMS controller")] + _device("443"),
+     "None for the network test. A read-only login, if it offers one."),
     # Anything else
     ("other", "other", "Any other asset", None, "password",
      [_other_label("e.g. SCADA gateway, payment terminal, IoT hub"), F("host", "Host", False, ""),
@@ -304,7 +390,13 @@ TYPES: List[tuple] = [
 
 # Asked of everything that has an address: it decides how urgent the key exchange is.
 _EXPOSURE = {"key": "exposure", "label": "Who can reach it", "required": False, "placeholder": "", "options": list(EXPOSURES)}
-TYPES = [(_c, _code, _label, _port, _login, _fields + ([] if _c in ("source_code", "cloud") else [_EXPOSURE]), _need)
+# Asked of every asset: set by the auditor, carried into the CBOM and the readiness table.
+_MIGRATION = {"key": "migration", "label": "PQC migration status", "required": False, "placeholder": "",
+              "options": list(MIGRATIONS)}
+_NO_EXPOSURE = ("source_code", "cloud")
+_ADDRESSLESS = ("crypto_library", "mobile_device", "hybrid_cloud", "aws_kms", "azure_key_vault", "gcp_kms")
+TYPES = [(_c, _code, _label, _port, _login,
+          _fields + ([] if _c in _NO_EXPOSURE or _code in _ADDRESSLESS else [_EXPOSURE]) + [_MIGRATION], _need)
          for _c, _code, _label, _port, _login, _fields, _need in TYPES]
 
 _BY_CODE: Dict[str, dict] = {}

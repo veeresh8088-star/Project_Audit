@@ -2495,12 +2495,17 @@ def _pqc_report_data(findings, metadata=None):
 _PQC_READY_NOTE = ("Each asset's readiness, from the findings above: Ready = every algorithm found is quantum-safe or "
                    "compliant; Partly ready = a post-quantum algorithm is in use but vulnerable or weak ones remain; "
                    "Not ready = vulnerable or weak algorithms and nothing post-quantum.")
-_PQC_READY_HEADERS = ["Asset", "Asset Category", "PQC Readiness", "What is done and what is left"]
+_PQC_READY_HEADERS = ["Asset", "Asset Category", "PQC Readiness", "Migration Status", "What is done and what is left"]
 
 
-def _pqc_readiness_rows(rows):
-    """[(asset, category, level, line)], one per asset, the least ready first."""
+def _pqc_readiness_rows(rows, migration=None):
+    """[(asset, category, level, line, migration)], one per asset, the least ready first. migration:
+    asset name -> the status the auditor set on its inventory asset (vapt/pqc_cbom.py); an asset only
+    uploaded has none and reads "Not recorded"."""
     from src.backend.vapt.pqc_readiness import ORDER, readiness
+    if migration is None:
+        from src.backend.vapt.pqc_cbom import migration_of_findings
+        migration = migration_of_findings(rows)
     by = {}
     for f in rows:
         name = str(f.get("asset_name") or f.get("target") or f.get("affected_asset") or "Unnamed asset")
@@ -2511,7 +2516,7 @@ def _pqc_readiness_rows(rows):
                  for f in fs]
         r = readiness(items)
         cat = next((str(f.get("asset_category")) for f in fs if f.get("asset_category")), "Unknown")
-        out.append((name, cat, r["level"], r["line"]))
+        out.append((name, cat, r["level"], r["line"], migration.get(name, "Not recorded")))
     return sorted(out, key=lambda x: (ORDER.index(x[2]), x[0].lower()))
 
 
@@ -3016,13 +3021,14 @@ def _export_pqc_pdf(session_title, findings, resolved_list, status, comments="",
         pdf.multi_cell(0, 4, clean_text(_PQC_READY_NOTE), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         pdf.ln(1)
         _ready_qs = {"Ready": "SAFE", "Partly ready": "WEAK", "Not ready": "VULNERABLE"}
-        with pdf.table(col_widths=(42, 28, 26, 84), text_align="L") as tbl:
+        with pdf.table(col_widths=(38, 26, 24, 22, 70), text_align="L") as tbl:
             h = tbl.row()
             for hdr in _PQC_READY_HEADERS:
                 h.cell(hdr, style=hdr_blue)
-            for name, cat, level, line in data["readiness"]:
+            for name, cat, level, line, mig in data["readiness"]:
                 r = tbl.row()
-                for i, v in enumerate((cut(clean_text(name), 60), clean_text(cat), level, clean_text(line))):
+                for i, v in enumerate((cut(clean_text(name), 60), clean_text(cat), level, clean_text(mig),
+                                       clean_text(line))):
                     r.cell(v, style=(qs_style_for(_ready_qs[level]) if level in _ready_qs else body_style)
                            if i == 2 else (lbl_style if i == 0 else body_style))
 
@@ -3754,11 +3760,11 @@ def _export_pqc_docx(session_title, findings, resolved_list, status, comments=""
     if data["readiness"]:
         sub("1.4 Asset Readiness", before=4)
         para(clean(_PQC_READY_NOTE), 8, line_mm=4, after=1)
-        rd = table([42, 28, 26, 84])
+        rd = table([38, 26, 24, 22, 70])
         row(rd, _PQC_READY_HEADERS, 8, header=True)
         _ready_qs = {"Ready": "safe", "Partly ready": "qs_weak", "Not ready": "vuln"}
-        for name, cat, level, line in data["readiness"]:
-            row(rd, [clean(name), clean(cat), level, clean(line)], 8,
+        for name, cat, level, line, mig in data["readiness"]:
+            row(rd, [clean(name), clean(cat), level, clean(mig), clean(line)], 8,
                 {0: "lbl", 2: _ready_qs.get(level, "body")})
 
     # ── 2. CBOM, 3. QBOM ──────────────────────────────────────────────────

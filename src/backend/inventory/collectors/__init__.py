@@ -20,17 +20,20 @@ from .base import CollectorError, Collected  # noqa: F401
 # type code -> the module that signs in and reads more than the network shows
 LOGIN_READERS = {"postgresql": "postgres", "mssql": "mssql", "mysql": "mysql", "mariadb": "mysql",
                  "redis": "redis_db", "mongodb": "mongodb",
-                 "container_registry": "container", "kubernetes": "kubernetes"}
+                 "container_registry": "container", "container_image": "container",
+                 "kubernetes": "kubernetes", "managed_kubernetes": "kubernetes"}
 # Servers and devices read over SSH (ssh_host.py): their files, or a device's "show" commands.
 for _code in ("linux_server", "other_server", "laptop", "web_server", "app_server", "mail_server", "other_web",
               "payment_system", "middleware", "directory", "cicd", "other_app", "other_container", "other_endpoint",
               "firewall", "router", "switch", "load_balancer", "vpn_gateway", "waf", "wireless_controller",
-              "other_network", "nas", "san", "backup", "other_storage"):
+              "other_network", "nas", "san", "backup", "other_storage", "microservice", "service_mesh",
+              "iot_device", "embedded_firmware", "other_iot"):
     LOGIN_READERS[_code] = "ssh_host"
 # read by their login reader alone (no network part)
-LOGIN_ONLY = {"github": "github", "aws": "cloud", "azure": "cloud", "gcp": "cloud"}
-# no address to read from the network, and no reader yet
-NO_READER = {"other_cloud"}
+LOGIN_ONLY = {"github": "github", "aws": "cloud", "azure": "cloud", "gcp": "cloud",
+              "aws_kms": "cloud", "azure_key_vault": "cloud", "gcp_kms": "cloud"}
+# no address to read from the network, and no reader yet: kept as inventory, their exports uploaded
+NO_READER = {"other_cloud", "crypto_library", "mobile_device", "hybrid_cloud"}
 
 
 def for_source(code: str):

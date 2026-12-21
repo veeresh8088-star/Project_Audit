@@ -101,6 +101,12 @@
 .inv-badge.ctr{color:#0891b2;background:rgba(8,145,178,.12)}
 .inv-badge.sto{color:#65a30d;background:rgba(101,163,13,.14)}
 .inv-badge.end{color:#be185d;background:rgba(190,24,93,.10)}
+.inv-badge.hsm{color:#a16207;background:rgba(161,98,7,.14)}
+.inv-badge.iot{color:#4d7c0f;background:rgba(77,124,15,.14)}
+.inv-mig{font-size:.62rem;font-weight:700;border-radius:999px;padding:2px 8px;border:1px solid var(--border-color)}
+.inv-mig.m-started{color:#b45309;border-color:rgba(217,119,6,.4)}
+.inv-mig.m-done{color:#059669;border-color:rgba(16,185,129,.45)}
+.inv-cbom td,.inv-cbom th{font-size:.68rem;vertical-align:top}
 .inv-need{border:1px solid rgba(37,99,235,.35);background:rgba(37,99,235,.06);border-radius:10px;padding:8px 10px;font-size:.74rem;line-height:1.45}
 .inv-cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 @media (max-width:760px){.inv-cats{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -406,7 +412,8 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
           <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;">
             <span class="inv-h">Connected assets</span>
             <span class="inv-muted">Client-wide assets come from the Admin portal ·
-              <button type="button" class="inv-link" id="inv-import-link" onclick="invOpenImport('session')" ${locked ? "disabled" : ""}>Import from Excel</button></span>
+              <button type="button" class="inv-link" id="inv-import-link" onclick="invOpenImport('session')" ${locked ? "disabled" : ""}>Import from Excel</button> ·
+              <button type="button" class="inv-link" id="inv-cbom-link" data-run-lock-exempt="1" onclick="invOpenCbom()">Crypto inventory (CBOM)</button></span>
           </div>`;
         if (!inv.assets.length) {
             html += `<div style="border:1.5px dashed var(--border-color);border-radius:10px;padding:22px 14px;text-align:center;" class="inv-muted">
@@ -432,6 +439,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                   <span style="font-size:.82rem;font-weight:700;">${esc(a.name)}</span>
                   <span class="inv-pill">${esc(a.source_label)}</span>
                   <span class="inv-pill ${a.scope === "org" ? "org" : ""}">${a.scope === "org" ? "Admin portal" : "This session"}</span>
+                  ${migrationPill(a)}
                 </div>
                 <span class="inv-mono">${esc(a.location)}</span>
                 ${noReader ? `<div class="inv-muted">📋 Kept as inventory · no automatic reader for this type yet: upload its configuration or a scan as evidence (Upload Inventory) and the audit reads it.</div>` : discoveryLine(a)}
@@ -611,8 +619,14 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     // so a type added there shows here with no change to this page.
     const BADGES = { source_code: ["git", "GIT"], database: ["db", "DB"], web: ["web", "WEB"], network: ["net", "NET"],
                      crypto: ["key", "KEY"], server: ["srv", "SRV"], cloud: ["cloud", "CLD"], application: ["app", "APP"],
-                     container: ["ctr", "K8S"], storage: ["sto", "STO"], endpoint: ["end", "END"], other: ["oth", "ANY"] };
-    const DETAIL_KEYS = ["vendor", "model", "version", "protocol", "region", "account", "tenant", "exposure"];
+                     container: ["ctr", "K8S"], storage: ["sto", "STO"], endpoint: ["end", "END"], other: ["oth", "ANY"],
+                     hsm_pki: ["hsm", "HSM"], iot: ["iot", "IOT"] };
+    const DETAIL_KEYS = ["vendor", "model", "version", "protocol", "region", "account", "tenant", "exposure", "migration"];
+    function migrationPill(a) {
+        const m = (a.details || {}).migration || "Not started";
+        const cls = m === "Migrated" ? "m-done" : (m === "In progress" ? "m-started" : "");
+        return `<span class="inv-mig ${cls}" title="PQC migration status, set in Edit">Migration: ${esc(m)}</span>`;
+    }
     function sourceSpec(code) {
         for (const c of (inv.catalog || [])) {
             const s = (c.sources || []).find(x => x.code === code);
@@ -648,7 +662,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
 
     function renderModal() {
         let back = document.getElementById("inv-modal-back");
-        if (!inv.form && !inv.imp) { if (back) back.remove(); return; }
+        if (!inv.form && !inv.imp && !inv.cbom) { if (back) back.remove(); return; }
         if (!back) {
             back = document.createElement("div");
             back.id = "inv-modal-back";
@@ -657,6 +671,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             document.body.appendChild(back);
         }
         if (inv.imp) { renderImport(back); return; }
+        if (inv.cbom) { renderCbom(back); return; }
         const f = inv.form;
         const src = sourceSpec(f.source) || { fields: [], login: "password" };
         const editing = !!f.id;
@@ -818,8 +833,85 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         }
     };
 
-    window.invCloseModal = function () { inv.form = null; inv.imp = null; renderModal(); };
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (inv.form || inv.imp)) invCloseModal(); });
+    window.invCloseModal = function () { inv.form = null; inv.imp = null; inv.cbom = null; renderModal(); };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (inv.form || inv.imp || inv.cbom)) invCloseModal(); });
+
+    // ── Crypto inventory (CBOM) ──────────────────────────────────────────────
+    // One row per algorithm per asset, from the last Run Audit Scan (vapt/pqc_cbom.py);
+    // the same rows download as a CycloneDX 1.6 CBOM or as CSV.
+    window.invOpenCbom = async function () {
+        if (!inv.sessionId) return;
+        inv.cbom = { loading: true, rows: [], columns: [], filter: "" };
+        renderModal();
+        try {
+            const res = await api(`/cbom?session_id=${encodeURIComponent(inv.sessionId)}&format=table`);
+            if (!res.ok) { inv.cbom = { error: await readError(res), rows: [], columns: [] }; renderModal(); return; }
+            const d = await res.json();
+            inv.cbom = { rows: d.rows || [], columns: d.columns || [], assets: d.assets || 0, filter: "" };
+        } catch (e) {
+            inv.cbom = { error: "The server did not answer. Try again in a moment.", rows: [], columns: [] };
+        }
+        renderModal();
+    };
+
+    window.invCbomFilter = function (v) {
+        if (!inv.cbom) return;
+        inv.cbom.filter = v;
+        renderModal();
+        const box = document.getElementById("inv-cbom-filter");
+        if (box) { box.focus(); box.setSelectionRange(v.length, v.length); }
+    };
+
+    window.invCbomDownload = async function (fmt) {
+        const res = await api(`/cbom?session_id=${encodeURIComponent(inv.sessionId)}&format=${fmt}`);
+        if (!res.ok) { alert(await readError(res)); return; }
+        const blob = await res.blob();
+        const cd = res.headers.get("Content-Disposition") || "";
+        const m = cd.match(/filename="([^"]+)"/);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = m ? m[1] : (fmt === "csv" ? "cbom.csv" : "cbom.cdx.json");
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    };
+
+    const QUANTUM_CLS = { "Vulnerable": "VULNERABLE", "Weak (classically broken)": "WEAK", "Not vulnerable": "SAFE", "Unknown": "INFO" };
+    function renderCbom(back) {
+        const c = inv.cbom;
+        const q = (c.filter || "").toLowerCase();
+        const rows = q ? c.rows.filter(r => Object.values(r).some(v => String(v).toLowerCase().includes(q))) : c.rows;
+        const shown = rows.slice(0, 500);
+        const count = (w) => c.rows.filter(r => r.quantum === w).length;
+        let body;
+        if (c.loading) body = `<div class="inv-muted">Reading the session's findings…</div>`;
+        else if (c.error) body = `<div class="inv-warn">⚠ ${esc(c.error)}</div>`;
+        else if (!c.rows.length) body = `<div class="inv-muted" id="inv-cbom-empty">No crypto inventory yet. Discover the assets (or upload their evidence), then press <b>Run Audit Scan</b>: the CBOM lists what the scan found.</div>`;
+        else body = `<div class="inv-muted">${plural(c.assets, "asset", "assets")} · ${plural(c.rows.length, "algorithm", "algorithms")} ·
+              <b style="color:#ef4444;">${count("Vulnerable")} vulnerable</b> · <b style="color:#d97706;">${count("Weak (classically broken)")} weak</b> ·
+              <b style="color:#10b981;">${count("Not vulnerable")} not vulnerable</b> · ${count("Unknown")} unknown</div>
+            <input type="search" id="inv-cbom-filter" placeholder="Filter: asset, algorithm, RSA, TLSv1.0, Not started…" value="${esc(c.filter || "")}"
+              oninput="invCbomFilter(this.value)" style="padding:7px 10px;font-size:.78rem;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-main);">
+            <div style="overflow:auto;max-height:58vh;">
+              <table class="inv-table inv-cbom" id="inv-cbom-table"><thead><tr>${c.columns.map(col => `<th>${esc(col.label)}</th>`).join("")}</tr></thead><tbody>
+              ${shown.map(r => `<tr>${c.columns.map(col => col.key === "quantum"
+                  ? `<td><span class="inv-st ${QUANTUM_CLS[r.quantum] || "INFO"}">${esc(r.quantum)}</span></td>`
+                  : `<td class="${col.key === "found_at" ? "inv-mono" : ""}">${esc(r[col.key])}</td>`).join("")}</tr>`).join("")}
+              </tbody></table></div>
+            ${rows.length > shown.length ? `<div class="inv-muted">Showing the first 500 of ${rows.length}; the downloads hold every row.</div>` : ""}`;
+        back.innerHTML = `<div class="inv-modal" role="dialog" aria-modal="true" aria-labelledby="inv-cbom-title" style="max-width:1280px;width:96vw;">
+          <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;gap:12px;">
+            <div><h2 id="inv-cbom-title" style="margin:0;font-size:1.02rem;font-weight:800;">Crypto inventory (CBOM)</h2>
+              <p class="inv-muted" style="margin:4px 0 0;">Every algorithm the last scan found, by asset: key size, what it is used for, TLS version, certificate, crypto library, where the key is kept, quantum vulnerability and the migration status you set on the asset. "Not stated" = the evidence does not say.</p></div>
+            <button type="button" onclick="invCloseModal()" aria-label="Close" style="border:0;background:transparent;font-size:1.1rem;cursor:pointer;color:var(--text-main);">✕</button>
+          </div>
+          <div style="padding:14px 20px;display:flex;flex-direction:column;gap:10px;">${body}</div>
+          <div style="padding:12px 20px;border-top:1px solid var(--border-color);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;">
+            <button type="button" class="inv-btn" id="inv-cbom-csv" onclick="invCbomDownload('csv')" ${c.rows.length ? "" : "disabled"}>Download CSV</button>
+            <button type="button" class="inv-btn primary" id="inv-cbom-cdx" onclick="invCbomDownload('cyclonedx')" ${c.rows.length ? "" : "disabled"}>Download CBOM (CycloneDX 1.6)</button>
+            <button type="button" class="inv-btn" onclick="invCloseModal()">Close</button>
+          </div></div>`;
+    }
 
     // ── Import many assets from Excel / CSV ─────────────────────────────────
     // Template -> upload -> preview (nothing saved) -> fix a row -> test -> save the
