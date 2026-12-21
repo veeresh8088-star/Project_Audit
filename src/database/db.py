@@ -651,6 +651,264 @@ class InventorySchedule(Base):
     updated_at  = Column(DateTime, nullable=True)
 
 
+# ── Privacy (DPDP): assessments, DPIA, privacy notices and policies ────────────
+# src/backend/privacy (the logic) and api/privacy.py (the routes). Their own
+# tables, prefixed pv_, so the audit sessions, scope modes and PQC are untouched.
+# Not in reconcile_schemas' list: a column added later must not drop a table.
+def _utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+class PvTemplate(Base):
+    """A questionnaire: its working copy (draft_json) and the number of its last published version."""
+    __tablename__ = "pv_templates"
+    id              = Column(Integer, primary_key=True, autoincrement=True)
+    code            = Column(String(80), unique=True, nullable=False)
+    name            = Column(String(200), nullable=False)
+    kind            = Column(String(20), default="assessment")   # assessment | dpia | vendor
+    regulation      = Column(String(50), nullable=True)          # DPDP | GDPR | Custom
+    description     = Column(Text, nullable=True)
+    built_in        = Column(Boolean, default=False)
+    draft_json      = Column(Text, nullable=True)
+    current_version = Column(Integer, default=0)                 # 0 = never published
+    created_by      = Column(String(100), nullable=True)
+    created_at      = Column(DateTime, default=_utcnow)
+    updated_at      = Column(DateTime, nullable=True)
+    is_deleted      = Column(Boolean, default=False)
+
+
+class PvTemplateVersion(Base):
+    """A published version of a template: what an assessment started from it asks, for good."""
+    __tablename__ = "pv_template_versions"
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    template_id  = Column(Integer, index=True, nullable=False)
+    version      = Column(Integer, nullable=False)
+    content_json = Column(Text, nullable=False)
+    note         = Column(String(300), nullable=True)
+    created_by   = Column(String(100), nullable=True)
+    created_at   = Column(DateTime, default=_utcnow)
+
+
+class PvAssessment(Base):
+    """One assessment or DPIA, answered against one template version."""
+    __tablename__ = "pv_assessments"
+    id                  = Column(Integer, primary_key=True, autoincrement=True)
+    kind                = Column(String(20), default="assessment")   # assessment | dpia | vendor
+    title               = Column(String(200), nullable=False)
+    template_id         = Column(Integer, index=True)
+    template_version_id = Column(Integer)
+    status              = Column(String(20), default="draft")
+    owner               = Column(String(100), nullable=True)
+    approver            = Column(String(100), nullable=True)
+    reviewers_json      = Column(Text, nullable=True)    # [{"username", "role"}]: each must approve
+    approvals_json      = Column(Text, nullable=True)    # [{"username", "role", "at"}]
+    due_date            = Column(String(10), nullable=True)   # YYYY-MM-DD
+    recurrence          = Column(String(20), default="none")  # none | monthly | quarterly | half_yearly | yearly
+    next_run_at         = Column(DateTime, nullable=True)
+    spawned_id          = Column(Integer, nullable=True)      # the run the schedule created after this one
+    previous_id         = Column(Integer, nullable=True)      # pre-filled from / re-assessment of
+    parent_id           = Column(Integer, nullable=True)      # triggered by an answer in
+    trigger_reason      = Column(String(300), nullable=True)
+    sent_at             = Column(DateTime, nullable=True)
+    submitted_at        = Column(DateTime, nullable=True)
+    submitted_by        = Column(String(100), nullable=True)
+    approved_at         = Column(DateTime, nullable=True)
+    score               = Column(Float, nullable=True)        # 0-100, from the answers' risk weights
+    score_level         = Column(String(20), nullable=True)
+    consent_ref         = Column(String(200), nullable=True)
+    needs_review        = Column(Boolean, default=False)
+    review_reason       = Column(String(300), nullable=True)
+    last_reminder_on    = Column(String(10), nullable=True)
+    escalations         = Column(Integer, default=0)
+    created_by          = Column(String(100), nullable=True)
+    created_at          = Column(DateTime, default=_utcnow)
+    updated_at          = Column(DateTime, nullable=True)
+    is_deleted          = Column(Boolean, default=False)
+
+
+class PvAnswer(Base):
+    __tablename__ = "pv_answers"
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id = Column(Integer, index=True, nullable=False)
+    question_key  = Column(String(80), nullable=False)
+    value_json    = Column(Text, nullable=True)
+    source        = Column(String(20), default="user")   # user | previous
+    answered_by   = Column(String(100), nullable=True)
+    answered_at   = Column(DateTime, default=_utcnow)
+    reviewed_by   = Column(String(100), nullable=True)
+    reviewed_at   = Column(DateTime, nullable=True)
+
+
+class PvAssignment(Base):
+    __tablename__ = "pv_assignments"
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id = Column(Integer, index=True, nullable=False)
+    scope         = Column(String(10), default="section")   # section | question
+    scope_key     = Column(String(80), nullable=False)
+    assignee      = Column(String(100), nullable=False, index=True)
+    assigned_by   = Column(String(100), nullable=True)
+    assigned_at   = Column(DateTime, default=_utcnow)
+
+
+class PvComment(Base):
+    __tablename__ = "pv_comments"
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id = Column(Integer, index=True, nullable=False)
+    question_key  = Column(String(80), nullable=True)    # None: about the whole assessment
+    author        = Column(String(100), nullable=False)
+    body          = Column(Text, nullable=False)
+    created_at    = Column(DateTime, default=_utcnow)
+
+
+class PvAttachment(Base):
+    __tablename__ = "pv_attachments"
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    owner_type   = Column(String(20), default="assessment")   # assessment | policy
+    owner_id     = Column(Integer, index=True, nullable=False)
+    question_key = Column(String(80), nullable=True)
+    filename     = Column(String(255), nullable=False)
+    stored_name  = Column(String(300), nullable=False)
+    size         = Column(Integer, default=0)
+    content_type = Column(String(100), nullable=True)
+    uploaded_by  = Column(String(100), nullable=True)
+    uploaded_at  = Column(DateTime, default=_utcnow)
+    is_deleted   = Column(Boolean, default=False)
+
+
+class PvRisk(Base):
+    """A risk of an assessment: inherent (likelihood x impact), its treatment and the residual risk."""
+    __tablename__ = "pv_risks"
+    id                  = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id       = Column(Integer, index=True, nullable=True)
+    title               = Column(String(300), nullable=False)
+    description         = Column(Text, nullable=True)
+    category            = Column(String(100), nullable=True)
+    likelihood          = Column(Integer, default=3)
+    impact              = Column(Integer, default=3)
+    inherent_score      = Column(Integer, default=9)
+    mitigation          = Column(Text, nullable=True)
+    owner               = Column(String(100), nullable=True)
+    due_date            = Column(String(10), nullable=True)
+    residual_likelihood = Column(Integer, nullable=True)
+    residual_impact     = Column(Integer, nullable=True)
+    residual_score      = Column(Integer, nullable=True)
+    status              = Column(String(20), default="open")   # open | in_treatment | accepted | closed
+    source_key          = Column(String(160), nullable=True)   # "q:<question>:<option>" when an answer raised it
+    acceptance_note     = Column(Text, nullable=True)
+    created_by          = Column(String(100), nullable=True)
+    created_at          = Column(DateTime, default=_utcnow)
+    updated_at          = Column(DateTime, nullable=True)
+    closed_at           = Column(DateTime, nullable=True)
+    is_deleted          = Column(Boolean, default=False)
+
+
+class PvRegister(Base):
+    """Business processes, personal data elements, processors and purposes that a DPIA links to."""
+    __tablename__ = "pv_registers"
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    kind        = Column(String(20), nullable=False, index=True)   # process | data_element | processor | purpose
+    name        = Column(String(200), nullable=False)
+    description = Column(Text, nullable=True)
+    attrs_json  = Column(Text, nullable=True)
+    created_by  = Column(String(100), nullable=True)
+    created_at  = Column(DateTime, default=_utcnow)
+    updated_at  = Column(DateTime, nullable=True)
+    is_deleted  = Column(Boolean, default=False)
+
+
+class PvLink(Base):
+    __tablename__ = "pv_links"
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id = Column(Integer, index=True, nullable=False)
+    register_id   = Column(Integer, index=True, nullable=False)
+
+
+class PvAssessmentVersion(Base):
+    """What an assessment said each time it was submitted or approved."""
+    __tablename__ = "pv_assessment_versions"
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id = Column(Integer, index=True, nullable=False)
+    version       = Column(Integer, nullable=False)
+    status        = Column(String(20), nullable=True)
+    answers_json  = Column(Text, nullable=True)
+    risks_json    = Column(Text, nullable=True)
+    created_by    = Column(String(100), nullable=True)
+    created_at    = Column(DateTime, default=_utcnow)
+
+
+class PvEvent(Base):
+    """Audit trail of the privacy modules: who did what, when. Rows are only ever added."""
+    __tablename__ = "pv_events"
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    entity      = Column(String(20), nullable=False)     # template | assessment | policy | risk | register | settings
+    entity_id   = Column(Integer, nullable=True, index=True)
+    action      = Column(String(60), nullable=False)
+    actor       = Column(String(100), nullable=True)
+    detail_json = Column(Text, nullable=True)
+    at          = Column(DateTime, default=_utcnow)
+
+
+class PvNotification(Base):
+    __tablename__ = "pv_notifications"
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    recipient  = Column(String(100), nullable=False, index=True)
+    kind       = Column(String(40), nullable=False)
+    message    = Column(String(500), nullable=False)
+    entity     = Column(String(20), nullable=True)
+    entity_id  = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=_utcnow)
+    read_at    = Column(DateTime, nullable=True)
+
+
+class PvSetting(Base):
+    __tablename__ = "pv_settings"
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    key        = Column(String(100), unique=True, nullable=False)
+    value      = Column(Text, nullable=True)
+    updated_by = Column(String(100), nullable=True)
+    updated_at = Column(DateTime, nullable=True)
+
+
+class PvPolicy(Base):
+    """A privacy notice or policy; its text lives in its versions."""
+    __tablename__ = "pv_policies"
+    id                = Column(Integer, primary_key=True, autoincrement=True)
+    kind              = Column(String(40), default="privacy_policy")
+    title             = Column(String(200), nullable=False)
+    owner             = Column(String(100), nullable=True)
+    status            = Column(String(20), default="draft")   # draft | in_review | approved | published | retired
+    next_review_date  = Column(String(10), nullable=True)
+    channels_json     = Column(Text, nullable=True)          # where it is published: websites, apps
+    subscribers_json  = Column(Text, nullable=True)          # usernames told when a new version is published
+    published_version = Column(Integer, nullable=True)
+    public_slug       = Column(String(80), nullable=True, unique=True)
+    public_enabled    = Column(Boolean, default=False)
+    created_by        = Column(String(100), nullable=True)
+    created_at        = Column(DateTime, default=_utcnow)
+    updated_at        = Column(DateTime, nullable=True)
+    is_deleted        = Column(Boolean, default=False)
+
+
+class PvPolicyVersion(Base):
+    __tablename__ = "pv_policy_versions"
+    id              = Column(Integer, primary_key=True, autoincrement=True)
+    policy_id       = Column(Integer, index=True, nullable=False)
+    version         = Column(Integer, nullable=False)
+    body            = Column(Text, nullable=False)
+    change_summary  = Column(String(500), nullable=True)
+    source          = Column(String(20), default="edit")     # template | import | edit
+    source_filename = Column(String(255), nullable=True)
+    status          = Column(String(20), default="draft")    # draft | in_review | approved | published | superseded
+    created_by      = Column(String(100), nullable=True)
+    created_at      = Column(DateTime, default=_utcnow)
+    submitted_by    = Column(String(100), nullable=True)
+    submitted_at    = Column(DateTime, nullable=True)
+    approved_by     = Column(String(100), nullable=True)
+    approved_at     = Column(DateTime, nullable=True)
+    published_by    = Column(String(100), nullable=True)
+    published_at    = Column(DateTime, nullable=True)
+
+
 def _log_db_event(event_type: str, meta: dict = None, severity: str = "ERROR"):
     """
     Write a SystemEvent directly using the master engine.

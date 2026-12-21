@@ -582,6 +582,8 @@
                                             System (ISMS) (93 controls)</option>
                                         <option value="ISO 42001">ISO/IEC 42001:2023 — AI Management System (65
                                             controls)</option>
+                                        <option value="DPDP">DPDP Act 2023 — Digital Personal Data Protection Act &amp;
+                                            Rules 2025 (23 controls)</option>
                                         <option value="VAPT">VAPT — Vulnerability Assessment &amp; Penetration Testing
                                             (15 controls)</option>
                                         <option value="PQC">PQC — Post-Quantum Cryptography Readiness (12 controls)
@@ -1097,6 +1099,7 @@
                                     <select id="new-ctrl-framework" onchange="toggleCustomControlCategoryField('new')">
                                         <option value="ISO 27001">ISO 27001</option>
                                         <option value="ISO 42001">ISO 42001</option>
+                                        <option value="DPDP">DPDP Act 2023</option>
                                         <option value="VAPT">VAPT</option>
                                     </select>
                                     <small
@@ -1241,6 +1244,11 @@
                 <!-- ── TAB: CLIENT ASSETS (admin) -- client-wide assets for Real-time Inventory ── -->
                 <section id="tab-client-assets" class="tab-panel">
                     <div id="inv-admin-root" style="padding: 4px;"></div>
+                </section>
+
+                <!-- ── TAB: PRIVACY (DPDP) -- Assessments, DPIA, privacy notices and policies (privacy.js) ── -->
+                <section id="tab-privacy" class="tab-panel">
+                    <div id="pv-root" style="padding: 4px;"></div>
                 </section>
 
                 <section id="tab-admin-logs" class="tab-panel">
@@ -1598,6 +1606,7 @@
                         style="width: 100%; padding: 8px 12px; font-size: 0.82rem; border-radius: 8px; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(148, 163, 184, 0.2); color: #fff;">
                         <option value="ISO 27001">ISO 27001</option>
                         <option value="ISO 42001">ISO 42001</option>
+                        <option value="DPDP">DPDP Act 2023</option>
                         <option value="VAPT">VAPT</option>
                     </select>
                     <small
@@ -2150,6 +2159,7 @@
                         style="width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(30, 41, 59, 0.8); color: #ffffff; font-size: 0.86rem; outline: none;">
                         <option value="ISO 27001">ISO 27001 — Information Security Management System</option>
                         <option value="ISO 42001">ISO 42001 — AI Management System</option>
+                        <option value="DPDP">DPDP Act 2023 — Digital Personal Data Protection</option>
                         <option value="VAPT">VAPT — Vulnerability Assessment &amp; Penetration Testing</option>
                         <option value="PQC">PQC — Post-Quantum Cryptography Readiness</option>
                     </select>
@@ -2377,8 +2387,9 @@
         </div>
     </div>
 
-    <script src="/static/app.js?v=20261113_v440010"></script>
-    <script src="/static/inventory.js?v=20261218_v440016"></script>
+    <script src="/static/app.js?v=20261221_v450002"></script>
+    <script src="/static/inventory.js?v=20261221_v450002"></script>
+    <script src="/static/privacy.js?v=20261218_v450001"></script>
 </body>
 
 </html>

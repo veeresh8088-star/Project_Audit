@@ -480,7 +480,8 @@ function setupTabs(role) {
         tabs = [
             { id: "tab-upload-evidence", label: "Upload Evidence" },
             { id: "tab-submitted-reports", label: "Auditor Submitted Report" },
-            { id: "tab-auditee-history", label: "My Document History" }
+            { id: "tab-auditee-history", label: "My Document History" },
+            { id: "tab-privacy", label: "My Questionnaires" }
         ];
     } else if (role === "admin") {
         // Admin Role - includes System & Auditor Warning Logs
@@ -491,6 +492,7 @@ function setupTabs(role) {
             { id: "tab-auditee-docs", label: "Audit Reports" },
             { id: "tab-manage-controls", label: "Manage Controls and Backup" },
             { id: "tab-client-assets", label: "Client Assets" },
+            { id: "tab-privacy", label: "Privacy (DPDP)" },
             { id: "tab-admin-logs", label: "System & Auditor Logs" }
         ];
     } else {
@@ -500,7 +502,8 @@ function setupTabs(role) {
             { id: "tab-audit-records", label: "Audit Records & Findings" },
             { id: "tab-audit-report", label: "Report Exporter" },
             { id: "tab-auditee-docs", label: "Audit Reports" },
-            { id: "tab-manage-controls", label: "Manage Controls and Backup" }
+            { id: "tab-manage-controls", label: "Manage Controls and Backup" },
+            { id: "tab-privacy", label: "Privacy (DPDP)" }
         ];
     }
 
@@ -542,6 +545,8 @@ function switchTab(tabId, tabBtn) {
         else if (tabId === "tab-manage-controls") wsTitle.innerText = "Manage Framework Controls";
         else if (tabId === "tab-admin-logs") wsTitle.innerText = "System Event & Developer Logs";
         else if (tabId === "tab-client-assets") wsTitle.innerText = "Client Assets for Real-time Inventory";
+        else if (tabId === "tab-privacy") wsTitle.innerText = (currentUser && currentUser.role === "auditee")
+            ? "My Privacy Questionnaires" : "Privacy (DPDP): Assessments, DPIA, Notices & Policies";
     }
 
     // Perform tab-specific loading
@@ -564,6 +569,8 @@ function switchTab(tabId, tabBtn) {
         if (typeof loadAllAuditorReports === "function") loadAllAuditorReports();
     } else if (tabId === "tab-client-assets") {
         if (typeof invLoadAdminAssets === "function") invLoadAdminAssets();
+    } else if (tabId === "tab-privacy") {
+        if (typeof pvOpen === "function") pvOpen();
     } else if (tabId === "tab-manage-controls") {
         loadCustomControlsTable();
         if (currentUser && currentUser.role === "admin") loadUploadSettings();
@@ -3106,7 +3113,7 @@ async function loadFrameworkControls() {
             "VAPT Framework Controls": [],
             "NIST CSF 2.0 Core Controls": [],
             "SOC 2 Type II Controls": [],
-            "DPDP / GDPR Privacy Controls": [],
+            "DPDP Act 2023 Controls": [],
             "ISO 22301 BCMS Controls": [],
             "X-BOM / SBOM Controls": [],
             "PQC Framework Controls": [],
@@ -3139,7 +3146,7 @@ async function loadFrameworkControls() {
             } else if (cat.includes("SOC") || cid.startsWith("CC")) {
                 clauseMap["SOC 2 Type II Controls"].push(c);
             } else if (cat.includes("DPDP") || cat.includes("GDPR")) {
-                clauseMap["DPDP / GDPR Privacy Controls"].push(c);
+                clauseMap["DPDP Act 2023 Controls"].push(c);
             } else if (cat.includes("BCMS") || cat.includes("BUSINESS CONTINUITY")) {
                 clauseMap["ISO 22301 BCMS Controls"].push(c);
             } else if (cat.includes("X-BOM") || cat.includes("SBOM")) {

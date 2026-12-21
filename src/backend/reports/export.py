@@ -142,7 +142,7 @@ def severity_sort_key(item):
 # display name for report body text ("...ISMS under SOC 2 Type II Standard..." instead
 # of the literal short code).
 _FRAMEWORK_DISPLAY_NAMES = {
-    "SOC2": "SOC 2 Type II", "DPDP": "DPDP / GDPR",
+    "SOC2": "SOC 2 Type II", "DPDP": "DPDP Act 2023",
     "BCMS": "ISO 22301 BCMS", "XBOM": "X-BOM / SBOM",
     "ISO 42001": "ISO/IEC 42001:2023 AI Management System",
 }

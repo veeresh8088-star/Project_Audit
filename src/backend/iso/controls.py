@@ -56,3 +56,11 @@ from src.backend.iso.controls_iso42001 import ISO42001_USE_CASES  # noqa: E402
 
 _merge_knowledge_base(ISO42001_USE_CASES, "iso42001_knowledge.json")
 USE_CASES.extend(ISO42001_USE_CASES)
+
+# DPDP: the Act's and the Rules' controls (controls_dpdp.py) replace the 15 generic
+# "DPDP / GDPR" entries above, keeping their ids DPDP-1..15 and sl numbers 135-149.
+# Its knowledge file is merged into its own entries only, as ISO 42001's.
+from src.backend.iso.controls_dpdp import DPDP_USE_CASES  # noqa: E402
+
+_merge_knowledge_base(DPDP_USE_CASES, "dpdp_knowledge.json")
+USE_CASES[:] = [uc for uc in USE_CASES if uc.get("standard") != "DPDP"] + DPDP_USE_CASES
