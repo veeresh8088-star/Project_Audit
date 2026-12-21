@@ -371,6 +371,13 @@ def map_finding_to_pqc_control(finding: Finding) -> str:
     _target = "" if getattr(finding, "_pqc_declared_asset", False) else (finding.target or "")
     text = f"{(finding.title or '').lower()} {_evidence.lower()} {_target.lower()}"
 
+    # A network test knows which service answered (inventory/collectors/network.py says it in the file).
+    service = getattr(finding, "_pqc_service", "") or ""
+    if service == "tls" and cat != "source code":
+        return "PQC-5" if re.search(r'signature algorithm|public[\s-]key|certificate', _evidence, re.IGNORECASE) else "PQC-2"
+    if service in ("ssh", "ipsec"):
+        return {"ssh": "PQC-3", "ipsec": "PQC-4"}[service]
+
     # Crypto in a repository: a key or certificate is PKI, a protocol version is TLS,
     # and the rest is what the code and its libraries use.
     if cat == "source code":
@@ -385,7 +392,9 @@ def map_finding_to_pqc_control(finding: Finding) -> str:
             r'\b(?:sshd?|openssh|kexalgorithms|hostkeyalgorithms|hostkey|ssh-ed25519)\b|@openssh\.com|ssh_host_', text):
         return "PQC-3"
     # A router or firewall holds VPN, SSH and TLS settings in one file: its TLS lines are TLS.
-    if cat in ("vpn", "firewall") and not re.search(r'\bopenvpn\b', text) and (role == "protocol" or re.match(
+    if rule == "ikev1":
+        return "PQC-4"
+    if cat in ("vpn", "firewall", "network device") and not re.search(r'\bopenvpn\b', text) and (role == "protocol" or re.match(
             r'\s*(?:ssl (?:cipher|dh-group|ecdh-group)|ip http|set (?:admin-https|ssl)-)', _evidence, re.IGNORECASE)):
         return "PQC-2"
     if cat == "vpn" or rule == "ipsec-modp" or re.search(

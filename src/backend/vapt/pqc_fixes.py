@@ -330,8 +330,43 @@ _CIPHER_STEPS = {
 }
 
 
+_TLS_ON = {
+    "postgresql": "Set `ssl = on` with `ssl_cert_file` and `ssl_key_file` in postgresql.conf, reload, and change the `host` "
+                  "lines of pg_hba.conf to `hostssl`.",
+    "mysql": "Give the server a certificate (`ssl_cert`, `ssl_key`) and set `require_secure_transport = ON`.",
+    "mssql": "In SQL Server Configuration Manager choose a certificate and set Force Encryption to Yes, then restart the "
+             "service.",
+    "redis": "In redis.conf set `tls-port 6379`, `port 0`, `tls-cert-file` and `tls-key-file` (Redis 6.0 or later, built "
+             "with TLS).",
+    "mongodb": "In mongod.conf set `net.tls.mode: requireTLS` and `net.tls.certificateKeyFile`.",
+    "oracle": "Add a TCPS listener with a wallet, or turn on native network encryption: `SQLNET.ENCRYPTION_SERVER = REQUIRED` "
+              "with AES256 in sqlnet.ora.",
+    "cassandra": "In cassandra.yaml set `client_encryption_options` to `enabled: true` and `optional: false`, with a keystore.",
+    "elasticsearch": "In elasticsearch.yml set `xpack.security.http.ssl.enabled: true` with a keystore (OpenSearch: "
+                     "`plugins.security.ssl.http.enabled: true`).",
+    "kafka": "Change the `PLAINTEXT` listener to `SSL` or `SASL_SSL` and give the brokers a keystore.",
+    "java": "Set `server.ssl.enabled=true` with a keystore, or put the service behind a TLS proxy on the same host.",
+}
+
+
 def _weak(rule, role, platform, name, facts):
     p = platform
+    if rule == "ikev1":
+        return ("Move this tunnel to IKEv2: IKEv1 is deprecated (RFC 9395) and cannot carry a post-quantum key exchange.",
+                ["Agree the change with the other gateway's owner: both sides switch in the same maintenance window.",
+                 {"fortios": "Set `set ike-version 2` on the phase 1 interface.",
+                  "strongswan": "Set `version = 2` for the connection in swanctl.conf (`keyexchange=ikev2` in ipsec.conf).",
+                  "cisco": "Replace the `crypto isakmp` (or `crypto ikev1`) policy with an IKEv2 proposal, policy and profile.",
+                  }.get(p, "Set the tunnel's IKE version to IKEv2 only."),
+                 "Use AES-256-GCM with SHA-384, and add ML-KEM-768 where the firmware offers it (RFC 9370).",
+                 "Re-establish the tunnel and confirm that only IKEv2 is used."])
+    if rule == "no-tls":
+        return ("Encrypt this traffic first: it is readable today. Turn on TLS 1.3 (with TLS 1.2 for older clients), and choose "
+                "a hybrid post-quantum group while doing it.",
+                [_TLS_ON.get(p, "Turn on TLS for the service with a certificate from your CA."),
+                 "Move the clients to the encrypted port, then close the plain-text one.",
+                 f"Offer {_HYBRID_GROUP} first where the TLS library has it (OpenSSL 3.5 or later), so the change is made once.",
+                 "Test the port again to confirm it only answers in TLS."])
     if rule in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10"):
         step = _PROTO_STEPS.get(p, "Disable the protocol version in the service's TLS settings.")
         return (f"Disable {name}; allow TLS 1.2 and TLS 1.3 only (NIST SP 800-52 Rev. 2).",

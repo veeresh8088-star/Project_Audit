@@ -103,8 +103,9 @@ def test_template_has_a_sheet_per_category_with_dropdowns(env):
     assert r.status_code == 200 and "asset_import_template.xlsx" in r.headers["content-disposition"]
     wb = load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames == ["Source Code", "Database", "Web - TLS Server", "Network & Security Device",
-                             "Key & Certificate Store", "Server - Operating System", "Cloud Account", "Other",
-                             "Asset types", "Instructions", "Lists"]
+                             "Key & Certificate Store", "Server - Operating System", "Cloud Account",
+                             "Application - Digital Channel", "Container - Kubernetes", "Storage - Backup", "Endpoint",
+                             "Other", "Asset types", "Instructions", "Lists"]
     assert wb["Lists"].sheet_state == "hidden"
     assert [c.value for c in wb["Source Code"][1]] == ["Asset name", "Asset type", "What it is (Other types)",
                                                       "URL / address", "Branch", "Path / folder", "User ID",
@@ -123,7 +124,8 @@ def test_template_has_a_sheet_per_category_with_dropdowns(env):
     ref = {row[1]: row for row in wb["Asset types"].iter_rows(min_row=2, values_only=True)}
     from src.backend.inventory import asset_types
     assert len(ref) == len(asset_types.TYPES)
-    assert ref["GitHub"][2] == "Yes" and ref["Firewall"][2].startswith("No")
+    assert ref["GitHub"][2].startswith("Yes, by its API") and ref["Firewall"][2] == "Yes, from the network, no login needed"
+    assert ref["PostgreSQL"][2].endswith("a login reads more") and ref["Amazon Web Services (AWS)"][2].startswith("No")
     assert "Management IP / hostname *" in ref["Firewall"][3] and "read-only administrator" in ref["Firewall"][4]
 
 
@@ -153,7 +155,7 @@ def test_preview_says_what_each_row_is_and_never_returns_a_secret(env):
     assert rows["payments-api"]["state"] == "ready" and rows["payments-api"]["has_secret"] is False
     assert rows["private-repo"]["state"] == "ready" and rows["private-repo"]["has_secret"] is True
     assert rows["core-db"]["state"] == "ready" and rows["core-db"]["where"] == "Database row 3"
-    assert rows["old-repo"]["state"] == "ready" and rows["old-repo"]["reader"] is False      # kept as inventory
+    assert rows["old-repo"]["state"] == "ready" and rows["old-repo"]["reader"] is True
     assert rows["dup-of-payments"]["state"] == "error" and "Source Code row 3" in rows["dup-of-payments"]["message"]
     assert rows["no-pw-db"]["state"] == "error" and "password" in rows["no-pw-db"]["message"]
     assert rows["no-pw-db"]["port"] == "" and "1433" in rows["no-pw-db"]["location"]     # default port

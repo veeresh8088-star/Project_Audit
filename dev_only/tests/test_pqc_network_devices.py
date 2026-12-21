@@ -37,6 +37,7 @@ def judge(text, name="device.cfg"):
 # file -> {algorithm: (status, severity, role, control)}
 EXPECTED = {
     "cisco_ios.cfg": {
+        "IKEv1 (deprecated VPN key exchange protocol)": ("WEAK", "MEDIUM", "protocol", "PQC-4"),   # crypto isakmp policy
         "RSA2048": ("VULNERABLE", "MEDIUM", "sig", "PQC-4"),
         "ssh-rsa (RSA signatures with SHA-1)": ("WEAK", "MEDIUM", "sig", "PQC-3"),
         "Diffie-Hellman group14 (2048-bit MODP, SSH)": ("VULNERABLE", "HIGH", "kex", "PQC-3"),
@@ -57,6 +58,7 @@ EXPECTED = {
         "SHA-384": ("SAFE", "INFO", "hash", "PQC-4"), SHA256: ("SAFE", "INFO", "hash", "PQC-4"),
     },
     "cisco_asa.cfg": {
+        "IKEv1 (deprecated VPN key exchange protocol)": ("WEAK", "MEDIUM", "protocol", "PQC-4"),   # crypto ikev1 policy
         "RSA (key size not shown)": ("VULNERABLE", "MEDIUM", "sig", "PQC-2"),
         "Static RSA key exchange (no forward secrecy)": ("VULNERABLE", "HIGH", "kex", "PQC-2"),
         "Diffie-Hellman group14 (2048-bit MODP, SSH)": ("VULNERABLE", "HIGH", "kex", "PQC-3"),

@@ -30,12 +30,37 @@ CATEGORIES = [
     ("crypto", "Key & Certificate Store", "Keys, certificates and algorithms it holds", 5),
     ("server", "Server / Operating System", "SSH, TLS and crypto libraries on the host", 6),
     ("cloud", "Cloud Account", "Managed keys, certificates and TLS policies", 7),
-    ("other", "Other", "Whatever cryptography it uses", 8),
+    ("application", "Application / Digital Channel", "Protocols and certificates users and partners reach", 8),
+    ("container", "Container / Kubernetes", "TLS secrets, ingress settings and crypto in images", 9),
+    ("storage", "Storage / Backup", "Encryption in transit and at rest", 10),
+    ("endpoint", "Endpoint", "SSH, remote access and crypto settings", 11),
+    ("other", "Other", "Whatever cryptography it uses", 12),
 ]
 
-DETAIL_KEYS = ("vendor", "model", "version", "protocol", "region", "account", "tenant")
+DETAIL_KEYS = ("vendor", "model", "version", "protocol", "region", "account", "tenant", "exposure")
 COLUMN_KEYS = ("url", "branch", "path", "host", "port", "database", "username", "type_label")
 ALL_KEYS = COLUMN_KEYS + DETAIL_KEYS
+
+# Who can reach it decides how urgent its key exchange is. Asked of every asset with an address.
+EXPOSURES = ("", "Internet-facing", "Internal only")
+
+
+def exposure_word(text) -> Optional[str]:
+    """What a person wrote for "Who can reach it" as one of EXPOSURES; None when it is neither."""
+    t = str(text or "").strip().lower()
+    if not t:
+        return ""
+    if t.startswith(("internet", "external", "public", "dmz", "outside")):
+        return "Internet-facing"
+    if t.startswith(("internal", "private", "intranet", "lan", "inside")):
+        return "Internal only"
+    return None
+
+# What the PQC scanner calls each kind of asset (the report's "Asset Category").
+_SCAN_CATEGORY = {"source_code": "Source Code", "database": "Database", "web": "Web / App", "application": "Web / App",
+                  "server": "Server", "cloud": "Cloud", "crypto": "PKI / HSM", "container": "Container", "storage": "Storage",
+                  "endpoint": "Endpoint", "network": "Network Device", "other": "Other"}
+_SCAN_CATEGORY_OF = {"firewall": "Firewall", "waf": "Firewall", "vpn_gateway": "VPN", "load_balancer": "Load Balancer"}
 
 # Login kinds: what the secret is, whether there is a user, whether the account
 # must be a service account without MFA (discovery runs unattended).
@@ -44,6 +69,7 @@ LOGINS = {
     "password": {"user": "User ID (service account)", "secret": "Password", "mfa": True},
     "ssh": {"user": "User ID (read-only)", "secret": "Password or SSH private key", "mfa": True},
     "api": {"user": None, "secret": "API key / token", "mfa": False},
+    "none": {"user": None, "secret": None, "mfa": False},
 }
 
 
@@ -72,6 +98,11 @@ def _host(port_ph, path_ph=""):
     return [F("host", "Host", True, "server.example.local"), F("port", "Port", False, port_ph),
             F("vendor", "Product / vendor", False, ""), F("version", "Version", False, ""),
             F("path", "Config path (optional)", False, path_ph)]
+
+
+def _url(placeholder):
+    return [F("url", "Address (URL)", True, placeholder), F("vendor", "Product / vendor", False, ""),
+            F("version", "Version", False, "")]
 
 
 def _other_label(example):
@@ -206,6 +237,59 @@ TYPES: List[tuple] = [
      [_other_label("e.g. Oracle Cloud, private cloud"), F("account", "Account / tenancy ID", False, ""),
       F("region", "Region(s)", False, "")],
      "Read-only API credentials."),
+    # Applications and digital channels
+    ("application", "web_app", "Web application / portal", 443, "none", _url("https://netbanking.example.com"),
+     "No login: what its address offers is read from the network."),
+    ("application", "api", "API / web service", 443, "none", _url("https://api.example.com"),
+     "No login: what its address offers is read from the network."),
+    ("application", "mobile_backend", "Mobile app backend", 443, "none", _url("https://mobile-api.example.com"),
+     "No login: what its address offers is read from the network."),
+    ("application", "payment_system", "Payment system (UPI, card, SWIFT, ATM switch)", 443, "ssh", _host("443"),
+     "None for the network test. An SSH login to its server adds configuration files, keys and libraries."),
+    ("application", "middleware", "Middleware / message broker (Kafka, MQ, ESB)", 9093, "ssh",
+     _host("9093", "/opt/kafka/config/server.properties"),
+     "None for the network test. An SSH login to its server adds configuration files, keys and libraries."),
+    ("application", "directory", "Directory / identity (Active Directory, LDAP, SSO)", 636, "ssh", _host("636"),
+     "None for the network test. An SSH login to its server adds configuration files, keys and libraries."),
+    ("application", "cicd", "CI/CD server (Jenkins, GitLab CI, Azure Pipelines)", 443, "ssh", _host("443"),
+     "None for the network test. An SSH login to its server adds configuration files, keys and libraries."),
+    ("application", "saas", "SaaS / third-party service", 443, "none", _url("https://service.example.com"),
+     "No login: what the provider's address offers is read from the network."),
+    ("application", "external_link", "External connection (partner, third party)", 443, "none",
+     [F("host", "Partner's address", True, "sftp.partner.example"), F("port", "Port", False, "443"),
+      F("protocol", "How it is connected", False, "VPN / SFTP / API / leased line"), F("vendor", "Partner", False, "")],
+     "No login: what the connection offers (TLS, SSH or IPSec) is read from the network."),
+    ("application", "other_app", "Other application", 443, "ssh", [_other_label("e.g. core banking, HRMS")] + _host("443"),
+     "None for the network test. An SSH login to its server adds configuration files, keys and libraries."),
+    # Containers
+    ("container", "kubernetes", "Kubernetes / OpenShift cluster", 6443, "api",
+     [F("url", "API server URL", True, "https://k8s.example.local:6443"), F("path", "Namespace (optional)", False, "all"),
+      F("version", "Version", False, "")],
+     "A service-account token that may list secrets, ingresses and config maps (the built-in view role, plus read on "
+     "secrets). Without one, the API server's own TLS is read."),
+    ("container", "container_registry", "Container registry (Harbor, Docker Registry)", 443, "password",
+     [F("url", "Registry URL", True, "https://registry.example.local"),
+      F("path", "Image(s) to read (optional)", False, "payments/api:latest"), F("vendor", "Product", False, "")],
+     "A read-only (pull) user, or none for a public registry."),
+    ("container", "other_container", "Other container platform", 443, "ssh",
+     [_other_label("e.g. Docker Swarm, Nomad")] + _host("443"),
+     "None for the network test. An SSH login to the host adds configuration files, keys and libraries."),
+    # Storage
+    ("storage", "nas", "NAS / file storage", 443, "ssh", _device("443"), _READ_ONLY_ADMIN),
+    ("storage", "san", "SAN / disk array", 443, "ssh", _device("443"), _READ_ONLY_ADMIN),
+    ("storage", "object_storage", "Object storage (S3, MinIO)", 443, "none", _url("https://s3.example.local:9000"),
+     "No login: what its address offers is read from the network."),
+    ("storage", "backup", "Backup system", 443, "ssh", _device("443"), _READ_ONLY_ADMIN),
+    ("storage", "other_storage", "Other storage", 443, "ssh", [_other_label("e.g. tape library")] + _device("443"),
+     _READ_ONLY_ADMIN),
+    # Endpoints
+    ("endpoint", "laptop", "Laptop / desktop", 22, "ssh",
+     [F("host", "Host", True, "lt-0421.example.local"), F("port", "SSH port", False, "22"),
+      F("version", "OS and version", False, "e.g. Ubuntu 24.04, macOS 15")],
+     "A non-root SSH user that can read /etc/ssh and /etc/ssl, MFA disabled. A Windows laptop: add it as a Windows server."),
+    ("endpoint", "other_endpoint", "Other endpoint (ATM, POS, kiosk, IoT)", 443, "ssh",
+     [_other_label("e.g. ATM, POS terminal, IP camera")] + _host("443"),
+     "None for the network test. An SSH login adds configuration files, keys and libraries."),
     # Anything else
     ("other", "other", "Any other asset", None, "password",
      [_other_label("e.g. SCADA gateway, payment terminal, IoT hub"), F("host", "Host", False, ""),
@@ -213,6 +297,11 @@ TYPES: List[tuple] = [
       F("model", "Model", False, ""), F("version", "Version", False, ""), F("path", "Path (optional)", False, "")],
      "Whatever read-only login it offers, if any."),
 ]
+
+# Asked of everything that has an address: it decides how urgent the key exchange is.
+_EXPOSURE = {"key": "exposure", "label": "Who can reach it", "required": False, "placeholder": "", "options": list(EXPOSURES)}
+TYPES = [(_c, _code, _label, _port, _login, _fields + ([] if _c in ("source_code", "cloud") else [_EXPOSURE]), _need)
+         for _c, _code, _label, _port, _login, _fields, _need in TYPES]
 
 _BY_CODE: Dict[str, dict] = {}
 for _cat, _code, _label, _port, _login, _fields, _need in TYPES:
@@ -224,9 +313,27 @@ def spec(code: str) -> Optional[dict]:
     return _BY_CODE.get((code or "").strip().lower())
 
 
+def scan_category(code: str) -> str:
+    """The asset's category in the PQC scanner's and the report's words."""
+    s = spec(code)
+    return _SCAN_CATEGORY_OF.get(code) or _SCAN_CATEGORY.get(s["category"] if s else "other", "Other")
+
+
 def has_reader(code: str) -> bool:
     from src.backend.inventory.collectors import for_source
     return for_source(code) is not None
+
+
+def reads_network(code: str) -> bool:
+    """Whether its address is read from the network without a login (collectors/network.py)."""
+    from src.backend.inventory.collectors import LOGIN_ONLY
+    return has_reader(code) and code not in LOGIN_ONLY
+
+
+def login_reads(code: str) -> bool:
+    """Whether a login, when given, reads more than the network shows."""
+    from src.backend.inventory.collectors import has_login_reader
+    return has_login_reader(code)
 
 
 def login(code: str) -> dict:
@@ -237,12 +344,10 @@ def login(code: str) -> dict:
 def needs_mfa_tick(code: str, has_secret: bool) -> bool:
     """A stored login an unattended reader would use must be a service account without MFA.
 
-    For a type with a reader: whenever its login has a user (databases). For one
-    without: only when a credential is being stored at all.
+    Only when a credential is stored at all: without one, the asset is read from the
+    network, and no account signs in.
     """
-    if not login(code)["mfa"]:
-        return False
-    return True if has_reader(code) else bool(has_secret)
+    return bool(login(code)["mfa"] and has_secret)
 
 
 def public_spec(code: str) -> dict:
@@ -251,7 +356,7 @@ def public_spec(code: str) -> dict:
     lg = login(code)
     return {"fields": s.get("fields", []), "need": s.get("need", ""), "login": s.get("login", "password"),
             "user_label": lg["user"], "secret_label": lg["secret"], "mfa": lg["mfa"],
-            "reader": has_reader(code)}
+            "reader": has_reader(code), "network": reads_network(code), "login_reads": login_reads(code)}
 
 
 def location(code: str, url=None, branch=None, path=None, host=None, port=None, database=None,

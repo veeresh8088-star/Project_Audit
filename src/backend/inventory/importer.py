@@ -44,6 +44,7 @@ _HEAD = {"name": "Asset name", "source": "Asset type", "type_label": "What it is
          "port": "Port", "database": "Database / service name", "protocol": "Access",
          "vendor": "Vendor / product", "model": "Model", "version": "Version",
          "account": "Account / subscription / project ID", "tenant": "Tenant ID", "region": "Region",
+         "exposure": "Who can reach it (Internet-facing / Internal only)",
          "username": "User ID", "secret": "Password / token / key"}
 _HEADER_ALIASES = {
     "source": "source", "type": "source", "asset type": "source",
@@ -59,11 +60,12 @@ _HEADER_ALIASES = {
     "password": "secret", "token": "secret", "access token": "secret", "password token": "secret",
     "secret": "secret", "api key": "secret", "key": "secret",
     "name": "name", "category": "category",
+    "who can reach it": "exposure", "exposure": "exposure", "internet facing": "exposure", "reachable from": "exposure",
 }
 
 
 _ORDER = ("type_label", "url", "branch", "host", "port", "database", "path", "account", "tenant", "region",
-          "protocol", "vendor", "model", "version")
+          "protocol", "vendor", "model", "version", "exposure")
 
 
 def _category_columns(cat_code: str) -> List[str]:
@@ -107,6 +109,21 @@ def _words() -> Dict[str, str]:
         "linux": "linux_server", "unix": "linux_server", "windows": "windows_server",
         "esxi": "hypervisor", "hyper v": "hypervisor", "vmware": "hypervisor",
         "aws": "aws", "amazon": "aws", "azure": "azure", "gcp": "gcp", "google cloud": "gcp",
+        "mysql": "mysql", "web app": "web_app", "web application": "web_app", "portal": "web_app",
+        "net banking": "web_app", "netbanking": "web_app", "internet banking": "web_app", "website": "web_app",
+        "api": "api", "rest api": "api", "web service": "api", "mobile": "mobile_backend", "mobile app": "mobile_backend",
+        "upi": "payment_system", "swift": "payment_system", "atm switch": "payment_system", "card switch": "payment_system",
+        "payment gateway": "payment_system", "neft": "payment_system", "rtgs": "payment_system", "imps": "payment_system",
+        "kafka": "middleware", "mq": "middleware", "ibm mq": "middleware", "rabbitmq": "middleware", "esb": "middleware",
+        "message broker": "middleware", "active directory": "directory", "ad": "directory", "ldap": "directory",
+        "sso": "directory", "idp": "directory", "jenkins": "cicd", "ci cd": "cicd", "gitlab ci": "cicd",
+        "azure pipelines": "cicd", "saas": "saas", "third party": "external_link", "partner": "external_link",
+        "k8s": "kubernetes", "kubernetes": "kubernetes", "openshift": "kubernetes", "aks": "kubernetes",
+        "eks": "kubernetes", "gke": "kubernetes", "harbor": "container_registry", "registry": "container_registry",
+        "docker registry": "container_registry", "nas": "nas", "file server": "nas", "san": "san", "storage array": "san",
+        "s3": "object_storage", "minio": "object_storage", "backup": "backup", "veeam": "backup",
+        "laptop": "laptop", "desktop": "laptop", "workstation": "laptop", "atm": "other_endpoint",
+        "pos": "other_endpoint", "kiosk": "other_endpoint", "iot": "other_endpoint",
         "other": "other",
     })
     return out
@@ -131,7 +148,9 @@ def category_code(word) -> str:
         if k in (_key(code), _key(label)):
             return code
     return {"code": "source_code", "repository": "source_code", "db": "database", "device": "network",
-            "network": "network", "server": "server", "cloud": "cloud", "web": "web"}.get(k, "")
+            "network": "network", "server": "server", "cloud": "cloud", "web": "web", "application": "application",
+            "app": "application", "digital channel": "application", "container": "container",
+            "kubernetes": "container", "storage": "storage", "backup": "storage", "endpoint": "endpoint"}.get(k, "")
 
 
 def sheet_name(label: str) -> str:
@@ -141,7 +160,8 @@ def sheet_name(label: str) -> str:
 
 def _other_of(category: str) -> str:
     return {"source_code": "other_code", "database": "other_db", "web": "other_web", "network": "other_network",
-            "crypto": "other_crypto", "server": "other_server", "cloud": "other_cloud"}.get(category, "other")
+            "crypto": "other_crypto", "server": "other_server", "cloud": "other_cloud", "application": "other_app",
+            "container": "other_container", "storage": "other_storage", "endpoint": "other_endpoint"}.get(category, "other")
 
 
 # ── The template ─────────────────────────────────────────────────────────────
@@ -152,12 +172,15 @@ _HELP = [
           "devices on 'Network & Security Device', ...). Leave rows you do not need empty."),
     ("2", "Asset type: pick from the list. A type that is not listed: pick the 'Other ...' type of the sheet "
           "and write what it is in 'What it is', or simply type its name (it is saved as 'Other ...')."),
-    ("3", "The 'Asset types' sheet says, for every type, what to fill in (* = needed) and which login it "
-          "needs, and whether the appliance discovers it automatically."),
+    ("3", "The 'Asset types' sheet says, for every type, what to fill in (* = needed), how the appliance "
+          "reads it and what a login adds."),
     ("4", "Path / folder: optional. For a repository, a folder to read instead of the whole repository "
           "(e.g. services/payments); for a server or device, the path of its configuration."),
-    ("5", "Every type can be saved to the inventory. Types without automatic discovery are kept as "
-          "inventory: upload their configuration or a scan as evidence for the audit."),
+    ("5", "No login is needed to start: anything with an address (host or URL) is read from the network "
+          "(the TLS, SSH and IPSec it offers). A login, where the type takes one, reads more: a database's "
+          "settings, a server's files. Who can reach it (Internet-facing / Internal only) decides how urgent "
+          "its findings are. A type the appliance does not read is kept as inventory: upload its "
+          "configuration or an export as evidence for the audit."),
     ("6", "Passwords, tokens and keys may be left empty here and typed in the preview instead: a file "
           "holding passwords should not be emailed or kept. Whatever is typed is stored encrypted on the "
           "appliance and never shown again. Logins should be read-only service accounts with MFA disabled."),
@@ -182,6 +205,14 @@ _EXAMPLES = {
                "host": "app01.example.local", "port": 22, "version": "RHEL 9.4", "username": "svc_audit"},
     "cloud": {"name": "example: prod-aws (delete this row)", "source": "Amazon Web Services (AWS)",
               "account": "123456789012", "region": "ap-south-1"},
+    "application": {"name": "example: net-banking (delete this row)", "source": "Web application / portal",
+                    "url": "https://netbanking.example.com", "exposure": "Internet-facing"},
+    "container": {"name": "example: prod-cluster (delete this row)", "source": "Kubernetes / OpenShift cluster",
+                  "url": "https://k8s.example.local:6443", "exposure": "Internal only"},
+    "storage": {"name": "example: dc-nas (delete this row)", "source": "NAS / file storage", "host": "10.0.3.20",
+                "port": 443, "vendor": "NetApp", "exposure": "Internal only"},
+    "endpoint": {"name": "example: branch-atm-0421 (delete this row)", "source": "Other endpoint (ATM, POS, kiosk, IoT)",
+                 "type_label": "ATM", "host": "10.8.4.21", "exposure": "Internal only"},
     "other": {"name": "example: scada-gateway (delete this row)", "source": "Any other asset",
               "type_label": "SCADA gateway", "host": "10.20.0.7", "vendor": "Siemens"},
 }
@@ -245,9 +276,14 @@ def template() -> bytes:
         fill = ", ".join(f["label"] + (" *" if f["required"] else "") for f in fields)
         lg = asset_types.LOGINS[login]
         login_txt = " + ".join(x for x in (lg["user"], lg["secret"]) if x)
-        ref.append([cat_labels[cat_code], label,
-                    "Yes" if asset_types.has_reader(code) else "No: kept as inventory, upload its config",
-                    fill, f"{login_txt}. {need}"])
+        if not asset_types.has_reader(code):
+            how = "No: kept as inventory, upload its configuration or an export"
+        elif not asset_types.reads_network(code):
+            how = "Yes, by its API" + (" (a token for a private repository)" if login == "token" else "")
+        else:
+            how = "Yes, from the network, no login needed" + (
+                "; a login reads more" if asset_types.login_reads(code) else "")
+        ref.append([cat_labels[cat_code], label, how, fill, (f"{login_txt}. " if login_txt else "") + need])
     for col, w in zip("ABCDE", (26, 40, 26, 60, 90)):
         ref.column_dimensions[col].width = w
     for row in ref.iter_rows(min_row=2):

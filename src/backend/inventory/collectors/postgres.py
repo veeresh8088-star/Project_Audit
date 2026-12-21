@@ -20,6 +20,9 @@ from src.backend.inventory import records as rec
 from src.backend.inventory.records import Doc, Item
 from .base import Collected, CollectorError, header, reach
 
+# What a login adds to what the network shows (collectors/reader.py says it when none is given).
+LOGIN_ADDS = "the server's TLS settings, password hashing and sign-in rules (pg_hba)"
+
 SETTINGS = ("ssl", "ssl_min_protocol_version", "ssl_max_protocol_version", "ssl_ciphers",
             "ssl_ecdh_curve", "ssl_groups", "ssl_prefer_server_ciphers", "password_encryption")
 

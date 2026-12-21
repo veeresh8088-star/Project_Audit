@@ -37,6 +37,8 @@ from src.database.db import (SessionLocal, force_master, AuditReport, EvidenceFi
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 _log = logging.getLogger(__name__)
 
+# Types whose password may come without a user ID (Redis before ACLs: one password for the server).
+_SECRET_ALONE = {"redis"}
 _HOST_RE = re.compile(r"^[A-Za-z0-9.\-:\[\]_]{1,253}$")
 _BRANCH_RE = re.compile(r"^[\w./\-]{1,200}$")
 # A repository or service address: a URL with a scheme, or git's user@host:path.
@@ -111,6 +113,7 @@ def _asset_view(db, a, sources: dict, cats: dict, discovery: dict, user: dict) -
         "source_label": (src.label if src else "") + (f" · {a.type_label}" if getattr(a, "type_label", None) else ""),
         "type_label": getattr(a, "type_label", None) or "", "path": getattr(a, "path", None) or "",
         "details": _details(a), "reader": bool(src and for_source(src.code)),
+        "network": bool(src and asset_types.reads_network(src.code)),
         "url": a.url, "branch": a.branch, "host": a.host, "port": a.port, "database": a.database_name,
         "username": a.username, "has_secret": bool(a.secret_enc), "mfa_disabled": bool(a.mfa_disabled),
         "location": _location(a, src.code if src else ""), "created_by": a.created_by,
@@ -162,10 +165,11 @@ class AssetIn(BaseModel):
 def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
     """(source row, the asset's columns) from what was typed; 400 with the reason otherwise.
 
-    Every type of inventory/asset_types.py can be saved. A type with a reader needs
-    what the reader logs in with (GitHub: a valid repository URL; PostgreSQL and
-    SQL Server: host, user, password, the MFA tick). A type without one needs its
-    fields marked required; a login it is given is stored, encrypted, for later.
+    Every type of inventory/asset_types.py can be saved, with the fields its type
+    marks required (GitHub: a valid repository URL). A login is optional: an asset
+    with an address is read from the network without one. A login that is given
+    is stored encrypted: a user ID with its password, and the MFA tick (a service
+    account without MFA: discovery runs unattended).
     """
     from src.backend.security.clean_text import clean_safe_text
     src = cat.source_row(db, body.source)
@@ -176,7 +180,6 @@ def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
     spec = asset_types.spec(src.code) or {"fields": [], "login": "password"}
     labels = {f["key"]: f["label"] for f in spec["fields"]}
     required = {f["key"] for f in spec["fields"] if f["required"]}
-    reader = for_source(src.code) is not None
 
     def clean(value, what, limit):
         try:
@@ -227,17 +230,16 @@ def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
         fields["path"] = path
     if "host" in labels:
         host = (body.host or "").strip()
-        if reader and not host:
+        if not host and "host" in required and spec.get("category") == "database":
             raise HTTPException(status_code=400, detail="Enter the database host (a name or an IP address).")
         if host and not _HOST_RE.match(host):
             raise HTTPException(status_code=400, detail="The host must be a name or an IP address.")
         need("host", host)
         fields["host"] = host or None
     if "port" in labels:
-        port = int(body.port or src.default_port or 0)
-        if (reader or body.port) and not 0 < port < 65536:
+        if body.port is not None and not 0 < int(body.port) < 65536:
             raise HTTPException(status_code=400, detail="The port must be between 1 and 65535.")
-        fields["port"] = port or None
+        fields["port"] = int(body.port or src.default_port or 0) or None
     if "database" in labels:
         fields["database_name"] = clean(body.database, "The " + labels["database"].lower(), 200)
         need("database", fields["database_name"])
@@ -245,20 +247,29 @@ def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
     for k in asset_types.DETAIL_KEYS:
         if k in labels:
             v = clean((body.details or {}).get(k), labels[k], 200)
+            if k == "exposure" and v:
+                v = asset_types.exposure_word(v)
+                if v is None:
+                    raise HTTPException(status_code=400, detail=(
+                        "Who can reach it: pick Internet-facing or Internal only, or leave it empty."))
             need(k, v)
             if v:
                 details[k] = v
     fields["details_json"] = json.dumps(details) if details else None
 
+    # A login is optional: without one, an asset with an address is read from the
+    # network. Given, the user ID and its password go together.
     login = asset_types.login(src.code)
     has_secret = bool(body.secret or (existing is not None and existing.secret_enc))
     if login["user"]:
         user = clean(body.username, "The user ID", 200)
-        if reader and not user:
-            raise HTTPException(status_code=400, detail="Enter the service account's user ID.")
         fields["username"] = user
-    if reader and login["user"] and not has_secret:
-        raise HTTPException(status_code=400, detail="Enter the service account's password.")
+        if user and not has_secret:
+            raise HTTPException(status_code=400, detail=(
+                f"Enter the {login['secret'].lower()} for {user}, or leave the user ID empty"
+                + (" to read only what the network offers." if asset_types.reads_network(src.code) else ".")))
+        if has_secret and not user and src.code not in _SECRET_ALONE:
+            raise HTTPException(status_code=400, detail="Enter the user ID that goes with the password.")
     if not login["mfa"]:
         fields["mfa_disabled"] = False
     elif asset_types.needs_mfa_tick(src.code, has_secret) and not body.mfa_disabled and not for_test:
@@ -450,6 +461,30 @@ _NO_READER = ("{} has no automatic reader yet, so there is nothing to test: save
               "upload its configuration or a scan as evidence.")
 
 
+def _reader_asset(src, fields: dict, asset_id: int = 0) -> dict:
+    """The asset as a reader takes it (inventory/collectors/__init__.py)."""
+    try:
+        details = json.loads(fields.get("details_json") or "{}") or {}
+    except ValueError:
+        details = {}
+    return {"id": asset_id, "name": fields["name"], "url": fields["url"], "branch": fields["branch"],
+            "host": fields["host"], "port": fields["port"], "database": fields["database_name"],
+            "username": fields["username"], "path": fields["path"], "type": src.code, "source_label": src.label,
+            "type_label": fields.get("type_label") or "", "details": details}
+
+
+def _test_view(res) -> dict:
+    """A passed test as the page shows it. A reader answers in a line, or with its own steps."""
+    if isinstance(res, dict):
+        return {"message": res.get("message", ""), "steps": res.get("steps") or collector_steps_passed(),
+                "warn": bool(res.get("warn"))}
+    steps = collector_steps_passed()
+    warn = "LIMITED" in res                         # signed in, but the account cannot read everything
+    if warn:
+        steps[-1]["state"] = "warn"
+    return {"message": res, "steps": steps, "warn": warn}
+
+
 class TestIn(AssetIn):
     asset_id: Optional[int] = None
     name: str = "connection test"
@@ -477,15 +512,9 @@ def api_test_connection(body: TestIn, request: Request):
     finally:
         db.close()
     collector = for_source(src.code)
-    asset = {"id": body.asset_id or 0, "name": fields["name"], "url": fields["url"], "branch": fields["branch"],
-             "host": fields["host"], "port": fields["port"], "database": fields["database_name"],
-             "username": fields["username"], "path": fields["path"]}
+    asset = _reader_asset(src, fields, body.asset_id or 0)
     try:
-        msg = collector.test_connection(asset, secret)
-        steps = collector_steps_passed()
-        if "LIMITED" in msg:                       # signed in, but the account cannot read everything
-            steps[-1]["state"] = "warn"
-        return {"success": True, "ok": True, "message": msg, "steps": steps, "warn": "LIMITED" in msg}
+        return {"success": True, "ok": True, **_test_view(collector.test_connection(asset, secret))}
     except CollectorError as exc:
         return {"success": True, **collector_failure(exc)}
     except Exception as exc:
@@ -768,6 +797,7 @@ def _row_view(db, row: dict) -> dict:
                  "type_label": row.get("type_label") or "",
                  "username": row.get("username") or "", "has_secret": bool(row.get("secret_enc")),
                  "reader": bool(src and for_source(src.code)),
+                 "network": bool(src and asset_types.reads_network(src.code)),
                  "location": location, "state": row.get("state"), "message": row.get("message") or "",
                  "exists_id": row.get("exists_id"), "can_update": bool(row.get("can_update")),
                  "test": row.get("test")}, **details)
@@ -845,6 +875,7 @@ class ImportRowIn(BaseModel):
     region: Optional[str] = Field(None, max_length=200)
     account: Optional[str] = Field(None, max_length=200)
     tenant: Optional[str] = Field(None, max_length=200)
+    exposure: Optional[str] = Field(None, max_length=40)
     secret: Optional[str] = Field(None, max_length=8192)       # blank keeps what the row has
 
 
@@ -887,7 +918,8 @@ class ImportIdsIn(BaseModel):
 
 def _test_one(code: str, asset: dict, secret: str) -> dict:
     try:
-        return {"ok": True, "message": for_source(code).test_connection(asset, secret)}
+        view = _test_view(for_source(code).test_connection(asset, secret))
+        return dict({"ok": True, "message": view["message"]}, **({"warn": True} if view["warn"] else {}))
     except CollectorError as exc:
         f = collector_failure(exc)
         if f.get("fix"):
@@ -922,10 +954,7 @@ def api_import_test(body: ImportIdsIn, request: Request):
                 except (HTTPException, secrets.SecretUnreadable, ValueError) as exc:
                     row["test"] = {"ok": False, "message": str(getattr(exc, "detail", exc))}
                     continue
-                asset = {"id": 0, "name": fields["name"], "url": fields["url"], "branch": fields["branch"],
-                         "host": fields["host"], "port": fields["port"], "database": fields["database_name"],
-                         "username": fields["username"], "path": fields["path"]}
-                plans.append((row, src.code, asset, secret))
+                plans.append((row, src.code, _reader_asset(src, fields), secret))
     finally:
         db.close()
     pool = ThreadPoolExecutor(max_workers=IMPORT_TEST_WORKERS, thread_name_prefix="inv-import-test")

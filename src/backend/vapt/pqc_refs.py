@@ -100,7 +100,7 @@ def cwe_for(f: dict) -> str:
     bits = int(next(g for g in m.groups() if g)) if m else 0
     if bits and bits < 2048:
         return "CWE-326"
-    if rule == "tls-null" or ("NULL" in title.upper() and "cipher" in title.lower()):
+    if rule in ("tls-null", "no-tls") or ("NULL" in title.upper() and "cipher" in title.lower()):
         return "CWE-319"
     if rule == "tls-export":
         return "CWE-326"
@@ -153,7 +153,7 @@ def standards(f: dict) -> list:
     if rule == "3des" and sp131.get("3des"):
         out.append(f"NIST SP 800-131A Rev. 2: {sp131['3des']}")
     if rule in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10", "tls-gap", "tls-null",
-                "tls-export", "tls-anon"):
+                "tls-export", "tls-anon", "no-tls"):
         p52 = (std.get("NIST_SP_800_52") or {}).get("protocols")
         if p52:
             out.append(f"NIST SP 800-52 Rev. 2: {p52}")

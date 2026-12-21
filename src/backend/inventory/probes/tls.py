@@ -20,6 +20,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import socket
 import struct
 import time
@@ -115,6 +116,7 @@ class TlsResult:
     dh_bits: List[int] = field(default_factory=list)             # finite-field DH sizes in TLS 1.2 and older
     chains: List[List[bytes]] = field(default_factory=list)      # DER certificates, leaf first, one chain per key type
     signatures: List[str] = field(default_factory=list)          # TLS 1.3 CertificateVerify schemes
+    server: str = ""                                             # what the service called itself before TLS
     connections: int = 0
     notes: List[str] = field(default_factory=list)
 
@@ -207,12 +209,20 @@ def client_hello(version: int, suites: Sequence[int], groups: Sequence[int] = ()
     return b"\x16" + struct.pack("!H", SSL3 if version == SSL3 else TLS10) + _v16(msg)
 
 
+# MySQL and MariaDB stop talking to an address after this many connections that never sign in (max_connect_errors:
+# 100 by default, 10 before MySQL 5.6.6), until an administrator clears it. The test stays well below.
+_MYSQL_LIMIT, _OLD_MYSQL_LIMIT = 80, 7
+_OLD_MYSQL = re.compile(r"^(?:4\.|5\.[0-5]\.)")
+_NOT_IN_MYSQL = re.compile(r"ARIA|SEED|KRB5|PSK|SRP|anon|NULL|EXPORT|CCM|IDEA|ECCPWD|GOST|KUZNY|MAGMA|SM4|RC2|_DH_|_ECDH_|DSS")
+
+
 class _Wire:
     """A TCP connection, read exactly; what the server closes early is a refusal, not an error."""
 
     def __init__(self, sock: socket.socket):
         self.sock = sock
         self.first = b""
+        self.server = ""
 
     def send(self, data: bytes) -> None:
         try:
@@ -344,6 +354,7 @@ def _upgrade(w: _Wire, kind: str) -> _Wire:
         if greeting[:1] != b"\x0a":
             no("Something answered, but it is not MySQL or MariaDB.")
         end = greeting.index(b"\x00", 1)
+        w.server = greeting[1:end].decode("latin-1")
         caps = struct.unpack("<H", greeting[end + 14:end + 16])[0]
         if not caps & 0x0800:
             no("The MySQL server does not offer TLS: connections to it are not encrypted.")
@@ -554,11 +565,13 @@ class _Probe:
         if self.sni.replace(".", "").isdigit() or ":" in self.sni:
             self.sni = ""                                        # an address is not a server name
         self.suites, self.names = _tables()
+        self.mysql = starttls == "mysql"
+        self.limit = min(MAX_CONNECTIONS, _MYSQL_LIMIT) if self.mysql else MAX_CONNECTIONS
         self.addr = None
         self.silent = 0                                          # handshakes in a row with no answer at all
 
     def connect(self) -> _Wire:
-        if self.res.connections >= MAX_CONNECTIONS or time.monotonic() > self.deadline:
+        if self.res.connections >= self.limit or time.monotonic() > self.deadline:
             raise _Stop()
         self.res.connections += 1
         targets = [self.addr] if self.addr else [
@@ -572,7 +585,13 @@ class _Probe:
                 self.addr, self.res.ip = (family, addr), addr[0]
                 w = _Wire(s)
                 try:
-                    return _upgrade(w, self.res.starttls) if self.res.starttls else w
+                    if not self.res.starttls:
+                        return w
+                    up = _upgrade(w, self.res.starttls)
+                    self.res.server = self.res.server or w.server
+                    if self.mysql and _OLD_MYSQL.match(w.server):
+                        self.limit = min(self.limit, _OLD_MYSQL_LIMIT)
+                    return up
                 except _Refused as exc:
                     raise ProbeError(f"The service did not answer as a {self.res.starttls.upper()} service does "
                                      f"({exc}).", "starttls", w.first) from exc
@@ -693,6 +712,8 @@ class _Probe:
         groups = list(CLASSICAL_GROUPS)[:5] + list(OLD_GROUPS)[:8] if version != SSL3 else []
         found: List[int] = []
         pool = self.suites[version]
+        if self.mysql:                                           # one hello's worth: what its TLS libraries have
+            pool = [s for s in pool if not _NOT_IN_MYSQL.search(self.names[s])][:100]
         for i in range(0, len(pool), 100):
             left = pool[i:i + 100]
             while left:
@@ -719,6 +740,8 @@ class _Probe:
             if msg[0] != 4 or msg[3:5] != b"\x00\x02":
                 return None
             cert_len, spec_len = struct.unpack("!HH", msg[5:9])
+            if msg[2] == 1 and cert_len:                         # its certificate is an X.509 one
+                self._chain([msg[11:11 + cert_len]])
             raw = msg[11 + cert_len:11 + cert_len + spec_len]
             return [_SSL2_SUITES.get(int.from_bytes(raw[i:i + 3], "big"), "unknown") for i in range(0, len(raw), 3)] or [""]
         return self._try(run) or []
@@ -729,7 +752,10 @@ class _Probe:
             self._tls13()
             self._older()
         except _Stop:
-            if not r.notes:
+            if self.mysql and r.connections >= self.limit:
+                r.notes.append(f"The test stopped after {r.connections} connections, so that the database does not block "
+                               f"this appliance (max_connect_errors): the service may offer more than is listed.")
+            elif not r.notes:
                 r.notes.append(f"The test stopped after {r.connections} connections: the service may offer more than is listed.")
         order = [VERSION_NAMES[v] for v in (TLS13, TLS12, TLS11, TLS10, SSL3, SSL2)]
         r.versions.sort(key=order.index)
@@ -755,7 +781,7 @@ class _Probe:
             left.remove(h.group)
             h = self.hello13(_TLS13_SUITES, left) if left else None
         # A group above a server's own order can hide behind a refusal of the rest: ask for each post-quantum one alone.
-        for g in (4588, 4587, 4589, 513, 514, 512):
+        for g in () if self.mysql else (4588, 4587, 4589, 513, 514, 512):
             if g not in found and self.hello13(_TLS13_SUITES, [g]) is not None:
                 found.append(g)
         r.groups13 = [GROUP_NAMES[g] for g in found]
@@ -786,7 +812,8 @@ class _Probe:
     def _older(self):
         r = self.res
         curves: List[int] = []
-        for at, version in ((45, TLS12), (62, TLS11), (70, TLS10), (78, SSL3)):
+        # MySQL's few connections go to what it can have: its TLS libraries never offered SSL 2.0 or 3.0 by default.
+        for at, version in ((45, TLS12), (62, TLS11), (70, TLS10)) + (() if self.mysql else ((78, SSL3),)):
             name = VERSION_NAMES[version]
             self.progress(at, f"{name.replace('v', ' ')} and its cipher suites")
             suites = self.suites_of(version)
@@ -817,6 +844,8 @@ class _Probe:
                     if got and got[1]:
                         self._chain(got[1])
         r.groups12 = [GROUP_NAMES[c] for c in curves]
+        if self.mysql:
+            return
         self.progress(92, "SSL 2.0")
         old = self.ssl2()
         if old:
@@ -840,6 +869,29 @@ def probe(host: str, port: int, starttls: Optional[str] = None, sni: Optional[st
         banner = p_banner(host, port, timeout) if not kind else b""
         raise ProbeError("The service accepted the connection but no TLS or SSL version was agreed.", "not-tls", banner)
     return res
+
+
+def quick(host: str, port: int, starttls: Optional[str] = None, sni: Optional[str] = None, timeout: float = TIMEOUT) -> str:
+    """The newest TLS or SSL version the service agrees to, from a few handshakes. ProbeError as probe() raises it."""
+    kind = STARTTLS_BY_PORT.get(port, "") if starttls is None else starttls
+    p = _Probe(host, port, kind, sni, timeout)
+    p.connect().close()
+    groups = list(PQ_GROUPS) + list(CLASSICAL_GROUPS)
+    shares = {g: s[0] for g in (29, 23) for s in [_share(g)] if s}
+    try:
+        if p.hello13(_TLS13_SUITES, groups, shares=shares):
+            return VERSION_NAMES[TLS13]
+        for version in (TLS12, TLS11, TLS10) + (() if p.mysql else (SSL3,)):
+            pool = p.suites[version]
+            for i in range(0, 100 if p.mysql else len(pool), 100):
+                if p.hello12(version, pool[i:i + 100], list(CLASSICAL_GROUPS)[:5] + list(OLD_GROUPS)[:8]):
+                    return VERSION_NAMES[version]
+        if not p.mysql and p.ssl2():
+            return VERSION_NAMES[SSL2]
+    except _Stop:
+        pass
+    raise ProbeError("The service accepted the connection but no TLS or SSL version was agreed.", "not-tls",
+                     b"" if kind else p_banner(host, port, timeout))
 
 
 def p_banner(host: str, port: int, timeout: float = TIMEOUT) -> bytes:

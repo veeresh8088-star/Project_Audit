@@ -26,10 +26,12 @@ MAX_RECORDS = 3000
 @dataclass
 class Item:
     cbom_type: str            # one of CBOM_TYPES
-    what: str                 # one line a person reads
+    what: str                 # one line a person reads; "" when this is evidence only, its records being other items
     where: str                # where it was found
-    evidence: str             # the lines the PQC scanner reads for it
+    evidence: str             # the lines the PQC scanner reads for it; "" when another item's lines already name it
     comment: str = ""         # provenance, written as a comment line above it
+    judge_as: Optional[str] = None   # what this record alone is judged on, when that is not its evidence
+    each: str = ""            # a list (cipher suites): one record per algorithm in it, `each` naming what is counted
 
 
 @dataclass
@@ -62,6 +64,8 @@ def doc_text(doc: Doc) -> str:
         return (head + "\n\n" if head else "") + doc.raw.rstrip("\n") + "\n"
     blocks = []
     for it in doc.items:
+        if not it.evidence:
+            continue
         lines = ["# @ " + " ".join(str(it.comment).split())] if it.comment else []
         lines.append(it.evidence.rstrip())
         blocks.append("\n".join(lines))
@@ -89,6 +93,7 @@ def judge(filename: str, text: str, gaps: bool = False) -> List[dict]:
             "severity": (f.severity or "").upper(),
             "role": getattr(f, "pqc_role", "") or "",
             "name": title.split(": ", 1)[-1],
+            "line": getattr(f, "_pqc_line", "") or "", "count": getattr(f, "_pqc_count", 1),
         })
     return out
 
@@ -108,14 +113,34 @@ def records_for(doc: Doc) -> List[dict]:
     out = []
     declared = _asset_line(doc)
     for it in doc.items:
-        if it.evidence not in cache:
-            cache[it.evidence] = judge(doc.filename, f"{declared}\n\n\n{it.evidence}" if declared else it.evidence)
-        verdicts = cache[it.evidence]
+        said = it.evidence if it.judge_as is None else it.judge_as
+        if said not in cache:
+            cache[said] = judge(doc.filename, f"{declared}\n\n\n{said}" if declared else said) if said else []
+        verdicts = cache[said]
+        if it.each:
+            out.extend(_list_records(doc, it, verdicts))
+            continue
+        if not it.what:
+            continue
         worst = _worst(verdicts)
         out.append({
             "type": it.cbom_type, "what": it.what, "where": it.where,
             "status": worst["status"], "severity": worst["severity"],
             "algorithms": sorted({v["name"] for v in verdicts}),
+            "file": doc.filename,
+        })
+    return out
+
+
+def _list_records(doc: Doc, it: Item, verdicts: List[dict]) -> List[dict]:
+    """One record per algorithm of a list: "3DES / Triple DES: 4 cipher suites, e.g. TLS_RSA_WITH_3DES_EDE_CBC_SHA"."""
+    out = []
+    for v in sorted(verdicts, key=lambda v: (-STATUS_RANK.get(v["status"], 0), -SEVERITY_RANK.get(v["severity"], 0))):
+        example, n = v["line"].split(": ", 1)[-1].strip(), v["count"]
+        out.append({
+            "type": "protocol" if v["role"] == "protocol" else "algorithm",
+            "what": f"{v['name']}: {n} {it.each}{'' if n == 1 else 's'}, " + (f"e.g. {example}" if n > 1 else example),
+            "where": it.where, "status": v["status"], "severity": v["severity"], "algorithms": [v["name"]],
             "file": doc.filename,
         })
     return out

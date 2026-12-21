@@ -23,6 +23,9 @@ from src.backend.inventory import records as rec
 from src.backend.inventory.records import Doc, Item
 from .base import Collected, CollectorError, header, reach
 
+# What a login adds to what the network shows (collectors/reader.py says it when none is given).
+LOGIN_ADDS = "the database's keys, certificates, TDE and Always Encrypted settings"
+
 # SQL Server algorithm names -> the standard name the PQC scanner reads
 _SYM = {
     "TRIPLE_DES": "3DES", "TRIPLE_DES_3KEY": "3DES", "DES": "DES", "DESX": "DES", "RC2": "RC2",

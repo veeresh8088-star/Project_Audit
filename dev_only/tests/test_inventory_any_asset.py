@@ -39,7 +39,8 @@ def test_the_catalog_offers_every_category_and_what_each_type_needs(env):
     assert len(by) == len(asset_types.TYPES)
     assert by["github"]["reader"] and by["postgresql"]["reader"] and by["mssql"]["reader"]
     fw = by["firewall"]
-    assert fw["reader"] is False and fw["enabled"] is True
+    assert fw["reader"] is True and fw["network"] is True and fw["enabled"] is True     # read from the network
+    assert by["aws"]["reader"] is False and by["github"]["network"] is False
     assert [f["key"] for f in fw["fields"]][:2] == ["host", "port"] and fw["fields"][0]["required"]
     assert fw["user_label"] and "SSH private key" in fw["secret_label"] and "read-only" in fw["need"]
     assert "pg_monitor" in by["postgresql"]["need"]
@@ -65,16 +66,19 @@ def test_a_firewall_is_saved_with_its_path_and_details(env):
     r = _post(env, FIREWALL)
     assert r.status_code == 200, r.text
     a = r.json()["asset"]
-    assert a["category"] == "network" and a["source"] == "firewall" and a["reader"] is False
+    assert a["category"] == "network" and a["source"] == "firewall" and a["reader"] is True
     assert a["path"] == "/config/running" and a["details"]["vendor"] == "Fortinet"
     assert a["location"] == "10.0.0.1:22 · /config/running"
     row = env["S"]().query(dbmod.InventoryAsset).first()
     assert json.loads(row.details_json) == FIREWALL["details"] and row.path == "/config/running"
 
 
+AWS = {"name": "prod-aws", "source": "aws", "details": {"account": "123456789012"}}
+
+
 def test_a_type_without_a_reader_has_nothing_to_test_and_is_not_discovered(env):
-    aid = _post(env, FIREWALL).json()["asset"]["id"]
-    t = env["client"].post("/api/inventory/test-connection", json=dict({"session_id": SID}, **FIREWALL)).json()
+    aid = _post(env, AWS).json()["asset"]["id"]
+    t = env["client"].post("/api/inventory/test-connection", json=dict({"session_id": SID}, **AWS)).json()
     assert t["ok"] is None and "no automatic reader" in t["message"]
     r = env["client"].post("/api/inventory/discover", json={"session_id": SID, "asset_ids": [aid]})
     assert r.status_code == 400 and "no automatic reader" in r.json()["detail"]
@@ -89,10 +93,11 @@ def test_discover_all_runs_only_the_assets_with_a_reader(env, monkeypatch):
     started = {}
     monkeypatch.setattr(jobs, "start", lambda sid, rid, ids, fw, actor: started.setdefault("ids", ids) and
                         {"started": ids, "skipped": []})
-    fw = _post(env, FIREWALL).json()["asset"]["id"]
+    aws = _post(env, AWS).json()["asset"]["id"]
     gh = _post(env, {"name": "web", "source": "github", "url": "https://github.com/bank/web"}).json()["asset"]["id"]
+    fw = _post(env, FIREWALL).json()["asset"]["id"]
     r = env["client"].post("/api/inventory/discover", json={"session_id": SID})
-    assert r.status_code == 200 and started["ids"] == [gh] and fw not in started["ids"]
+    assert r.status_code == 200 and started["ids"] == [gh, fw] and aws not in started["ids"]
 
 
 @pytest.mark.parametrize("body,needle", [
@@ -179,7 +184,14 @@ def test_a_folder_not_in_the_repository_says_so(monkeypatch, tmp_path):
 
 # ── Excel: any type ──────────────────────────────────────────────────────────
 
-def test_excel_takes_every_category_and_an_unlisted_type(env):
+class _Net:
+    """Stands in for the network reader: tests never reach a real address."""
+    @staticmethod
+    def test_connection(asset, secret):
+        return {"message": f"Answers: TLS 1.3 on {asset['port'] or 443}.", "steps": [], "warn": False}
+
+
+def test_excel_takes_every_category_and_an_unlisted_type(env, monkeypatch):
     data = _xlsx(
         db_rows=[["hana", "SAP HANA", "hana.local", 30015, "", "", ""]],               # not a listed type
         more=[("Network & Security Device", [
@@ -198,15 +210,16 @@ def test_excel_takes_every_category_and_an_unlisted_type(env):
     assert rows["hana"]["state"] == "ready" and rows["hana"]["source"] == "other_db"
     assert rows["hana"]["type_label"] == "SAP HANA" and "No type named 'SAP HANA'" in rows["hana"]["message"]
     assert rows["fw-1"]["state"] == "ready" and rows["fw-1"]["location"] == "10.0.0.1:22 · /config/running"
-    assert rows["fw-1"]["vendor"] == "Palo Alto" and rows["fw-1"]["reader"] is False
+    assert rows["fw-1"]["vendor"] == "Palo Alto" and rows["fw-1"]["reader"] is True
     assert rows["fw-2"]["source"] == "firewall"
     assert rows["fw-nohost"]["state"] == "error" and "management IP" in rows["fw-nohost"]["message"]
     assert rows["wrong-sheet"]["state"] == "error" and "own sheet" in rows["wrong-sheet"]["message"]
     assert rows["prod-aws"]["state"] == "ready" and rows["prod-aws"]["location"] == "account 123456789012 · ap-south-1"
     assert rows["plant-gw"]["state"] == "ready"
     ids = [r["id"] for r in v.json()["rows"] if r["state"] == "ready"]
+    monkeypatch.setattr(inv_api, "for_source", lambda code: None if code == "aws" else _Net)
     t = env["client"].post("/api/inventory/import/test", json={"token": v.json()["token"], "ids": ids}).json()
-    assert t["tested"] == {"ok": 0, "failed": 0, "no_reader": len(ids)}
+    assert t["tested"] == {"ok": len(ids) - 1, "failed": 0, "no_reader": 1}           # AWS: no reader yet
     # No login given: no MFA tick needed.
     r = env["client"].post("/api/inventory/import/save", json={"token": v.json()["token"], "ids": ids})
     assert r.status_code == 200 and r.json()["added"] == len(ids), r.text

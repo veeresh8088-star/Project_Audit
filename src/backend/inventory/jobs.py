@@ -77,9 +77,15 @@ def _set_progress(session_id: str, asset_id: int, pct: int, step: str) -> None:
 
 # ── Assets as plain dicts for the collectors ──────────────────────────────────
 
-def asset_dict(a) -> dict:
+def asset_dict(a, src=None) -> dict:
+    try:
+        details = json.loads(getattr(a, "details_json", None) or "{}") or {}
+    except ValueError:
+        details = {}
     return {"id": a.id, "name": a.name, "url": a.url, "branch": a.branch, "host": a.host, "port": a.port,
-            "database": a.database_name, "username": a.username, "path": getattr(a, "path", None)}
+            "database": a.database_name, "username": a.username, "path": getattr(a, "path", None),
+            "type": src.code if src is not None else "", "source_label": src.label if src is not None else "",
+            "type_label": getattr(a, "type_label", None) or "", "details": details}
 
 
 # ── Starting ──────────────────────────────────────────────────────────────────
@@ -186,7 +192,7 @@ def _load(session_id: str, asset_id: int):
             if a is None or a.is_deleted:
                 raise CollectorError("The asset was removed.")
             src = db.query(InventorySource).filter(InventorySource.id == a.source_id).first()
-            return (asset_dict(a), src.code if src else "", src.label if src else "This source",
+            return (asset_dict(a, src), src.code if src else "", src.label if src else "This source",
                     a.secret_enc or "")
     finally:
         db.close()

@@ -101,9 +101,9 @@ def _chain(first: int, data: bytes) -> List[Tuple[int, bytes]]:
 
 
 class _Probe:
-    def __init__(self, host: str, port: int, timeout: float, natt: Optional[bool] = None):
+    def __init__(self, host: str, port: int, timeout: float, natt: Optional[bool] = None, tries: int = 2):
         self.res = IkeResult(host=host, port=port)
-        self.timeout = timeout
+        self.timeout, self.tries = timeout, tries
         try:
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_DGRAM)
         except OSError as exc:
@@ -114,12 +114,12 @@ class _Probe:
         # IKE on port 4500 has four zero bytes in front (RFC 3948).
         self.natt = port == 4500 if natt is None else natt
 
-    def ask(self, spi: bytes, message: bytes, tries: int = 2) -> bytes:
+    def ask(self, spi: bytes, message: bytes) -> bytes:
         s = socket.socket(self.family, socket.SOCK_DGRAM)
         s.settimeout(self.timeout)
         try:
             s.connect(self.addr)
-            for _ in range(tries):
+            for _ in range(self.tries):
                 self.res.packets += 1
                 try:
                     s.send((bytes(4) if self.natt else b"") + message)
@@ -293,6 +293,21 @@ class _Probe:
         if seen == 3:
             r.notes.append("IKEv1 was asked for three proposals only: the gateway may accept more than is listed.")
         return bool(r.v1)
+
+
+def answers(host: str, port: int = 500, timeout: float = 2.0, tries: int = 1) -> str:
+    """"IKEv2" or "IKEv1" when a VPN gateway answers here (a refusal is an answer), "" when nothing does."""
+    try:
+        p = _Probe(host, port, timeout, tries=tries)
+        for name, ask in (("IKEv2", lambda: p.offer([g for g in GROUPS if g != 1])), ("IKEv1", lambda: p.offer1([14, 2]))):
+            try:
+                ask()
+                return name
+            except _Silent:
+                continue
+    except (ProbeError, OSError, struct.error):
+        pass
+    return ""
 
 
 def probe(host: str, port: int = 500, timeout: float = TIMEOUT, progress=None, natt: Optional[bool] = None) -> IkeResult:

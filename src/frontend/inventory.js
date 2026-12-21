@@ -97,6 +97,10 @@
 .inv-badge.srv{color:#475569;background:rgba(71,85,105,.14)}
 .inv-badge.cloud{color:#0284c7;background:rgba(2,132,199,.12)}
 .inv-badge.oth{color:#6b7280;background:rgba(107,114,128,.14)}
+.inv-badge.app{color:#9333ea;background:rgba(147,51,234,.12)}
+.inv-badge.ctr{color:#0891b2;background:rgba(8,145,178,.12)}
+.inv-badge.sto{color:#65a30d;background:rgba(101,163,13,.14)}
+.inv-badge.end{color:#be185d;background:rgba(190,24,93,.10)}
 .inv-need{border:1px solid rgba(37,99,235,.35);background:rgba(37,99,235,.06);border-radius:10px;padding:8px 10px;font-size:.74rem;line-height:1.45}
 .inv-cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 @media (max-width:760px){.inv-cats{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -594,8 +598,9 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     // Every type's fields and login come from the catalog (inventory/asset_types.py),
     // so a type added there shows here with no change to this page.
     const BADGES = { source_code: ["git", "GIT"], database: ["db", "DB"], web: ["web", "WEB"], network: ["net", "NET"],
-                     crypto: ["key", "KEY"], server: ["srv", "SRV"], cloud: ["cloud", "CLD"], other: ["oth", "ANY"] };
-    const DETAIL_KEYS = ["vendor", "model", "version", "protocol", "region", "account", "tenant"];
+                     crypto: ["key", "KEY"], server: ["srv", "SRV"], cloud: ["cloud", "CLD"], application: ["app", "APP"],
+                     container: ["ctr", "K8S"], storage: ["sto", "STO"], endpoint: ["end", "END"], other: ["oth", "ANY"] };
+    const DETAIL_KEYS = ["vendor", "model", "version", "protocol", "region", "account", "tenant", "exposure"];
     function sourceSpec(code) {
         for (const c of (inv.catalog || [])) {
             const s = (c.sources || []).find(x => x.code === code);
@@ -650,6 +655,10 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             const k = fd.key;
             const wide = k === "url" || k === "type_label" ? " wide" : "";
             const v = k === "port" ? (f.port || src.default_port || "") : val(k);
+            if (fd.options) {
+                return `<label><span>${esc(fd.label)}</span><select id="inv-f-${k}" data-key="${k}" style="padding:7px 8px;font-size:.78rem;border-radius:8px;">
+                    ${fd.options.map(o => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(o || "Not known")}</option>`).join("")}</select></label>`;
+            }
             return `<label class="${wide.trim()}"><span>${esc(fd.label)}${fd.required ? ' <b style="color:#ef4444;">*</b>' : ""}</span>
                 <input type="text" id="inv-f-${k}" data-key="${k}" value="${esc(v)}" placeholder="${esc(fd.placeholder || "")}" ${k === "port" ? 'inputmode="numeric"' : ""} ${k === "url" ? 'inputmode="url"' : ""}></label>`;
         };
@@ -673,7 +682,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
               <div style="display:flex;flex-wrap:wrap;gap:8px;">
                 ${sourcesFor(f.category).map(s => `<button type="button" class="inv-src ${f.source === s.code ? "on" : ""}" data-src="${s.code}" onclick="invFormSet('source','${s.code}')" ${s.enabled && !editing ? "" : "disabled"}>${esc(s.label)}${s.reader ? " ⚡" : ""}</button>`).join("")}
               </div>
-              <div class="inv-muted">⚡ = discovered automatically. Every other type is kept as inventory: upload its configuration or a scan as evidence. Not listed? Pick the "Other …" type and say what it is.</div></fieldset>
+              <div class="inv-muted">⚡ = read automatically: anything with an address is read from the network without a login (the TLS, SSH and IPSec it offers); a login, where the type takes one, reads more. A type without ⚡ is kept as inventory: upload its configuration or an export as evidence. Not listed? Pick the "Other …" type and say what it is.</div></fieldset>
             <fieldset><legend>3 · Asset path</legend>
               <div class="inv-fields">
                 <label class="wide"><span>Asset name <b style="color:#ef4444;">*</b></span><input type="text" id="inv-f-name" maxlength="120" value="${esc(f.name)}" placeholder="e.g. ${f.category === "source_code" ? "payments-api" : (f.category === "network" ? "dc-perimeter-fw" : "core-banking-db")}"></label>
@@ -682,13 +691,14 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             </fieldset>
             <fieldset><legend>4 · Asset login credentials</legend>
               <div class="inv-need" id="inv-f-need"><b>What this needs:</b> ${esc(src.need || "")}
-                ${reader ? "" : `<div style="margin-top:4px;color:#b45309;">No automatic reader for this type yet: the login is optional and, if given, stored encrypted for when one exists.</div>`}</div>
-              <div class="inv-grid2">
+                ${!reader ? `<div style="margin-top:4px;color:#b45309;">No automatic reader for this type yet: the login is optional and, if given, stored encrypted for when one exists.</div>`
+                  : (src.network ? `<div id="inv-f-netnote" style="margin-top:4px;color:#047857;">⚡ No login is needed to start: what its address offers (TLS, SSH, IPSec) is read from the network.${src.secret_label ? (src.login_reads ? " A login reads more." : " A login is stored encrypted, for when this type's own reader comes.") : ""}</div>` : "")}</div>
+              ${src.secret_label ? `<div class="inv-grid2">
                 ${src.user_label ? `<label>${esc(src.user_label)}<input type="text" id="inv-f-user" value="${esc(f.username)}" autocomplete="off" placeholder="svc_pqc_audit"></label>` : ""}
                 <label class="${src.user_label ? "" : "wide"}">${esc(src.secret_label || "Password")}${f.has_secret ? " (stored; blank keeps it)" : ""}
                   ${src.secret_label && /key/i.test(src.secret_label) && !/API/.test(src.secret_label)
                     ? `<textarea id="inv-f-secret" rows="2" autocomplete="off" spellcheck="false" style="font-family:monospace;font-size:.72rem;-webkit-text-security:disc;" placeholder="${f.has_secret ? "••••••••" : ""}"></textarea>`
-                    : `<input type="password" id="inv-f-secret" autocomplete="new-password" placeholder="${f.has_secret ? "••••••••" : (src.login === "token" ? "blank for a public repository" : "")}">`}</label></div>
+                    : `<input type="password" id="inv-f-secret" autocomplete="new-password" placeholder="${f.has_secret ? "••••••••" : (src.login === "token" ? "blank for a public repository" : (src.network ? "optional" : ""))}">`}</label></div>` : ""}
               ${mfaBox ? `<label style="flex-direction:row;align-items:flex-start;gap:10px;font-weight:500;color:var(--text-main);cursor:pointer;">
                     <input type="checkbox" id="inv-f-mfa" ${f.mfa_disabled ? "checked" : ""} style="width:16px;height:16px;margin-top:2px;">
                     <span>This is a <b>service account with MFA disabled</b> and read-only rights. Discovery runs unattended, so it cannot answer an MFA prompt.</span></label>` : ""}
@@ -718,7 +728,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         const f = inv.form;
         const v = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
         if (v("inv-f-name") !== undefined) f.name = v("inv-f-name").trim();
-        document.querySelectorAll("#inv-modal-back input[data-key]").forEach(el => {
+        document.querySelectorAll("#inv-modal-back input[data-key], #inv-modal-back select[data-key]").forEach(el => {
             const k = el.dataset.key;
             if (DETAIL_KEYS.includes(k)) { f.details = f.details || {}; f.details[k] = el.value.trim(); }
             else f[k] = k === "port" ? el.value : el.value.trim();
@@ -760,9 +770,10 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     // Where a test failed and what to correct: each step passed (✓), the one that failed (✕), the rest not reached.
     function testSteps(t) {
         if (!t || !t.steps || !t.steps.length) return "";
-        const mark = { ok: ["✓", "#10b981"], fail: ["✕", "#ef4444"], warn: ["!", "#d97706"], skip: ["·", "var(--text-muted)"] };
+        const mark = { ok: ["✓", "#10b981"], fail: ["✕", "#ef4444"], warn: ["!", "#d97706"], skip: ["·", "var(--text-muted)"], none: ["–", "var(--text-muted)"] };
         const row = s => { const [m, c] = mark[s.state] || mark.skip;
-            return `<span id="inv-f-step-${esc(s.key)}" style="color:${c};font-weight:${s.state === "fail" ? 800 : 600};white-space:nowrap;">${m} ${esc(s.label)}${s.state === "skip" ? " <span style='font-weight:400'>(not reached)</span>" : ""}</span>`; };
+            const why = s.state === "skip" ? " <span style='font-weight:400'>(not reached)</span>" : (s.state === "none" ? " <span style='font-weight:400'>(no login given)</span>" : "");
+            return `<span id="inv-f-step-${esc(s.key)}" style="color:${c};font-weight:${s.state === "fail" ? 800 : 600};white-space:nowrap;">${m} ${esc(s.label)}${why}</span>`; };
         return `<div id="inv-f-steps" style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.7rem;margin-top:6px;">${t.steps.map(row).join("")}</div>`
             + (t.ok === false && t.fix ? `<div id="inv-f-fix" class="inv-warn" style="margin-top:6px;font-size:.72rem;"><b>What to correct:</b> ${esc(t.fix)}</div>` : "");
     }
@@ -939,7 +950,9 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         const types = sourcesFor(cat);
         const known = types.some(t => t.code === r.source);
         const inp = (k, label, val, type, ph) => `<label>${esc(label)}<input type="${type || "text"}" id="inv-imp-${k}" value="${esc(val || "")}" placeholder="${esc(ph || "")}" ${type === "password" ? 'autocomplete="new-password"' : ""}></label>`;
-        const fields = (spec ? spec.fields : []).map(fd => inp(fd.key, fd.label + (fd.required ? " *" : ""),
+        const fields = (spec ? spec.fields : []).map(fd => fd.options
+            ? `<label>${esc(fd.label)}<select id="inv-imp-${fd.key}" style="padding:7px 8px;font-size:.78rem;border-radius:8px;">${fd.options.map(o => `<option value="${esc(o)}" ${o === (r[fd.key] || "") ? "selected" : ""}>${esc(o || "Not known")}</option>`).join("")}</select></label>`
+            : inp(fd.key, fd.label + (fd.required ? " *" : ""),
             fd.key === "port" ? r.port : r[fd.key], "text", fd.key === "port" ? (spec.default_port || "") : fd.placeholder)).join("");
         return `<tr class="inv-imp-fix"><td colspan="8" style="background:rgba(37,99,235,.05);">
           <div class="inv-fields" style="margin-bottom:8px;">
@@ -949,7 +962,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
               ${types.map(t => `<option value="${t.code}" ${t.code === r.source ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select></label>
             ${fields}
             ${spec && spec.user_label ? inp("username", spec.user_label, r.username) : ""}
-            ${inp("secret", ((spec && spec.secret_label) || "Password / token") + (r.has_secret ? " (stored; blank keeps it)" : ""), "", "password", r.has_secret ? "••••••••" : "")}
+            ${spec && !spec.secret_label ? "" : inp("secret", ((spec && spec.secret_label) || "Password / token") + (r.has_secret ? " (stored; blank keeps it)" : ""), "", "password", r.has_secret ? "••••••••" : "")}
           </div>
           ${spec ? `<div class="inv-need" style="margin-bottom:8px;"><b>What this needs:</b> ${esc(spec.need || "")}</div>` : ""}
           <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -983,7 +996,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             const dbTicked = rows.some(r => {
                 if (!m.sel.has(r.id) || r.state === "error") return false;
                 const sp = sourceSpec(r.source);
-                return sp && sp.mfa && (sp.reader || r.has_secret);
+                return sp && sp.mfa && r.has_secret;
             });
             body = `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.76rem;">
                 <b>${esc(m.fileName || "File")}</b>
@@ -1002,7 +1015,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                   const sp = sourceSpec(r.source) || {};
                   const login = !sp.user_label
                       ? (r.has_secret ? "Stored" : (sp.login === "token" ? "No token (public)" : "None"))
-                      : `${esc(r.username || "—")}<div class="inv-muted" style="font-size:.64rem;">${r.has_secret ? "Stored" : (sp.reader ? '<span style="color:#ef4444;">No password</span>' : "None")}</div>`;
+                      : `${esc(r.username || "—")}<div class="inv-muted" style="font-size:.64rem;">${r.has_secret ? "Stored" : (r.username ? '<span style="color:#ef4444;">No password</span>' : (sp.network ? "None (network only)" : "None"))}</div>`;
                   return `<tr data-row="${r.id}">
                     <td><input type="checkbox" ${m.sel.has(r.id) ? "checked" : ""} ${r.state === "error" ? "disabled" : ""} onchange="invImportToggle(${r.id}, this.checked)"></td>
                     <td class="inv-muted" style="font-size:.66rem;">${esc(r.where)}</td>

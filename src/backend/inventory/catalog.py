@@ -25,7 +25,8 @@ _WERE_LATER = ("bitbucket", "git", "svn")
 
 def ensure_catalog(db) -> None:
     """Adds any missing category or source row. Existing rows keep their labels;
-    their order follows the list, and the three once listed as "later" are turned on."""
+    categories and sources follow the list's order, and the three once listed as
+    "later" are turned on."""
     from src.database.db import InventoryCategory, InventorySource
     changed = False
     cats: Dict[str, InventoryCategory] = {c.code: c for c in db.query(InventoryCategory).all()}
@@ -34,6 +35,9 @@ def ensure_catalog(db) -> None:
             row = InventoryCategory(code=code, label=label, cbom_field=cbom_field, sort_order=order)
             db.add(row)
             cats[code] = row
+            changed = True
+        elif cats[code].sort_order != order:
+            cats[code].sort_order = order               # "Other" stays last as categories are added
             changed = True
     if changed:
         db.flush()

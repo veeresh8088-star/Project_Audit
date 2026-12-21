@@ -103,3 +103,24 @@ def _no_libreoffice(request, monkeypatch):
     except Exception:
         return
     monkeypatch.setattr(export, "_soffice_path", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _assets_stay_off_the_network(request, monkeypatch):
+    """No test reaches a real address through discovery: every asset type with an
+    address is read from the network (inventory/collectors/network.py), and a test
+    saving a firewall at 10.0.0.1 would otherwise send it TLS, SSH and IKE
+    handshakes. A test that reads a server it started itself (127.0.0.1) asks for
+    the network with @pytest.mark.asset_network."""
+    if request.node.get_closest_marker("asset_network"):
+        return
+    try:
+        from src.backend.inventory.collectors import network
+    except Exception:
+        return
+
+    def blocked(*_a, **_k):
+        raise network.CollectorError("Tests do not reach the network (mark the test asset_network).", "network")
+
+    monkeypatch.setattr(network, "test", blocked)
+    monkeypatch.setattr(network, "collect", blocked)

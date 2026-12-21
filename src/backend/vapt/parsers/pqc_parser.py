@@ -664,9 +664,10 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
      "SHA-1", "WEAK", "Hash Function", "HIGH"),
     # "DES-CBC3-SHA" is OpenSSL's name for a 3DES suite; "\bDES\b" read it as
     # single DES (and CRITICAL).
-    ("3des", re.compile(r'\b(?:3DES|Triple[\s\-]?DES|TripleDES|DES-CBC3|DES[-_]EDE3?|TDEA)\b', re.IGNORECASE),
+    ("3des", re.compile(r'\b(?:3DES|Triple[\s\-]?DES|TripleDES|DES-CBC3|DES[-_]EDE3?|TDEA)\b'
+                        r'|(?<![A-Za-z0-9])DES_192_EDE3(?=_CBC)', re.IGNORECASE),
      "3DES / Triple DES", "WEAK", "Symmetric Cipher", "CRITICAL"),
-    ("des", re.compile(r'\bDES\b', re.IGNORECASE),
+    ("des", re.compile(r'\bDES\b|(?<![A-Za-z0-9])DES(?=_64_CBC)', re.IGNORECASE),
      "DES", "WEAK", "Symmetric Cipher", "CRITICAL"),
     ("rc4", re.compile(r'\bRC4\b|\barcfour(?:128|256)?\b', re.IGNORECASE),
      "RC4", "WEAK", "Symmetric Cipher", "CRITICAL"),
@@ -687,6 +688,17 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
                                     r'|\bCipherMode\.ECB\b|\bmodes\.ECB\b', re.IGNORECASE),
                          re.compile(r'ECB', re.IGNORECASE)),
      "ECB-mode cipher", "WEAK", "Cipher Mode", "MEDIUM"),
+    # RFC 9395 (April 2023) made IKEv1 historic; ML-KEM exists only in IKEv2.
+    ("ikev1", re.compile(r'^IKEv1 accepted\b|^[ \t]*crypto[ \t]+(?:isakmp|ikev1)[ \t]+policy\b|\bset[ \t]+ike-version[ \t]+1\b'
+                         r'|\bkeyexchange[ \t]*=[ \t]*ikev1\b|\bversion[ \t]+v1-only\b|<version>ikev1</version>',
+                         re.IGNORECASE | re.MULTILINE),
+     "IKEv1 (deprecated VPN key exchange protocol)", "WEAK", "Protocol Version", "MEDIUM"),
+    # No encryption at all. Our own network test's words, and the settings that turn TLS off.
+    ("no-tls", re.compile(r'^Encryption in transit: none\b|^[ \t]*ssl\s*=\s*["\']?(?:off|false|no|0)["\']?[ \t]*(?=[#;\r\n]|$)'
+                          r'|^[ \t]*skip[-_]ssl\b(?!\s*=\s*["\']?(?:0|off|false|no)\b)|\bsslmode\s*=\s*["\']?disable\b|\buseSSL\s*=\s*false\b'
+                          r'|\bsecurity\.protocol\s*=\s*PLAINTEXT\b|\bserver\.ssl\.enabled\s*[:=]\s*false\b',
+                          re.IGNORECASE | re.MULTILINE),
+     "No encryption in transit (plain text)", "WEAK", "Protocol Version", "HIGH"),
     ("sslv2", re.compile(r'\bSSL\s?v?2\b', re.IGNORECASE),
      "SSLv2", "WEAK", "Protocol Version", "CRITICAL"),
     ("sslv3", re.compile(r'\bSSL\s?v?3\b', re.IGNORECASE),
@@ -1623,6 +1635,8 @@ def _is_negated(rule_id: str, text: str, start: int, line: str) -> bool:
     string, "-TLSv1" in Apache's SSLProtocol, "-VERS-TLS1.0" in a GnuTLS
     priority string, "no-sslv3" in HAProxy, a "-" list in sshd_config, Java's
     disabledAlgorithms, a Schannel key set to Enabled=0."""
+    if rule_id == "no-tls":
+        return False                                        # the setting is about turning TLS off
     before = text[max(0, start - 3):start]
     if before.endswith("!"):
         return True
@@ -1655,6 +1669,7 @@ def _is_negated(rule_id: str, text: str, start: int, line: str) -> bool:
 # forms only its files carry, so every other file is read exactly as before:
 #   # @asset category=Source Code; platform=source-code; exposure=unknown; name=...
 #   # @ jwt/algorithms.py:156  "RS256": RSAAlgorithm(...)      (above a statement)
+# `service` (tls, ssh, ipsec) says which protocol a network test spoke: it decides the control.
 # A "# @ " line says WHERE, so it reaches the finding's evidence and never its
 # judgement: a path like src/sign/Hash.java must not make an MD5 hash a signature.
 _DECLARED_ASSET_RE = re.compile(r'^# @asset (.+)$', re.MULTILINE)
@@ -1782,7 +1797,7 @@ def _role_of(rule_id: str, text: str, start: int, end: int, line: str) -> str:
         return "hash"
     if rule_id in ("cbc-mode", "ecb-mode"):
         return "mode"
-    if rule_id in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10"):
+    if rule_id in ("sslv2", "sslv3", "tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10", "no-tls", "ikev1"):
         return "protocol"
     return "cipher"
 
@@ -1839,6 +1854,8 @@ def _severity_for(rule_id: str, role: str, quantum_status: str, bits: Optional[i
         return {"sig": "CRITICAL", "password": "MEDIUM", "hash": "MEDIUM"}.get(role, "LOW")
     if rule_id == "sha1":
         return {"sig": "HIGH", "password": "MEDIUM", "hash": "MEDIUM"}.get(role, "LOW")
+    if rule_id == "no-tls":
+        return "CRITICAL" if external else "HIGH"
     if rule_id in ("3des", "block64"):
         return "HIGH"
     if rule_id in ("tls10", "tls11", "gnutls-tls10", "winreg-schannel-tls10", "ssh-rsa"):
@@ -1987,6 +2004,8 @@ def _describe(rule_id: str, role: str, qs: str, algo: str, category: str, filena
             "hmac-sha1": "HMAC-SHA1 is not broken (SHA-1 collisions do not affect HMAC) but is deprecated; "
                          "HMAC-SHA2 is the current choice.",
             "ssh-rsa": "The ssh-rsa algorithm signs with SHA-1; OpenSSH turned it off by default in 8.8.",
+            "no-tls": "Whoever can see this traffic reads it today, without any quantum computer.",
+            "ikev1": "IKEv1 is deprecated (RFC 9395) and cannot carry ML-KEM: only IKEv2 has the post-quantum key exchange.",
             "tls-null": "These suites authenticate the traffic but send it unencrypted.",
             "tls-export": "These suites were limited to 40 or 56-bit keys in the 1990s and are broken by brute force.",
             "tls-anon": "The server proves no identity, so anyone on the path can stand in for it and read the traffic.",
@@ -2368,6 +2387,7 @@ class PQCParser(BaseParser):
                 )
                 finding._pqc_where = where
                 finding._pqc_declared_asset = bool(declared.get("category"))
+                finding._pqc_service = declared.get("service") or ""
                 finding.remediation_actionable = steps
                 finding._pqc_suite = suite
                 if suite:
@@ -2421,6 +2441,15 @@ class PQCParser(BaseParser):
                 for f in _rules_in(asset, {"rsa-generic"}):
                     if not re.search(r'RSA\d{3,4}$', f.title):
                         drop.add(id(f))
+            # A handshake showed the certificate itself: the ECDSA its cipher suites name is that certificate's key.
+            if declared.get("service") == "tls":
+                shown = [f for f in _rules_in(asset, _CURVE_RULES, {"sig"}) if "ECDSA" in f._pqc_line]
+                for f in _rules_in(asset, {"ecdsa"}) if shown else ():
+                    drop.add(id(f))
+                for f in shown:
+                    name = f"ECDSA {f.title.split(': ', 1)[1].split(' / ')[0].replace('ECC ', '')}"
+                    f.title = f"{f.title.split(': ', 1)[0]}: {name}"
+                    f.ca_algorithm = name
             if _rules_in(asset, _CURVE_RULES | {"ecdsa", "ecdh", "ecdhe", "ecc-ed25519"}):
                 for f in _rules_in(asset, {"ecc-generic"}):
                     drop.add(id(f))
@@ -2498,6 +2527,7 @@ class PQCParser(BaseParser):
             f._pqc_rule_id = ("pqc-extended-scan" if qs == "SAFE" and (source_tag == "oqs" or "PQC" in category.upper())
                               else "")
             f._pqc_line = evidence_hint
+            f._pqc_service = declared.get("service") or ""
             f.asset_name = asset_ctx
             f.asset_category = info["category"]
             f.exposure_context = info["exposure"]
@@ -2603,6 +2633,7 @@ class PQCParser(BaseParser):
             f.oem_product, f.oem_readiness_status = info["oem"][0], info["oem"][2]
             f._pqc_rule_id = "tls-gap"
             f._pqc_line = lines[0]
+            f._pqc_service = declared.get("service") or ""
             findings.append(f)
 
         # Enhancement D: dependency-chain mapping (evidence-stated only).
