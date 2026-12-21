@@ -55,8 +55,12 @@ class Reader:
         return asset.get("source_label") or self.label or "This asset"
 
     # ── Test connection ───────────────────────────────────────────────────────
+    def _signs_in(self, asset: dict, secret: str) -> bool:
+        # A public registry is read without a login (its module says ANONYMOUS_OK).
+        return self.login is not None and (login_given(asset, secret) or getattr(self.login, "ANONYMOUS_OK", False))
+
     def test_connection(self, asset: dict, secret: str) -> dict:
-        signs_in = self.login is not None and login_given(asset, secret)
+        signs_in = self._signs_in(asset, secret)
         try:
             said, _looked = network.test(asset)
         except CollectorError as exc:
@@ -88,7 +92,7 @@ class Reader:
 
     # ── Discovery ─────────────────────────────────────────────────────────────
     def collect(self, asset: dict, secret: str, profile: str, progress) -> Collected:
-        signs_in = self.login is not None and login_given(asset, secret)
+        signs_in = self._signs_in(asset, secret)
         span = 45 if signs_in else 95
         net: Optional[Collected] = None
         net_err: Optional[CollectorError] = None

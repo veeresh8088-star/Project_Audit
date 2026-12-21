@@ -269,8 +269,8 @@ TYPES: List[tuple] = [
     ("container", "kubernetes", "Kubernetes / OpenShift cluster", 6443, "api",
      [F("url", "API server URL", True, "https://k8s.example.local:6443"), F("path", "Namespace (optional)", False, "all"),
       F("version", "Version", False, "")],
-     "A service-account token that may list secrets, ingresses and config maps (the built-in view role, plus read on "
-     "secrets). Without one, the API server's own TLS is read."),
+     "A service-account token with the built-in view role (plus list on cert-manager certificates and webhook "
+     "configurations). Secrets are not read. Without a token, the API server's own TLS is read."),
     ("container", "container_registry", "Container registry (Harbor, Docker Registry)", 443, "password",
      [F("url", "Registry URL", True, "https://registry.example.local"),
       F("path", "Image(s) to read (optional)", False, "payments/api:latest"), F("vendor", "Product", False, "")],

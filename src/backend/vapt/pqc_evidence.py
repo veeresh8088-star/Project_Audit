@@ -12,6 +12,8 @@ text it reads well, or are read by a VAPT reader instead:
                          -> the same lines the appliance writes when it reads the
                             service itself (inventory/collectors/network.py), so an
                             upload and a live reading give the same findings
+  container images       "docker save" archives -> their crypto config files, certificates, keys
+                         (algorithm and size only) and crypto library packages
   vulnerability scans    Tenable Nessus (.nessus, CSV), Qualys (scan / asset data XML, CSV)
                          -> only their crypto checks, and only what the tool saw on the host
   CBOM                   CycloneDX 1.6 with cryptoProperties (AgileSec, IBM sonar-cryptography,
@@ -544,6 +546,18 @@ def _doc_for(kind: str, r, filename: str, tool: str, extra_cert: str = "") -> st
     return text
 
 
+def _image_text(filename: str, data: bytes) -> str:
+    """A container image saved with "docker save": its crypto files as the container sees them."""
+    from src.backend.inventory import records as rec
+    from src.backend.inventory.collectors.container import files_of_saved_image, image_docs
+    image, files = files_of_saved_image(data)
+    if files is None:
+        return ""
+    docs, notes = image_docs(files, image, filename, {"name": image}, "", "PQC")
+    head = f"# Read from an uploaded container image ({filename}): {image}." + "".join(f"\n# {n}" for n in notes)
+    return head + "\n\n\n" + "\n\n\n".join(rec.doc_text(d) for d in docs) if docs else ""
+
+
 def _key_text(filename: str, data: bytes) -> str:
     from src.backend.inventory import records as rec
     from src.backend.inventory.collectors.github import _key_items
@@ -561,6 +575,8 @@ def to_evidence(filename: str, data: bytes, text: str = "") -> str:
     try:
         if low.endswith(_KEY_EXT) or data.lstrip()[:30].startswith(b"-----BEGIN "):
             return _key_text(filename, data)
+        if data[257:262] == b"ustar" or low.endswith((".tar", ".tar.gz", ".tgz")):
+            return _image_text(filename, data)
         body = text or data.decode("utf-8", errors="ignore")
         head = body.lstrip()[:4000]
         parts: List[tuple] = []
