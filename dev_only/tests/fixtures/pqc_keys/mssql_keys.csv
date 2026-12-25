@@ -1,0 +1,5 @@
+name,algorithm_desc,key_length
+##MS_DatabaseMasterKey##,AES_256,256
+Legacy-DES-Key,AES_256,256
+LegacyPanKey,TRIPLE_DES,128
+AsymKey1,RSA_2048,2048

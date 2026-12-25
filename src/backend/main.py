@@ -51,6 +51,7 @@ from src.backend.api.license import router as license_router
 from src.backend.api.inventory import router as inventory_router
 from src.backend.api.soa import router as soa_router
 from src.backend.api.privacy import router as privacy_router
+from src.backend.api.privacy_discovery import router as privacy_discovery_router
 from src.backend.shared import paths as _paths
 
 # Sentry error tracking — no-op until SENTRY_DSN is set (see dev_only/qa/monitoring/README.md)
@@ -123,6 +124,7 @@ app.include_router(audit_router, prefix="/api")
 app.include_router(inventory_router, prefix="/api")
 app.include_router(soa_router, prefix="/api")
 app.include_router(privacy_router, prefix="/api")
+app.include_router(privacy_discovery_router, prefix="/api")
 app.include_router(license_router)
 
 

@@ -666,7 +666,7 @@ ALGORITHM_RULES: List[Tuple[str, "re.Pattern", Union[None, str, Callable], str, 
      "SHA-1", "WEAK", "Hash Function", "HIGH"),
     # "DES-CBC3-SHA" is OpenSSL's name for a 3DES suite; "\bDES\b" read it as
     # single DES (and CRITICAL).
-    ("3des", re.compile(r'\b(?:3DES|Triple[\s\-]?DES|TripleDES|DES-CBC3|DES[-_]EDE3?|TDEA)\b'
+    ("3des", re.compile(r'\b(?:3DES|Triple[\s\-_]?DES(?:_3KEY)?|TripleDES|DES-CBC3|DES[-_]EDE3?|TDEA)\b'
                         r'|(?<![A-Za-z0-9])DES_192_EDE3(?=_CBC)', re.IGNORECASE),
      "3DES / Triple DES", "WEAK", "Symmetric Cipher", "CRITICAL"),
     ("des", re.compile(r'\bDES\b|(?<![A-Za-z0-9])DES(?=_64_CBC)', re.IGNORECASE),

@@ -1,0 +1,49 @@
+###########################################################
+    testssl.sh       3.2.0 from https://testssl.sh/
+
+ Start 2026-12-22 10:00:00        -->> 10.0.0.5:443 (portal.example.local) <<--
+
+ Testing protocols via sockets except NPN+ALPN
+
+ SSLv2      not offered (OK)
+ SSLv3      not offered (OK)
+ TLS 1      not offered
+ TLS 1.1    not offered
+ TLS 1.2    offered (OK)
+ TLS 1.3    offered (OK): final
+
+ Testing cipher categories
+
+ NULL ciphers (no encryption)                      not offered (OK)
+ Anonymous NULL Ciphers (no authentication)        not offered (OK)
+ Export ciphers (w/o ADH+NULL)                     not offered (OK)
+ LOW: 64 Bit + DES, RC[2,4], MD5 (w/o export)      not offered (OK)
+ Triple DES Ciphers / IDEA                         not offered
+ Obsoleted CBC ciphers (AES, ARIA etc.)            not offered
+ Strong encryption (AEAD ciphers) with no FS       not offered
+ Forward Secrecy strong encryption (AEAD ciphers)  offered (OK)
+
+ Testing server's cipher preferences
+
+ Has server cipher order?     yes (OK) -- TLS 1.3 and below
+ Negotiated protocol          TLSv1.3
+ Negotiated cipher            TLS_AES_256_GCM_SHA384, 253 bit ECDH (X25519)
+
+ Testing robust forward secrecy (FS) -- omitting Null Authentication/Encryption, 3DES, RC4
+
+ FS is offered (OK)           TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256 ECDHE-RSA-AES256-GCM-SHA384
+ Elliptic curves offered:     prime256v1 secp384r1 X25519
+ TLS 1.3 sig_algs offered:    RSA-PSS-RSAE+SHA256 RSA-PSS-RSAE+SHA384
+
+ Testing server defaults (Server Hello)
+
+ Server key size              RSA 2048 bits (exponent is 65537)
+ Signature Algorithm          SHA256 with RSA
+ Certificate Validity (UTC)   300 >= 60 days (2026-01-01 --> 2027-10-18)
+
+ Testing vulnerabilities
+
+ Heartbleed (CVE-2014-0160)                not vulnerable (OK), no heartbeat extension
+ SWEET32 (CVE-2016-2183, CVE-2016-6329)    not vulnerable (OK)
+ POODLE, SSL (CVE-2014-3566)               not vulnerable (OK), no SSLv3 support
+ RC4 (CVE-2013-2566, CVE-2015-2808)        no RC4 ciphers detected (OK)

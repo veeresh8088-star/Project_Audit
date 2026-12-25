@@ -44,6 +44,7 @@ _CURVES = {"secp256r1": "P-256", "prime256v1": "P-256", "secp384r1": "P-384", "s
 
 def _group(name: str) -> str:
     n = (name or "").strip()
+    n = re.sub(r"^ecdh_", "", n, flags=re.I)              # nmap's kex_info: "ecdh_x25519"
     return _CURVES.get(n.lower(), n)
 
 
@@ -91,50 +92,90 @@ def _from_nmap(text: str) -> List[tuple]:
         name = next((h.get("name") for h in host.iter("hostname")), "") or addr
         for port in host.iter("port"):
             scripts = {s.get("id"): s.get("output") or "" for s in port.iter("script")}
-            pid = port.get("portid")
-            if "ssl-enum-ciphers" in scripts:
-                r = _tls_result(name, pid)
-                version = None
-                for line in scripts["ssl-enum-ciphers"].splitlines():
-                    m = re.match(r"^\s{2}(SSLv[23]|TLSv1(?:\.\d)?):\s*$", line)
-                    if m:
-                        version = {"TLSv1": "TLSv1.0"}.get(m.group(1), m.group(1))
-                        r.versions.append(version)
-                        continue
-                    m = re.match(r"^\s+((?:TLS|SSL)_\w+)\s+\(([^)]*)\)", line)
-                    if m and version:
-                        suite = _tls13_name(m.group(1)) if version == "TLSv1.3" else m.group(1)
-                        r.suites.setdefault(version, []).append(suite)
-                        kex = m.group(2).strip()
-                        dh = re.match(r"dh (\d+)", kex)
-                        if dh:
-                            r.dh_bits.append(int(dh.group(1)))
-                        elif not kex.startswith("rsa"):
-                            (r.groups13 if version == "TLSv1.3" else r.groups12).append(_group(kex))
-                r.groups13 = list(dict.fromkeys(r.groups13))
-                r.groups12 = list(dict.fromkeys(r.groups12))
-                r.dh_bits = sorted(set(r.dh_bits))
-                r.notes.append("nmap does not test post-quantum key-exchange groups: a server offering ML-KEM shows only "
-                               "its classical groups here. Read the server live, or upload a testssl.sh or SSLyze scan.")
-                _sort_versions(r)
-                out.append(("tls", r, scripts.get("ssl-cert", "")))
-            if "ssh2-enum-algos" in scripts:
-                r = _ssh_result(name, pid)
-                lists = {"kex_algorithms": r.kex, "server_host_key_algorithms": r.host_key_algorithms,
-                         "encryption_algorithms": r.ciphers, "mac_algorithms": r.macs}
-                current = None
-                for line in scripts["ssh2-enum-algos"].splitlines():
-                    m = re.match(r"^\s{2}(\w+):\s*\(\d+\)\s*$", line)
-                    if m:
-                        current = lists.get(m.group(1))
-                        continue
-                    if current is not None and line.strip():
-                        current.append(line.strip())
-                for line in scripts.get("ssh-hostkey", "").splitlines():
-                    m = re.match(r"^\s*(\d+)\s+(\S+)\s+\((\w+)\)", line)
-                    if m:
-                        r.host_keys.append((m.group(3).upper().replace("ED25519", "Ed25519"), int(m.group(1)), m.group(2)))
-                out.append(("ssh", r, ""))
+            out += _nmap_port(name, port.get("portid"), scripts)
+    return out
+
+
+def _from_nmap_text(text: str) -> List[tuple]:
+    """nmap's normal output (-oN, or the screen): the same scripts, each line under
+    "| " / "|_". Read as the XML's script output, so ecdh_x25519 is X25519 here too
+    (the plain-text scanner saw only "ECDHE")."""
+    out, name, pid, scripts, current = [], "", "", {}, None
+
+    def flush():
+        if pid and scripts:
+            out.extend(_nmap_port(name, pid, dict(scripts)))
+
+    for line in text.splitlines():
+        m = re.match(r"^Nmap scan report for (\S+)(?: \(([^)]+)\))?", line)
+        if m:
+            flush()
+            name, pid, scripts, current = m.group(1), "", {}, None
+            continue
+        m = re.match(r"^(\d+)/(?:tcp|udp)\s+open", line)
+        if m:
+            flush()
+            pid, scripts, current = m.group(1), {}, None
+            continue
+        if line.startswith("|"):
+            body = line[2:] if line[1:2] in (" ", "_") else line[1:]
+            m = re.match(r"^([\w-]+):\s*(.*)$", body) if not body.startswith(" ") else None
+            if m and m.group(1) in ("ssl-enum-ciphers", "ssl-cert", "ssh2-enum-algos", "ssh-hostkey"):
+                current = m.group(1)
+                scripts[current] = (m.group(2) + "\n") if m.group(2) else ""
+            elif current:
+                scripts[current] += body + "\n"
+        else:
+            current = None
+    flush()
+    return out
+
+
+def _nmap_port(name: str, pid, scripts: Dict[str, str]) -> List[tuple]:
+    out = []
+    if "ssl-enum-ciphers" in scripts:
+        r = _tls_result(name, pid)
+        version = None
+        for line in scripts["ssl-enum-ciphers"].splitlines():
+            m = re.match(r"^\s{2}(SSLv[23]|TLSv1(?:\.\d)?):\s*$", line)
+            if m:
+                version = {"TLSv1": "TLSv1.0"}.get(m.group(1), m.group(1))
+                r.versions.append(version)
+                continue
+            m = re.match(r"^\s+((?:TLS|SSL)_\w+)\s+\(([^)]*)\)", line)
+            if m and version:
+                suite = _tls13_name(m.group(1)) if version == "TLSv1.3" else m.group(1)
+                r.suites.setdefault(version, []).append(suite)
+                kex = m.group(2).strip()
+                dh = re.match(r"dh (\d+)", kex)
+                if dh:
+                    r.dh_bits.append(int(dh.group(1)))
+                elif not kex.startswith("rsa"):
+                    (r.groups13 if version == "TLSv1.3" else r.groups12).append(_group(kex))
+        r.groups13 = list(dict.fromkeys(r.groups13))
+        r.groups12 = list(dict.fromkeys(r.groups12))
+        r.dh_bits = sorted(set(r.dh_bits))
+        r.notes.append("nmap does not test post-quantum key-exchange groups: a server offering ML-KEM shows only "
+                       "its classical groups here. Read the server live, or upload a testssl.sh or SSLyze scan.")
+        _sort_versions(r)
+        out.append(("tls", r, scripts.get("ssl-cert", "")))
+    if "ssh2-enum-algos" in scripts:
+        r = _ssh_result(name, pid)
+        lists = {"kex_algorithms": r.kex, "server_host_key_algorithms": r.host_key_algorithms,
+                 "encryption_algorithms": r.ciphers, "mac_algorithms": r.macs}
+        current = None
+        for line in scripts["ssh2-enum-algos"].splitlines():
+            m = re.match(r"^\s{2}(\w+):\s*\(\d+\)\s*$", line)
+            if m:
+                current = lists.get(m.group(1))
+                continue
+            if current is not None and line.strip():
+                current.append(line.strip())
+        for line in scripts.get("ssh-hostkey", "").splitlines():
+            m = re.match(r"^\s*(\d+)\s+(\S+)\s+\((\w+)\)", line)
+            if m:
+                r.host_keys.append((m.group(3).upper().replace("ED25519", "Ed25519"), int(m.group(1)), m.group(2)))
+        out.append(("ssh", r, ""))
     return out
 
 
@@ -143,6 +184,7 @@ def _from_nmap(text: str) -> List[tuple]:
 def _from_testssl(entries: List[dict]) -> List[tuple]:
     by: Dict[tuple, object] = {}
     certs: Dict[tuple, List[str]] = {}
+    certinfo: Dict[tuple, Dict[str, str]] = {}
 
     def res(e):
         key = (e.get("ip") or "", str(e.get("port") or ""))
@@ -180,6 +222,20 @@ def _from_testssl(entries: List[dict]) -> List[tuple]:
                 r.dh_bits.append(int(dh.group(1)))
         if i.startswith("cert ") or i == "cert":
             certs.setdefault(key, []).append(f.replace("\\n", "\n"))           # the CSV writes "\n"
+        if i == "cert_keySize" and key not in certinfo:
+            certinfo[key] = {}
+        if i in ("cert_keySize", "cert_signatureAlgorithm"):
+            certinfo.setdefault(key, {})[i] = f
+        if i.startswith("cipherorder_") or i == "cipher_negotiated":
+            v = {"cipherorder_TLSv1_3": "TLSv1.3", "cipherorder_TLSv1.3": "TLSv1.3", "cipherorder_TLSv1_2": "TLSv1.2",
+                 "cipherorder_TLSv1.2": "TLSv1.2", "cipherorder_TLSv1_1": "TLSv1.1", "cipherorder_TLSv1": "TLSv1.0",
+                 "cipherorder_SSLv3": "SSLv3"}.get(i)
+            for name in re.findall(r"\b(?:TLS_[A-Z0-9_]+|[A-Z0-9]+(?:-[A-Z0-9]+)+)\b", f):
+                ver = v or ("TLSv1.3" if name.startswith("TLS_") else "TLSv1.2")
+                r.suites.setdefault(ver, []).append(name)
+            g = re.search(r"\(([A-Za-z0-9_]+)\)\s*$", f)                    # "..., 253 bit ECDH (X25519)"
+            if i == "cipher_negotiated" and g:
+                r.groups13.append(_group(g.group(1)))
     out = []
     for key, r in by.items():
         if not (r.versions or r.suites):
@@ -189,10 +245,91 @@ def _from_testssl(entries: List[dict]) -> List[tuple]:
         r.dh_bits = sorted(set(r.dh_bits))
         for v in r.versions:
             r.suites.setdefault(v, [])
+        for v in list(r.suites):
+            r.suites[v] = list(dict.fromkeys(r.suites[v]))
         r.chains = [[d] for d in _pem_chain(certs.get(key, []))]
         _sort_versions(r)
-        out.append(("tls", r, ""))
+        out.append(("tls", r, _cert_lines(certinfo.get(key) or {})))
     return out
+
+
+def _cert_lines(info: Dict[str, str]) -> str:
+    """testssl's "Server key size" / "Signature Algorithm" as the lines _doc_for reads
+    when the report does not carry the certificate itself."""
+    size, sig = info.get("cert_keySize", ""), info.get("cert_signatureAlgorithm", "")
+    out = []
+    m = re.match(r"\s*(RSA|EC|ECDSA|DSA)\D*(\d+)\s*bits", size, re.I)
+    if m:
+        out += [f"Public Key type: {'rsa' if m.group(1).upper() == 'RSA' else 'ec' if m.group(1).upper().startswith('EC') else 'dsa'}",
+                f"Public Key bits: {m.group(2)}"]
+    elif size.strip():
+        out.append(f"Public Key type: {size.split()[0]}")
+    if sig.strip():
+        m = re.match(r"\s*SHA(\d+)\s+with\s+RSA(-PSS)?", sig, re.I)
+        n = re.match(r"\s*ECDSA\s+with\s+SHA(\d+)", sig, re.I)
+        out.append("Signature Algorithm: " + (
+            ("rsassaPss (RSA-PSS)" if m.group(2) else f"sha{m.group(1)}WithRSAEncryption") if m else
+            f"ecdsa-with-SHA{n.group(1)}" if n else sig.strip()))
+    return "\n".join(out)
+
+
+def _from_testssl_text(text: str) -> List[tuple]:
+    """testssl.sh's screen / log output (--logfile, or copied from the terminal). Its lines
+    say "SSLv2  not offered (OK)": read word by word, every "not offered" line was a
+    finding for the thing it says is NOT there. Turned into the JSON's entries."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)                        # colour codes in a raw log
+    entries, host, port = [], "", ""
+    m = re.search(r"-->>\s*([\w.:\[\]-]+?):(\d+)\s*\(([^)]*)\)\s*<<--", text)
+    if m:
+        host, port = (m.group(3) or m.group(1)), m.group(2)
+    add = lambda i, f: entries.append({"id": i, "ip": host, "port": port, "finding": f})
+    names = {"SSLv2": "SSLv2", "SSLv3": "SSLv3", "TLS 1": "TLS1", "TLS 1.1": "TLS1_1", "TLS 1.2": "TLS1_2",
+             "TLS 1.3": "TLS1_3"}
+    version = None
+    for line in text.splitlines():
+        m = re.match(r"^\s*(SSLv2|SSLv3|TLS 1(?:\.[123])?)\s{2,}(.*)$", line)
+        if m:
+            f = m.group(2).strip()
+            add(names[m.group(1)], "not offered" if "not offered" in f else
+                ("offered" if re.match(r"offered|supported|vulnerable", f) else f))
+            continue
+        m = re.match(r"^\s*(?:Elliptic curves offered|Supported groups offered|ECDH curves offered):\s*(.+)$", line)
+        if m:
+            add("FS_ECDHE_curves", m.group(1).strip())
+            continue
+        m = re.match(r"^\s*(?:KEMs offered|TLS 1\.3 KEMs offered|Post-quantum KEMs offered):?\s*(.+)$", line)
+        if m:
+            add("FS_KEMs", m.group(1).strip())
+            continue
+        m = re.match(r"^\s*Finite field group:?\s*(.+)$", line)
+        if m:
+            add("DH_groups", m.group(1).strip())
+            continue
+        m = re.match(r"^\s*Server key size\s+(.+)$", line)
+        if m:
+            add("cert_keySize", m.group(1).strip())
+            continue
+        m = re.match(r"^\s*Signature Algorithm\s+(.+)$", line)
+        if m:
+            add("cert_signatureAlgorithm", m.group(1).strip())
+            continue
+        m = re.match(r"^\s*Negotiated cipher\s+(.+)$", line)
+        if m:
+            add("cipher_negotiated", m.group(1).strip())
+            continue
+        m = re.match(r"^\s*FS is offered \(OK\)\s+(.+)$", line)
+        if m:
+            add("cipher_negotiated", m.group(1).strip())
+            continue
+        m = re.match(r"^\s*(SSLv[23]|TLSv1(?:\.[123])?)\s*(?:\(.*\))?\s*$", line)   # -E / -e: a version heading
+        if m:
+            version = {"TLSv1": "tls1", "TLSv1.1": "tls1_1", "TLSv1.2": "tls1_2", "TLSv1.3": "tls1_3",
+                       "SSLv3": "ssl3", "SSLv2": "ssl2"}[m.group(1)]
+            continue
+        m = re.match(r"^\s*x[0-9a-f]{2,6}\s+\S+.*?\s((?:TLS|SSL)_[A-Z0-9_]+)\s*$", line)
+        if m and version:
+            add(f"cipher-{version}_x", line.strip())
+    return _from_testssl(entries)
 
 
 def _testssl_csv(text: str) -> List[dict]:
@@ -533,15 +670,18 @@ def _doc_for(kind: str, r, filename: str, tool: str, extra_cert: str = "") -> st
     where = f"{r.host}:{r.port}" if r.host else f"port {r.port}"
     doc = rec.Doc(filename=filename,
                   header=[f"Read from an uploaded {tool} report ({filename}): {where}"] + list(r.notes)
-                  + ([f"nmap ssl-cert: {' / '.join(x.strip() for x in extra_cert.splitlines()[:6])}"] if extra_cert else []),
+                  + ([f"{'nmap ssl-cert' if tool == 'nmap' else 'certificate in the report'}: "
+                      f"{' / '.join(x.strip() for x in extra_cert.splitlines()[:6])}"] if extra_cert else []),
                   items=items, asset={"service": kind, "port": r.port, "exposure": "unknown", "name": where})
     text = rec.doc_text(doc)
     if extra_cert and not r.chains:
         lines = dict(re.findall(r"^(Public Key type|Public Key bits|Signature Algorithm):\s*(.+)$", extra_cert, re.M))
         if lines:
             kt, bits = lines.get("Public Key type", ""), lines.get("Public Key bits", "")
-            key = f"rsaEncryption\n    Public-Key: ({bits} bit)" if kt == "rsa" else f"id-ecPublicKey (ECDSA, {bits} bit)"
-            text += (f"\n\n# @ certificate from nmap ssl-cert, port {r.port}\nCertificate:\n    Signature Algorithm: "
+            key = (f"rsaEncryption\n    Public-Key: ({bits} bit)" if kt == "rsa" else
+                   f"id-ecPublicKey (ECDSA, {bits} bit)" if kt in ("ec", "ecdsa") else f"{kt} ({bits} bit)" if bits else kt)
+            text += (f"\n\n# @ certificate from {'nmap ssl-cert' if tool == 'nmap' else 'the ' + tool + ' report'}, "
+                     f"port {r.port}\nCertificate:\n    Signature Algorithm: "
                      f"{lines.get('Signature Algorithm', '')}\n    Public Key Algorithm: {key}\n")
     return text
 
@@ -556,6 +696,75 @@ def _image_text(filename: str, data: bytes) -> str:
     docs, notes = image_docs(files, image, filename, {"name": image}, "", "PQC")
     head = f"# Read from an uploaded container image ({filename}): {image}." + "".join(f"\n# {n}" for n in notes)
     return head + "\n\n\n" + "\n\n\n".join(rec.doc_text(d) for d in docs) if docs else ""
+
+
+_SQL_KEY_HEAD = re.compile(r"^\s*\"?name\"?\s*[,\t ]\s*\"?algorithm_desc\"?\s*[,\t ]\s*\"?key_length\"?\s*$", re.I | re.M)
+
+
+def _sql_key_rows(body: str) -> List[tuple]:
+    """(table, name, algorithm_desc, key_length) from SQL Server's sys.symmetric_keys /
+    sys.asymmetric_keys as sqlcmd or SSMS prints them: a fixed-width table under a dashed
+    line, or comma / tab separated. The table comes from the query above the result
+    when it is there, else from the algorithm (RSA_* is asymmetric)."""
+    rows, lines, table = [], body.splitlines(), ""
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        m = re.search(r"sys\.(symmetric|asymmetric)_keys", ln, re.I)
+        if m:
+            table = m.group(1).lower()
+        if not _SQL_KEY_HEAD.match(ln):
+            i += 1
+            continue
+        sep = "," if "," in ln else ("\t" if "\t" in ln else None)
+        dash = lines[i + 1] if i + 1 < len(lines) else ""
+        spans = [(mm.start(), mm.end()) for mm in re.finditer(r"-+", dash)] if re.fullmatch(r"[\s-]+", dash or "x") else []
+        i += 2 if spans else 1
+        while i < len(lines):
+            row = lines[i]
+            if not row.strip() or row.strip().startswith("(") or re.match(r"^\s*\d+>", row) or _SQL_KEY_HEAD.match(row):
+                break
+            if sep:
+                cells = [c.strip().strip('"') for c in next(csv.reader([row], delimiter=sep))]
+            elif len(spans) >= 3:
+                cells = [row[a:(spans[k + 1][0] if k + 1 < len(spans) else len(row))].strip()
+                         for k, (a, _) in enumerate(spans[:3])]
+            else:
+                cells = row.split()
+                cells = [" ".join(cells[:-2]), cells[-2], cells[-1]] if len(cells) >= 3 else []
+            if len(cells) >= 3 and cells[1]:
+                alg = cells[1].upper()
+                kind = table or ("asymmetric" if alg.startswith(("RSA_", "ECC_", "ECDSA")) else "symmetric")
+                rows.append((kind, cells[0], alg, cells[2]))
+            i += 1
+    return rows
+
+
+def _from_sqlserver_keys(body: str, filename: str) -> str:
+    """An uploaded sqlcmd / SSMS listing of SQL Server keys, written as discovery writes
+    them (collectors/mssql.py): the judged line says what the key IS, and its name goes
+    in the comment only, so a key named "Legacy-DES-Key" is not read as DES."""
+    from src.backend.inventory import records as rec
+    from src.backend.inventory.collectors.mssql import _sym_name, _asym_name
+    from src.backend.inventory.records import Doc, Item
+    items = []
+    for kind, name, alg, bits in _sql_key_rows(body):
+        if kind == "asymmetric":
+            items.append(Item("related-crypto-material", f"Asymmetric key {name}: {_asym_name(alg, bits)}",
+                              "sys.asymmetric_keys",
+                              f"asymmetric key (key hierarchy for encryption at rest): {_asym_name(alg, bits)}",
+                              comment=f"sys.asymmetric_keys: {name}"))
+        else:
+            label = {"##MS_DATABASEMASTERKEY##": "Database master key",
+                     "##MS_SERVICEMASTERKEY##": "Service master key"}.get(name.upper())
+            kind_word = (label or "Symmetric key").lower()
+            items.append(Item("related-crypto-material", f"{label or 'Symmetric key ' + name}: {_sym_name(alg, bits)}",
+                              "sys.symmetric_keys", f"{kind_word} (encryption at rest): {_sym_name(alg, bits)}",
+                              comment=f"sys.symmetric_keys: {name}"))
+    if not items:
+        return ""
+    return rec.doc_text(Doc(filename=filename, header=[f"Read from an uploaded SQL Server key listing ({filename})."],
+                            items=items))
 
 
 def _key_text(filename: str, data: bytes) -> str:
@@ -581,6 +790,10 @@ def to_evidence(filename: str, data: bytes, text: str = "") -> str:
         head = body.lstrip()[:4000]
         parts: List[tuple] = []
         tool = ""
+        if _SQL_KEY_HEAD.search(body[:200000]):
+            converted = _from_sqlserver_keys(body, filename)
+            if converted:
+                return converted
         if "<NessusClientData_v2" in head:
             return _from_nessus(body, filename)
         if re.search(r"<(?:SCAN|ASSET_DATA_REPORT|SCAN_REPORT)\b", head) and ("<IP" in body or "<HOST>" in body):
@@ -589,7 +802,12 @@ def to_evidence(filename: str, data: bytes, text: str = "") -> str:
             return _from_scanner_csv(body, filename)
         if head.startswith("{") and '"cryptoProperties"' in body[:2000000] and '"bomFormat"' in head:
             return _from_cbom(json.loads(body), filename)
-        if head.startswith("<?xml") and "<nmaprun" in head or head.startswith("<nmaprun"):
+        if re.search(r"testssl(?:\.sh)?\s+[\d.]+", head) and re.search(r"Testing protocols|-->>.*<<--", body[:20000]):
+            parts, tool = _from_testssl_text(body), "testssl.sh"
+        elif re.search(r"^Nmap scan report for ", body[:200000], re.M) and "| ssl-enum-ciphers:" in body or \
+                re.search(r"^Nmap scan report for ", body[:200000], re.M) and "| ssh2-enum-algos:" in body:
+            parts, tool = _from_nmap_text(body), "nmap"
+        elif head.startswith("<?xml") and "<nmaprun" in head or head.startswith("<nmaprun"):
             parts, tool = _from_nmap(body), "nmap"
         elif head.startswith("[") and '"id"' in head and '"finding"' in head:
             parts, tool = _from_testssl(json.loads(body)), "testssl.sh"

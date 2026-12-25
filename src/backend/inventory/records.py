@@ -207,6 +207,95 @@ _SLH_DSA = ["SHA2-128s", "SHA2-128f", "SHA2-192s", "SHA2-192f", "SHA2-256s", "SH
 for _i, _v in enumerate(_SLH_DSA):
     _SIG_OIDS[f"2.16.840.1.101.3.4.3.{20 + _i}"] = f"SLH-DSA-{_v}"
 
+# A key's algorithm by the OID in its SubjectPublicKeyInfo / PKCS#8 wrapper: what a key
+# file says when the cryptography library cannot load it (ML-KEM, ML-DSA, SLH-DSA keys).
+KEY_OIDS = dict(_SIG_OIDS)
+KEY_OIDS.update({
+    "1.2.840.113549.1.1.1": "RSA",
+    "1.2.840.10045.2.1": "ECC",
+    "1.2.840.10040.4.1": "DSA",
+    "1.3.101.110": "X25519",
+    "1.3.101.111": "X448",
+    "2.16.840.1.101.3.4.4.1": "ML-KEM-512",
+    "2.16.840.1.101.3.4.4.2": "ML-KEM-768",
+    "2.16.840.1.101.3.4.4.3": "ML-KEM-1024",
+})
+
+
+def _der_tlv(b: bytes, i: int):
+    """(tag, start of value, end of value) of the DER element at i."""
+    tag, ln = b[i], b[i + 1]
+    i += 2
+    if ln & 0x80:
+        n = ln & 0x7F
+        ln = int.from_bytes(b[i:i + n], "big")
+        i += n
+    return tag, i, i + ln
+
+
+def _der_oid(v: bytes) -> str:
+    first = v[0]
+    parts, n = [str(min(first // 40, 2)), str(first - 40 * min(first // 40, 2))], 0
+    for c in v[1:]:
+        n = (n << 7) | (c & 0x7F)
+        if not c & 0x80:
+            parts.append(str(n))
+            n = 0
+    return ".".join(parts)
+
+
+def key_algorithm_from_der(der: bytes):
+    """(algorithm name, "public" | "private") from a DER SubjectPublicKeyInfo or PKCS#8
+    private key, or None. Reads only the algorithm identifier, never the key."""
+    try:
+        tag, s, e = _der_tlv(der, 0)
+        if tag != 0x30:
+            return None
+        kind = "public"
+        tag, s2, e2 = _der_tlv(der, s)
+        if tag == 0x02:                                   # PKCS#8: version INTEGER first
+            kind = "private"
+            tag, s2, e2 = _der_tlv(der, e2)
+        if tag != 0x30:
+            return None
+        tag, s3, e3 = _der_tlv(der, s2)                   # AlgorithmIdentifier's OID
+        if tag != 0x06:
+            return None
+        name = KEY_OIDS.get(_der_oid(der[s3:e3]))
+        return (name, kind) if name else None
+    except Exception:
+        return None
+
+
+def key_name(key) -> str:
+    """'ML-DSA-65', 'ML-KEM-768' ... for a key object the code has no branch for: the
+    library's class name (MLDSA65PublicKey) means nothing to the scanner. Read from the
+    class name, else from the OID in the key's SubjectPublicKeyInfo; "" if neither."""
+    m = re.match(r"(ML|SLH)[_-]?(DSA|KEM)[_-]?(\d+)", type(key).__name__, re.I)
+    if m:
+        return f"{m.group(1).upper()}-{m.group(2).upper()}-{m.group(3)}"
+    try:
+        from cryptography.hazmat.primitives import serialization
+        pub = key.public_key() if hasattr(key, "public_key") else key
+        der = pub.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        found = key_algorithm_from_der(der)
+        return found[0] if found else ""
+    except Exception:
+        return ""
+
+
+def key_algorithm_from_pem(text: str):
+    """The same for a PEM "PUBLIC KEY" / "PRIVATE KEY" block (unencrypted)."""
+    import base64
+    m = re.search(r"-----BEGIN (PUBLIC KEY|PRIVATE KEY)-----(.*?)-----END \1-----", text or "", re.S)
+    if not m:
+        return None
+    try:
+        return key_algorithm_from_der(base64.b64decode("".join(m.group(2).split())))
+    except Exception:
+        return None
+
+
 _CURVES = {"secp256r1": "P-256", "prime256v1": "P-256", "secp384r1": "P-384", "secp521r1": "P-521",
            "secp256k1": "secp256k1"}
 
@@ -242,7 +331,12 @@ def public_key_lines(pub) -> List[str]:
         return ["Public Key Algorithm: ED448"]
     if isinstance(pub, dsa.DSAPublicKey):
         return [f"Public Key Algorithm: DSA ({pub.key_size} bit)"]
-    return [f"Public Key Algorithm: {type(pub).__name__}"]
+    from cryptography.hazmat.primitives.asymmetric import x25519, x448
+    if isinstance(pub, x25519.X25519PublicKey):
+        return ["Public Key Algorithm: X25519"]
+    if isinstance(pub, x448.X448PublicKey):
+        return ["Public Key Algorithm: X448"]
+    return [f"Public Key Algorithm: {key_name(pub) or type(pub).__name__}"]
 
 
 def cert_dump(cert) -> str:
@@ -255,7 +349,7 @@ def cert_dump(cert) -> str:
     except Exception:
         oid = getattr(cert, "public_key_algorithm_oid", None)
         dotted = oid.dotted_string if oid is not None else ""
-        key_lines = [f"Public Key Algorithm: {_SIG_OIDS.get(dotted, dotted or 'unknown')}"]
+        key_lines = [f"Public Key Algorithm: {KEY_OIDS.get(dotted, dotted or 'unknown')}"]
     try:
         nb, na = cert.not_valid_before_utc, cert.not_valid_after_utc
     except AttributeError:

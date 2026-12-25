@@ -145,6 +145,49 @@ RATE_WINDOW_SECONDS = 60
 _SWEEP_INTERVAL_SECONDS = 300
 _last_sweep_time = [0.0]
 
+# --- The client's address behind a gateway ---
+# Behind a reverse proxy, load balancer or WAF every request arrives from the proxy, so counting login
+# tries by request.client.host puts all users in one bucket: five wrong logins by anyone lock out everyone.
+# AUDITBOX_TRUSTED_PROXIES (comma-separated addresses or networks, e.g. "10.0.0.5,172.30.3.0/24") names
+# the proxies whose X-Forwarded-For is believed. Unset = the old behaviour: the header is ignored, so a
+# client cannot dodge the limit by writing its own X-Forwarded-For.
+
+def _trusted_proxies():
+    import ipaddress
+    nets = []
+    for part in (os.environ.get("AUDITBOX_TRUSTED_PROXIES") or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            nets.append(ipaddress.ip_network(part, strict=False))
+        except ValueError:
+            continue
+    return nets
+
+
+def _is_trusted(addr: str, nets) -> bool:
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(addr.strip())
+    except ValueError:
+        return False
+    return any(ip.version == n.version and ip in n for n in nets)
+
+
+def _client_ip(request: Request) -> str:
+    """The address login tries are counted by: the connecting peer, or, when that peer is a trusted
+    proxy, the nearest address in X-Forwarded-For that is not itself a trusted proxy."""
+    peer = request.client.host if request.client else "unknown"
+    nets = _trusted_proxies()
+    if not nets or not _is_trusted(peer, nets):
+        return peer
+    hops = [h.strip() for h in (request.headers.get("x-forwarded-for") or "").split(",") if h.strip()]
+    for hop in reversed(hops):
+        if not _is_trusted(hop, nets):
+            return hop
+    return hops[0] if hops else peer
+
 def _check_rate_limit(ip: str):
     """Raises HTTP 429 if more than MAX_ATTEMPTS login attempts in RATE_WINDOW_SECONDS."""
     if os.environ.get("RATE_LIMIT_DISABLED") == "1" or os.environ.get("TESTING") == "1" or ip in ("127.0.0.1", "::1", "localhost", "testclient"):
@@ -216,7 +259,7 @@ def api_register(req: RegisterRequest):
 @router.post("/login")
 def api_login(req: LoginRequest, request: Request):
     # Rate limiting — max 5 attempts per IP per minute
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _client_ip(request)
     _check_rate_limit(client_ip)
 
     try:
@@ -250,7 +293,7 @@ def api_login(req: LoginRequest, request: Request):
 @router.post("/verify-otp")
 def api_verify_otp(req: VerifyOTPRequest, request: Request):
     # Rate limiting — OTP brute force prevention (3 attempts per minute)
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _client_ip(request)
     _check_rate_limit(client_ip)
 
     try:
@@ -352,7 +395,7 @@ def api_forgot_password_request(req: ForgotPasswordRequest, request: Request):
     """
     # Rate limiting -- unlike /login and /verify-otp, this endpoint previously had
     # none at all, allowing unlimited username enumeration/probing.
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _client_ip(request)
     _check_rate_limit(client_ip)
 
     with force_master():
@@ -378,7 +421,7 @@ def api_forgot_password_reset(req: ResetPasswordTOTPRequest, request: Request):
     # Rate limiting -- this endpoint verifies a 6-digit TOTP code (valid_window=5,
     # i.e. 11 valid codes at any moment) with no limit previously, permitting
     # unlimited brute-force attempts against it.
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _client_ip(request)
     _check_rate_limit(client_ip)
 
     from src.backend.security.passwords import validate_iso_password

@@ -1,0 +1,12 @@
+[
+ {"id":"SSLv2","ip":"portal.example.local/10.0.0.5","port":"443","severity":"OK","finding":"not offered"},
+ {"id":"SSLv3","ip":"portal.example.local/10.0.0.5","port":"443","severity":"OK","finding":"not offered"},
+ {"id":"TLS1","ip":"portal.example.local/10.0.0.5","port":"443","severity":"INFO","finding":"not offered"},
+ {"id":"TLS1_1","ip":"portal.example.local/10.0.0.5","port":"443","severity":"INFO","finding":"not offered"},
+ {"id":"TLS1_2","ip":"portal.example.local/10.0.0.5","port":"443","severity":"OK","finding":"offered"},
+ {"id":"TLS1_3","ip":"portal.example.local/10.0.0.5","port":"443","severity":"OK","finding":"offered with final"},
+ {"id":"cipher_negotiated","ip":"portal.example.local/10.0.0.5","port":"443","severity":"OK","finding":"TLS_AES_256_GCM_SHA384, 253 bit ECDH (X25519)"},
+ {"id":"FS_ECDHE_curves","ip":"portal.example.local/10.0.0.5","port":"443","severity":"OK","finding":"prime256v1 secp384r1 X25519"},
+ {"id":"cert_keySize","ip":"portal.example.local/10.0.0.5","port":"443","severity":"INFO","finding":"RSA 2048 bits (exponent is 65537)"},
+ {"id":"cert_signatureAlgorithm","ip":"portal.example.local/10.0.0.5","port":"443","severity":"OK","finding":"SHA256 with RSA"}
+]

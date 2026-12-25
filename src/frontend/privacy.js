@@ -9,6 +9,8 @@
 //                      import and export (Excel, CSV, JSON), versions
 //   Notices & policies template library, import, edit, approve, publish, versions, differences
 //   Registers          business processes, personal data, Data Processors, purposes
+//   Data discovery     where personal data sits: databases and server folders read through a filter,
+//                      masked samples, protection settings, the DPDP controls they answer
 //   Settings & API     organisation profile, risk scales and levels, reminders, the API's schema
 //
 // Server: src/backend/api/privacy.py and src/backend/privacy/.
@@ -227,6 +229,9 @@ ${inp}{width:auto;background-color:rgba(15,23,42,.55);border:1px solid var(--bor
 .pv-form label{display:flex;flex-direction:column;gap:4px;font-size:.72rem;font-weight:700;color:var(--text-muted)}
 .pv-form label>input:not([type=checkbox]):not([type=radio]),.pv-form label>select,.pv-form label>textarea{width:100%}
 .pv-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#pd-form label.pd-chk,#pd-cont-list label{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:5px;text-transform:none!important;letter-spacing:0!important;font-size:.74rem;font-weight:600;color:var(--text-main);margin:2px 12px 2px 0}
+#pd-form label.pd-chk input,#pd-cont-list label input{margin:0;width:auto}
+#pd-cont-list label{display:flex!important;margin:2px 0}
 .pv-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .pv-form label.pv-check,.pv-check{display:flex;flex-direction:row;align-items:center;gap:6px;font-weight:600;color:var(--text-main);font-size:.76rem;text-transform:none;letter-spacing:normal}
 .pv-modal-back{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;justify-content:center;align-items:flex-start;padding:40px 16px;z-index:9999;overflow-y:auto}
@@ -290,7 +295,7 @@ ${inp}{width:auto;background-color:rgba(15,23,42,.55);border:1px solid var(--bor
     }
 
     const NAV_STAFF = [["dashboard", "Dashboard"], ["dpia", "DPIA"], ["risks", "Risk register"], ["templates", "Questionnaires"],
-        ["policies", "Notices & policies"], ["registers", "Registers"], ["settings", "Settings & API"]];
+        ["policies", "Notices & policies"], ["registers", "Registers"], ["discovery", "Data discovery"], ["settings", "Settings & API"]];
     const NAV_AUDITEE = [["mine", "My questionnaires"]];
 
     async function open(view) {
@@ -1630,5 +1635,270 @@ ${inp}{width:auto;background-color:rgba(15,23,42,.55);border:1px solid var(--bor
         document.body.appendChild(a);
         a.click();
         a.remove();
+    };
+
+    // ── Data discovery: where personal data sits (api/privacy_discovery.py) ───────────
+    // A source (database, server folder, share) is signed in to read-only; the filter, set before
+    // the scan, says what to look for (Aadhaar, PAN ...), where (tables, folders) and how much
+    // (rows per table, files). Only counts, places and masked samples come back.
+    const PD_STATE = { "Not met": "#ef4444", "Partly met": "#f59e0b", "Needs review": "#0ea5e9", "Met": "#16a34a", "Not checked": "#94a3b8" };
+    const PD_PROT = (p) => (p === "Plain text" ? "#ef4444" : "#16a34a");
+    const pdPill = (text, color) => `<span class="pv-pill" style="color:${color};border-color:${color}66;background:${color}18">${esc(text)}</span>`;
+    const n0 = (x) => (x === null || x === undefined || x === "" ? "-" : Number(x).toLocaleString());
+
+    async function pdMeta() {
+        if (!pv.pdMeta) pv.pdMeta = await call("GET", "/discovery/kinds");
+        return pv.pdMeta;
+    }
+
+    VIEWS.discovery = async () => {
+        const [meta, list, ov] = await Promise.all([pdMeta(), call("GET", "/discovery/sources"), call("GET", "/discovery/overview")]);
+        pv.pdSources = list.sources;
+        const running = list.sources.some(s => s.last_scan && s.last_scan.status === "running");
+        pdPollLater(running);
+        let h = `<div class="pv-card"><div class="pv-card-h"><span>Data discovery: where personal data is kept</span>
+            <span class="pv-actions"><button class="pv-btn primary" data-act="pdAdd" id="pd-add">Add data source</button>
+            <button class="pv-btn" data-act="pdTypes" id="pd-types">Personal data types</button>
+            <button class="pv-btn" data-act="pdExport" id="pd-export">Download inventory (CSV)</button></span></div>
+            <div class="pv-muted">Sign in to a database or a server folder with a read-only account, choose what to look for and where,
+            then scan. A column is recognised by its values (an Aadhaar number by its check digit), whatever it is called.
+            Only the place, the counts and a masked sample are kept: never the personal data itself.</div></div>`;
+
+        h += `<div class="pv-card"><div class="pv-card-h"><span>Data sources (${list.sources.length})</span></div>
+            <div class="pv-table-wrap"><table class="pv-table" id="pd-sources"><thead><tr><th>Name</th><th>Kind</th><th>Where</th>
+            <th>Looking for</th><th>Last scan</th><th>Found</th><th></th></tr></thead><tbody>`;
+        for (const s of list.sources) {
+            const ls = s.last_scan;
+            let scan = `<span class="pv-muted">Not scanned</span>`;
+            if (ls && ls.status === "running") scan = `${pdPill("Scanning " + ls.progress + "%", "#2563eb")}<div class="pv-muted">${esc(ls.message)}</div>`;
+            else if (ls && ls.status === "failed") scan = `${pdPill("Failed", "#ef4444")}<div class="pv-muted" style="max-width:320px">${esc(ls.message)}</div>`;
+            else if (ls) scan = `${fmt(ls.finished_at)}<div class="pv-muted">${n0(ls.stats.containers || 0)} tables, ${n0(ls.stats.files || 0)} files read</div>`;
+            const where = s.host ? `${esc(s.host)}:${esc(s.port)}${s.database ? " / " + esc(s.database) : ""}${s.path ? " " + esc(s.path) : ""}` : esc(s.path);
+            const types = (s.filter.types || []).length;
+            const found = s.last_done ? (s.found.findings ? `${s.found.findings} places${s.found.in_clear ? `<br>${pdPill(s.found.in_clear + " sensitive in clear", "#ef4444")}` : ""}` : "None") : "-";
+            h += `<tr data-sid="${s.id}"><td><b>${esc(s.name)}</b>${s.owner ? `<div class="pv-muted">Owner: ${esc(s.owner)}</div>` : ""}</td><td>${esc(s.kind_label)}</td>
+                <td>${where}${s.username ? `<div class="pv-muted">as ${esc(s.username)}</div>` : ""}</td>
+                <td>${types} types${(s.filter.include || []).length ? `<div class="pv-muted">only ${esc(s.filter.include.join(", ")).slice(0, 80)}</div>` : ""}
+                <div class="pv-muted">${n0(s.filter.sample_rows)} rows / table</div></td><td>${scan}</td><td>${found}</td>
+                <td class="pv-actions"><button class="pv-btn small primary" data-act="pdScan" data-id="${s.id}" ${ls && ls.status === "running" ? "disabled" : ""}>Scan</button>
+                ${s.last_done ? `<button class="pv-btn small" data-act="pdResults" data-id="${s.id}">Results</button>` : ""}
+                <button class="pv-link" data-act="pdEdit" data-id="${s.id}">Edit</button>
+                <button class="pv-link danger" data-act="pdDel" data-id="${s.id}">Remove</button></td></tr>`;
+        }
+        if (!list.sources.length) h += `<tr><td colspan="7" class="pv-muted">No data source yet: add a database or a folder.</td></tr>`;
+        h += `</tbody></table></div></div>`;
+
+        h += `<div class="pv-card"><div class="pv-card-h"><span>Personal data found (${ov.findings} places)</span></div>
+            <div class="pv-table-wrap"><table class="pv-table" id="pd-bytype"><thead><tr><th>Personal data</th><th>Places</th><th>Records (estimated)</th><th>In clear text</th></tr></thead><tbody>
+            ${ov.by_type.map(b => `<tr><td>${esc(b.label)}${b.high ? " " + pdPill("sensitive", "#a855f7") : ""}</td><td>${b.places}</td><td>${n0(b.records)}</td>
+                <td>${b.in_clear ? pdPill(b.in_clear + " places", "#ef4444") : pdPill("none", "#16a34a")}</td></tr>`).join("")
+            || `<tr><td colspan="4" class="pv-muted">Nothing found yet: scan a source.</td></tr>`}</tbody></table></div></div>`;
+
+        h += `<div class="pv-card"><div class="pv-card-h"><span>DPDP controls answered by the discovery</span>
+            <span class="pv-row">Retention period <input id="pd-ret" type="number" min="1" max="50" style="width:70px" value="${ov.retention_years}"> years
+            <button class="pv-btn small" data-act="pdRet">Save</button></span></div><div id="pd-controls">`;
+        for (const c of ov.controls) {
+            const list2 = (title, xs, color) => xs && xs.length ? `<div class="pv-small" style="margin-top:4px"><b style="color:${color}">${title}</b><ul style="margin:2px 0 0 18px;padding:0">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+            h += `<div class="pd-ctl" data-ctl="${esc(c.control)}" style="border-top:1px solid var(--border-color);padding:8px 0">
+                <div class="pv-row" style="color:var(--text-main)"><b>${esc(c.control)} ${esc(c.title)}</b> <span class="pv-muted">${esc(c.section)}</span> ${pdPill(c.state, PD_STATE[c.state] || "#64748b")}</div>
+                <div class="pv-muted">${esc(c.summary)}</div>${list2("Gaps", c.gaps, "#ef4444")}${list2("To check", c.to_check, "#0ea5e9")}${list2("In place", c.in_place, "#16a34a")}</div>`;
+        }
+        h += `</div></div>`;
+        return h;
+    };
+
+    function pdPollLater(running) {
+        clearTimeout(pv.pdTimer);
+        if (!running) return;
+        pv.pdTimer = setTimeout(() => { if (pv.view === "discovery" && !document.getElementById("pv-modal-back")) renderView(); else pdPollLater(true); }, 2000);
+    }
+
+    // The add / edit form: kind and login, then the filter.
+    function pdForm(s) {
+        const meta = pv.pdMeta;
+        const f = (s && s.filter) || meta.defaults;
+        const chosen = new Set(f.types || []);
+        const kinds = meta.kinds.map(k => `<option value="${k.key}" ${s && s.kind === k.key ? "selected" : ""}>${esc(k.label)}</option>`).join("");
+        const cats = {};
+        meta.types.forEach(t => { (cats[t.category || "Other"] = cats[t.category || "Other"] || []).push(t); });
+        const typeBoxes = Object.entries(cats).map(([c, ts]) => `<div><div class="pv-small" style="font-weight:800;margin-top:4px">${esc(c)}</div>
+            ${ts.map(t => `<label class="pd-chk">
+            <input type="checkbox" class="pd-type" value="${esc(t.key)}" ${chosen.has(t.key) ? "checked" : ""}>${esc(t.label)}${t.custom ? " (own)" : ""}</label>`).join("")}</div>`).join("");
+        return `<div class="pv-form" id="pd-form" data-id="${s ? s.id : ""}">
+            <div class="pv-grid2"><label>Kind of source<select id="pd-kind" data-chg="pdKind">${kinds}</select></label>
+            <label>Name<input id="pd-name" value="${esc(s ? s.name : "")}" placeholder="e.g. Core banking customers"></label></div>
+            <div class="pv-grid2"><label class="pd-f pd-f-host">Server (name or IP)<input id="pd-host" value="${esc(s ? s.host : "")}"></label>
+            <label class="pd-f pd-f-port">Port<input id="pd-port" type="number" value="${esc(s ? s.port : "")}"></label></div>
+            <div class="pv-grid2"><label class="pd-f pd-f-database">Database<input id="pd-database" value="${esc(s ? s.database : "")}" placeholder="blank: every database the account sees"></label>
+            <label class="pd-f pd-f-path">Folder path<input id="pd-path" value="${esc(s ? s.path : "")}" placeholder="/data/kyc or /mnt/share"></label></div>
+            <div class="pv-grid2"><label class="pd-f pd-f-username">User ID (read-only account)<input id="pd-username" value="${esc(s ? s.username : "")}" autocomplete="off"></label>
+            <label class="pd-f pd-f-username">Password<input id="pd-password" type="password" autocomplete="new-password" placeholder="${s && s.has_password ? "saved (type to change)" : ""}"></label></div>
+            <label>Data owner (optional)<input id="pd-owner" value="${esc(s ? s.owner : "")}" placeholder="e.g. Retail banking head"></label>
+            <div class="pv-actions"><button class="pv-btn" data-act="pdTest" id="pd-test">Test connection</button><span id="pd-test-out" class="pv-muted"></span></div>
+            <div class="pv-card" style="gap:6px"><div class="pv-card-h"><span>Filter: decided before the scan</span></div>
+              <div class="pv-muted">What to look for <button class="pv-link" data-act="pdAll" data-on="1">all</button> &middot; <button class="pv-link" data-act="pdAll" data-on="0">none</button></div>
+              <div id="pd-typebox">${typeBoxes}</div>
+              <div class="pv-muted" style="margin-top:6px">Where to look: tables / collections / sub-folders (blank: all). <code>*</code> allowed, e.g. <code>public.cust*</code>
+                <button class="pv-link" data-act="pdLoad" id="pd-load">List what this source holds</button></div>
+              <div id="pd-cont"></div>
+              <div class="pv-grid2"><label>Only these<input id="pd-include" value="${esc((f.include || []).join(", "))}" placeholder="e.g. public.customers, kyc/*"></label>
+              <label>Leave out<input id="pd-exclude" value="${esc((f.exclude || []).join(", "))}" placeholder="e.g. *_log, archive/*"></label></div>
+              <div class="pv-grid2"><label>Rows read per table (sample)<input id="pd-rows" type="number" min="10" max="10000" value="${f.sample_rows}"></label>
+              <label>Most tables / collections<input id="pd-maxt" type="number" min="1" max="5000" value="${f.max_tables}"></label></div>
+              <div class="pv-grid2 pd-f pd-f-path"><label>Most files<input id="pd-maxf" type="number" min="1" max="50000" value="${f.max_files}"></label>
+              <label>Largest file (MB)<input id="pd-maxmb" type="number" min="1" max="500" value="${f.max_file_mb}"></label></div>
+              <div class="pv-grid2 pd-f pd-f-path"><label>File kinds (blank: all)<input id="pd-ext" value="${esc((f.extensions || []).join(", "))}" placeholder="e.g. csv, xlsx, pdf, docx"></label>
+              <label class="pd-chk" style="margin-top:18px"><input type="checkbox" id="pd-ocr" ${f.ocr ? "checked" : ""}> Read images (OCR, slow)</label></div>
+            </div></div>`;
+    }
+
+    function pdShowFields() {
+        const kind = val("pd-kind");
+        const k = pv.pdMeta.kinds.find(x => x.key === kind);
+        $$(".pd-f").forEach(el => {
+            const keys = Array.from(el.classList).filter(c => c.startsWith("pd-f-")).map(c => c.slice(5));
+            el.style.display = keys.some(x => k.fields.includes(x)) ? "" : "none";
+        });
+        const port = document.getElementById("pd-port");
+        if (port && !port.value && k.port) port.value = k.port;
+    }
+    C.pdKind = () => {
+        const k = pv.pdMeta.kinds.find(x => x.key === val("pd-kind"));
+        const port = document.getElementById("pd-port");
+        if (port && k.port) port.value = k.port;
+        pdShowFields();
+    };
+
+    const csvList = (id) => val(id).split(",").map(x => x.trim()).filter(Boolean);
+    function pdBody() {
+        const form = document.getElementById("pd-form");
+        return {
+            id: form && form.dataset.id ? Number(form.dataset.id) : null,
+            kind: val("pd-kind"), name: val("pd-name"), host: val("pd-host"), port: Number(val("pd-port")) || null,
+            database: val("pd-database"), path: val("pd-path"), username: val("pd-username"),
+            password: (document.getElementById("pd-password") || {}).value || "", owner: val("pd-owner"),
+            filter: {
+                types: $$(".pd-type").filter(x => x.checked).map(x => x.value), include: csvList("pd-include"), exclude: csvList("pd-exclude"),
+                sample_rows: Number(val("pd-rows")) || 1000, max_tables: Number(val("pd-maxt")) || 500, max_files: Number(val("pd-maxf")) || 2000,
+                max_file_mb: Number(val("pd-maxmb")) || 50, extensions: csvList("pd-ext"), ocr: !!(document.getElementById("pd-ocr") || {}).checked,
+            },
+        };
+    }
+
+    async function pdOpenForm(s) {
+        await pdMeta();
+        modal(s ? "Edit data source" : "Add data source", pdForm(s), {
+            wide: true, foot: `<button class="pv-btn" data-act="closeModal">Cancel</button><button class="pv-btn primary" data-act="pdSave" id="pd-save">Save</button>`,
+        });
+        pdShowFields();
+    }
+    A.pdAdd = () => pdOpenForm(null);
+    A.pdEdit = (el) => pdOpenForm(pv.pdSources.find(s => s.id === Number(el.dataset.id)));
+    A.pdAll = (el) => { $$(".pd-type").forEach(x => { x.checked = el.dataset.on === "1"; }); };
+
+    A.pdTest = async () => {
+        const out = document.getElementById("pd-test-out");
+        out.innerHTML = "Testing...";
+        const r = await call("POST", "/discovery/test", pdBody());
+        if (r.ok) { out.innerHTML = `${pdPill("Connected", "#16a34a")} ${esc(r.message)}`; return; }
+        const steps = (r.steps || []).map(s => `${s.state === "ok" ? "&#10003;" : s.state === "fail" ? "&#10007;" : "&middot;"} ${esc(s.label)}`).join(" &nbsp; ");
+        out.innerHTML = `${pdPill("Failed", "#ef4444")} ${esc(r.message)}${r.fix ? `<div><b>What to do:</b> ${esc(r.fix)}</div>` : ""}${steps ? `<div>${steps}</div>` : ""}`;
+    };
+
+    A.pdLoad = async () => {
+        const box = document.getElementById("pd-cont");
+        box.innerHTML = `<div class="pv-muted">Listing...</div>`;
+        let r;
+        try { r = await call("POST", "/discovery/containers", pdBody()); } catch (e) { box.innerHTML = `<div class="pv-err">${esc(e.message)}</div>`; return; }
+        const inc = new Set(csvList("pd-include"));
+        box.innerHTML = `<div class="pv-muted">${r.total} found. Tick to read only those (fills "Only these").</div>
+            <div style="max-height:180px;overflow-y:auto;border:1px solid var(--border-color);border-radius:8px;padding:6px" id="pd-cont-list">
+            ${r.items.map(c => `<label><input type="checkbox" class="pd-cont" value="${esc(c.name)}" ${inc.has(c.name) ? "checked" : ""}>
+            ${esc(c.name)} <span class="pv-muted">${c.rows === null || c.rows === undefined ? "" : n0(c.rows) + (pv.pdMeta && val("pd-kind").match(/sftp|folder/) ? " files" : " rows")}${c.readable === false ? " (no permission)" : ""}</span></label>`).join("")}</div>`;
+        $$(".pd-cont", box).forEach(x => x.addEventListener("change", () => {
+            document.getElementById("pd-include").value = $$(".pd-cont", box).filter(y => y.checked).map(y => y.value).join(", ");
+        }));
+    };
+
+    A.pdSave = async () => {
+        const b = pdBody();
+        if (!b.filter.types.length) { toast("Tick at least one kind of personal data to look for.", "error"); return; }
+        if (b.id) await call("PUT", `/discovery/sources/${b.id}`, b); else await call("POST", "/discovery/sources", b);
+        closeModal();
+        toast("Data source saved");
+        renderView();
+    };
+    A.pdDel = async (el) => {
+        const s = pv.pdSources.find(x => x.id === Number(el.dataset.id));
+        if (!confirm(`Remove "${s.name}"? Its saved password is deleted; its past results stay in the audit trail.`)) return;
+        await call("DELETE", `/discovery/sources/${s.id}`);
+        renderView();
+    };
+    A.pdScan = async (el) => {
+        await call("POST", `/discovery/sources/${el.dataset.id}/scan`);
+        toast("Scan started");
+        renderView();
+    };
+    A.pdRet = async () => {
+        await call("PUT", "/discovery/settings", { retention_years: Number(val("pd-ret")) || 5 });
+        toast("Retention period saved");
+        renderView();
+    };
+    A.pdExport = () => download("/discovery/export?format=csv");
+
+    A.pdResults = async (el) => {
+        const r = await call("GET", `/discovery/sources/${el.dataset.id}/findings`);
+        const facts = r.facts.map(x => `<tr><td>${esc(x.label)}</td><td>${esc(x.value)}</td><td>${pdPill(x.state === "good" ? "OK" : x.state === "bad" ? "Gap" : "Not known", x.state === "good" ? "#16a34a" : x.state === "bad" ? "#ef4444" : "#94a3b8")}</td><td class="pv-muted">${esc(x.detail || "")}</td></tr>`).join("");
+        const rows = r.findings.map(f => `<tr class="pd-f-row"><td>${esc(f.container)}</td><td>${esc(f.field)}</td><td><b>${esc(f.label)}</b><div class="pv-muted">${esc(f.kind)}</div></td>
+            <td>${esc(f.method)}<div class="pv-muted">${esc(f.confidence)}${f.sampled ? ` &middot; ${f.matched} of ${f.sampled}` : f.matched ? ` &middot; ${f.matched} times` : ""}</div></td>
+            <td>${n0(f.estimated !== null && f.estimated !== undefined ? f.estimated : f.matched)}</td><td>${pdPill(f.protection, PD_PROT(f.protection))}</td>
+            <td><code>${esc(f.sample)}</code></td><td class="pv-muted">${esc(f.access || "")}</td><td>${esc(f.oldest || "")}${f.minors ? `<div>${pdPill(f.minors + " under 18", "#f59e0b")}</div>` : ""}</td></tr>`).join("");
+        modal(`Results: ${r.source.name}`, `<div class="pv-muted">Scanned ${fmt(r.scan.finished_at)} by ${esc(r.scan.started_by)}: ${n0(r.scan.stats.containers)} tables / collections, ${n0(r.scan.stats.files)} files, ${n0(r.scan.stats.fields)} columns / fields read.</div>
+            <div class="pv-h" style="margin-top:8px">Settings that protect the data</div>
+            <table class="pv-table" id="pd-facts"><tbody>${facts || `<tr><td class="pv-muted">None read.</td></tr>`}</tbody></table>
+            <div class="pv-row" style="margin-top:8px"><b style="color:var(--text-main)">Personal data found (${r.findings.length})</b><span class="pv-sep"></span><input id="pd-q" placeholder="Filter rows" data-chg="pdQ"></div>
+            <div class="pv-table-wrap" style="max-height:420px;overflow-y:auto"><table class="pv-table" id="pd-findings"><thead><tr><th>Table / file</th><th>Column / place</th><th>Personal data</th><th>Found by</th><th>Records</th><th>Protection</th><th>Sample (masked)</th><th>Who can read</th><th>Oldest</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="9" class="pv-muted">No personal data found with this filter.</td></tr>`}</tbody></table></div>
+            ${r.notes.length ? `<div class="pv-h" style="margin-top:8px">Notes (${r.notes.length})</div><ul class="pv-small" id="pd-notes" style="margin:2px 0 0 18px;max-height:140px;overflow-y:auto">${r.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}`,
+            { wide: true });
+        const q = document.getElementById("pd-q");
+        if (q) q.addEventListener("input", () => { const s = q.value.toLowerCase(); $$("#pd-findings .pd-f-row").forEach(tr => { tr.style.display = tr.textContent.toLowerCase().includes(s) ? "" : "none"; }); });
+    };
+    C.pdQ = () => {};
+
+    // The organisation's own personal data types (an employee ID, a customer number ...).
+    A.pdTypes = async () => {
+        pv.pdMeta = null;
+        const meta = await pdMeta();
+        const own = meta.types.filter(t => t.custom);
+        const builtin = meta.types.filter(t => !t.custom);
+        const row = (t) => `<tr class="pd-own"><td><input class="pd-o-label" value="${esc(t.label || "")}" placeholder="e.g. Employee ID"></td>
+            <td><input class="pd-o-pattern" value="${esc(t.pattern || "")}" placeholder="e.g. EMP[0-9]{6}"></td>
+            <td><input class="pd-o-hints" value="${esc((t.hints || []).join(", "))}" placeholder="e.g. emp_id, staff_no"></td>
+            <td><input class="pd-o-context" value="${esc((t.context || []).join(", "))}" placeholder="optional"></td>
+            <td style="text-align:center"><input type="checkbox" class="pd-o-high" ${t.high ? "checked" : ""}></td>
+            <td><button class="pv-link danger" data-act="pdOwnDel">Remove</button></td></tr>`;
+        pv.pdRow = row;
+        modal("Personal data types", `<div class="pv-muted">Built in (${builtin.length}): ${builtin.map(t => `${esc(t.label)} <span class="pv-muted">(by ${esc(t.by)})</span>`).join(", ")}.</div>
+            <div class="pv-h" style="margin-top:8px">The organisation's own</div>
+            <div class="pv-muted">A pattern is what the values look like (a regular expression); column names are looked for when there is no pattern,
+            or raise the confidence when there is one. Nearby words: in documents, a match counts only next to one of them.</div>
+            <table class="pv-table pv-otable" id="pd-own"><thead><tr><th>Name</th><th>Pattern</th><th>Column names</th><th>Nearby words</th><th>Sensitive</th><th></th></tr></thead>
+            <tbody>${own.map(row).join("")}</tbody></table><div><button class="pv-link" data-act="pdOwnAdd" id="pd-own-add">+ Add a type</button></div>`,
+            { wide: true, foot: `<button class="pv-btn" data-act="closeModal">Cancel</button><button class="pv-btn primary" data-act="pdOwnSave" id="pd-own-save">Save</button>` });
+    };
+    A.pdOwnAdd = () => { document.querySelector("#pd-own tbody").insertAdjacentHTML("beforeend", pv.pdRow({})); };
+    A.pdOwnDel = (el) => { el.closest("tr").remove(); };
+    A.pdOwnSave = async () => {
+        const list = $$("#pd-own .pd-own").map(tr => ({
+            label: $(".pd-o-label", tr).value.trim(), pattern: $(".pd-o-pattern", tr).value.trim(),
+            hints: $(".pd-o-hints", tr).value.split(",").map(x => x.trim()).filter(Boolean),
+            context: $(".pd-o-context", tr).value.split(",").map(x => x.trim()).filter(Boolean), high: $(".pd-o-high", tr).checked,
+        })).filter(t => t.label || t.pattern);
+        await call("PUT", "/discovery/types", { custom: list });
+        pv.pdMeta = null;
+        closeModal();
+        toast("Personal data types saved");
+        if (pv.view === "discovery") renderView();
     };
 })();

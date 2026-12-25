@@ -1,0 +1,17 @@
+1> SELECT name, algorithm_desc, key_length FROM sys.symmetric_keys;
+2> GO
+name                           algorithm_desc        key_length
+------------------------------ --------------------- -----------
+##MS_DatabaseMasterKey##       AES_256                       256
+LegacyPanKey                   TRIPLE_DES                    128
+Legacy-DES-Key                 AES_256                       256
+CardKey3                       TRIPLE_DES_3KEY               192
+
+(3 rows affected)
+1> SELECT name, algorithm_desc, key_length FROM sys.asymmetric_keys;
+2> GO
+name                           algorithm_desc        key_length
+------------------------------ --------------------- -----------
+AsymKey1                       RSA_2048                     2048
+
+(1 rows affected)

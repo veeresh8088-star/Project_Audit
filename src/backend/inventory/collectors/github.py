@@ -286,6 +286,21 @@ def _key_items(path: str, data: bytes) -> List[Item]:
                 cert_item(cert)
         except Exception:
             pass
+    if "-----BEGIN CERTIFICATE REQUEST-----" in text or "-----BEGIN NEW CERTIFICATE REQUEST-----" in text \
+            or (low.endswith(".csr") and "-----BEGIN" not in text):
+        try:
+            csr = (x509.load_pem_x509_csr(data) if "-----BEGIN" in text else x509.load_der_x509_csr(data))
+            sig_oid = csr.signature_algorithm_oid.dotted_string
+            sig = rec.KEY_OIDS.get(sig_oid) or rec._SIG_OIDS.get(sig_oid) or sig_oid
+            try:
+                key = _key_desc(csr.public_key())
+            except Exception:
+                key = "key not readable"
+            items.append(Item("related-crypto-material", f"Certificate request: public key {key}, signed {sig}", path,
+                              f"certificate request\npublic key: {key}\nSignature Algorithm: {sig}",
+                              comment=f"{path}: certificate signing request (CSR)"))
+        except Exception:
+            pass
     if "PRIVATE KEY-----" in text:
         if "ENCRYPTED PRIVATE KEY" in text or "Proc-Type: 4,ENCRYPTED" in text:
             items.append(Item("related-crypto-material", "Encrypted private key committed to the repository "
@@ -300,16 +315,24 @@ def _key_items(path: str, data: bytes) -> List[Item]:
                                   path, f"private key: {desc}",
                                   comment=f"{path}: private key (its algorithm and size read; the key itself not copied)"))
             except Exception:
-                items.append(Item("related-crypto-material", "Private key committed to the repository "
-                                  "(format not readable)", path, "# private key, format not readable",
-                                  comment=f"{path}: private key (not copied)"))
+                found = rec.key_algorithm_from_pem(text)
+                if found:
+                    items.append(Item("related-crypto-material", f"Private key committed to the repository: {found[0]}",
+                                      path, f"private key: {found[0]}",
+                                      comment=f"{path}: private key (its algorithm read; the key itself not copied)"))
+                else:
+                    items.append(Item("related-crypto-material", "Private key committed to the repository "
+                                      "(format not readable)", path, "# private key, format not readable",
+                                      comment=f"{path}: private key (not copied)"))
     if "-----BEGIN PUBLIC KEY-----" in text or "-----BEGIN RSA PUBLIC KEY-----" in text:
         try:
-            pub = serialization.load_pem_public_key(data)
-            items.append(Item("related-crypto-material", f"Public key: {pub_line(pub)}", path,
-                              f"public key: {pub_line(pub)}", comment=f"{path}: public key"))
+            desc = pub_line(serialization.load_pem_public_key(data))
         except Exception:
-            pass
+            found = rec.key_algorithm_from_pem(text)       # ML-KEM, ML-DSA, SLH-DSA: the library cannot load them
+            desc = found[0] if found else ""
+        if desc:
+            items.append(Item("related-crypto-material", f"Public key: {desc}", path,
+                              f"public key: {desc}", comment=f"{path}: public key"))
     if low.endswith(".pub") and re.match(r"\s*(ssh-|ecdsa-sha2-)", text):
         try:
             pub = serialization.load_ssh_public_key(text.strip().encode())
@@ -322,6 +345,8 @@ def _key_items(path: str, data: bytes) -> List[Item]:
             cert_item(x509.load_der_x509_certificate(data))
         except Exception:
             pass
+    if not items and low.endswith((".der", ".key", ".pub")) and "-----BEGIN" not in text:
+        items += _der_key_items(path, data)
     if not items and low.endswith((".p12", ".pfx")):
         try:
             from cryptography.hazmat.primitives.serialization import pkcs12
@@ -332,14 +357,136 @@ def _key_items(path: str, data: bytes) -> List[Item]:
                 desc = _key_desc(key)
                 items.append(Item("related-crypto-material", f"Private key in a PKCS#12 keystore: {desc}", path,
                                   f"private key: {desc}", comment=f"{path}: PKCS#12 private key (not copied)"))
-        except Exception:
-            items.append(Item("related-crypto-material", "PKCS#12 keystore protected by a password "
-                              "(contents not read)", path, "# PKCS12 keystore, password protected",
-                              comment=f"{path}: PKCS#12 keystore (not opened)"))
+        except Exception as exc:
+            if "password" in str(exc).lower():
+                items.append(Item("related-crypto-material", "PKCS#12 keystore protected by a password "
+                                  "(contents not read)", path, "# PKCS12 keystore, password protected",
+                                  comment=f"{path}: PKCS#12 keystore (not opened)"))
+            else:                                   # e.g. an ML-DSA key: the library refuses the whole file
+                try:
+                    p12_certs, p12_keys = _p12_contents(data)
+                except Exception:
+                    p12_certs, p12_keys = [], []
+                for der in p12_certs:
+                    try:
+                        cert_item(x509.load_der_x509_certificate(der))
+                    except Exception:
+                        pass
+                for alg in p12_keys:
+                    items.append(Item("related-crypto-material", f"Private key in a PKCS#12 keystore: {alg}", path,
+                                      f"private key: {alg}", comment=f"{path}: PKCS#12 private key (not copied)"))
+                if not items:
+                    items.append(Item("related-crypto-material", "PKCS#12 keystore holding a key type this reader "
+                                      "cannot open (contents not read)", path,
+                                      "# PKCS12 keystore, key type not readable",
+                                      comment=f"{path}: PKCS#12 keystore (not opened: key type not supported)"))
     if not items and low.endswith((".jks", ".keystore")):
         items.append(Item("related-crypto-material", "Java keystore (contents not read: it needs its password)",
                           path, "# Java keystore, not opened", comment=f"{path}: Java keystore (not opened)"))
     return items
+
+
+def _der_children(b: bytes) -> List[Tuple[int, bytes]]:
+    """(tag, value) of each DER element in b, in order."""
+    out, i = [], 0
+    while i < len(b):
+        tag, s, e = rec._der_tlv(b, i)
+        out.append((tag, b[s:e]))
+        i = e
+    return out
+
+
+def _pbes2_decrypt(alg: bytes, blob: bytes, password: bytes) -> bytes:
+    """PKCS#5 PBES2 (PBKDF2 + AES-CBC), what OpenSSL 3 writes into a .p12."""
+    from cryptography.hazmat.primitives import hashes, padding
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    oid, params = _der_children(alg)[:2]
+    if rec._der_oid(oid[1]) != "1.2.840.113549.1.5.13":
+        raise ValueError("not PBES2")
+    kdf, enc = _der_children(params[1])[:2]
+    kdf_oid, kdf_params = _der_children(kdf[1])[:2]
+    p = _der_children(kdf_params[1])
+    salt, iters = p[0][1], int.from_bytes(p[1][1], "big")
+    prf = hashes.SHA1()
+    for tag, v in p[2:]:
+        if tag == 0x30:
+            prf = {"1.2.840.113549.2.9": hashes.SHA256(), "1.2.840.113549.2.10": hashes.SHA384(),
+                   "1.2.840.113549.2.11": hashes.SHA512()}.get(rec._der_oid(_der_children(v)[0][1]), hashes.SHA1())
+    enc_oid, iv = _der_children(enc[1])[:2]
+    size = {"2.16.840.1.101.3.4.1.2": 16, "2.16.840.1.101.3.4.1.22": 24,
+            "2.16.840.1.101.3.4.1.42": 32}[rec._der_oid(enc_oid[1])]
+    key = PBKDF2HMAC(algorithm=prf, length=size, salt=salt, iterations=iters).derive(password)
+    d = Cipher(algorithms.AES(key), modes.CBC(iv[1])).decryptor()
+    raw = d.update(blob) + d.finalize()
+    u = padding.PKCS7(128).unpadder()
+    return u.update(raw) + u.finalize()
+
+
+def _p12_contents(data: bytes, password: bytes = b""):
+    """(certificate DERs, private key algorithm names) of a PKCS#12 file, opened by hand
+    for what the cryptography library refuses (a key type it cannot load, such as
+    ML-DSA, makes it refuse the whole file). PBES2 only, the given password only.
+    The private key is decrypted in memory to read its algorithm identifier, and
+    nothing of it is kept."""
+    certs, keys = [], []
+    pfx = _der_children(_der_children(data)[0][1])
+    auth = _der_children(_der_children(pfx[1][1])[1][1])[0][1]      # ContentInfo [0] -> OCTET STRING
+    for tag, ci in _der_children(_der_children(auth)[0][1]):
+        oid, body = _der_children(ci)[:2]
+        kind = rec._der_oid(oid[1])
+        if kind == "1.2.840.113549.1.7.1":                              # data
+            safe = _der_children(body[1])[0][1]
+        elif kind == "1.2.840.113549.1.7.6":                            # encryptedData
+            eci = _der_children(_der_children(_der_children(body[1])[0][1])[1][1])
+            blob = eci[2][1] if eci[2][0] == 0x80 else b"".join(v for _, v in _der_children(eci[2][1]))
+            safe = _pbes2_decrypt(eci[1][1], blob, password)
+        else:
+            continue
+        for _, bag in _der_children(_der_children(safe)[0][1]):
+            parts = _der_children(bag)
+            bag_id, value = rec._der_oid(parts[0][1]), _der_children(parts[1][1])[0][1]
+            if bag_id == "1.2.840.113549.1.12.10.1.3":                  # certBag
+                certs.append(_der_children(_der_children(value)[1][1])[0][1])
+            elif bag_id == "1.2.840.113549.1.12.10.1.2":                # pkcs8ShroudedKeyBag
+                alg, blob = _der_children(value)[:2]
+                found = rec.key_algorithm_from_der(_pbes2_decrypt(alg[1], blob[1], password))
+                if found:
+                    keys.append(found[0])
+            elif bag_id == "1.2.840.113549.1.12.10.1.1":                # keyBag
+                found = rec.key_algorithm_from_der(_first_der(parts[1][1]))
+                if found:
+                    keys.append(found[0])
+    return certs, keys
+
+
+def _first_der(explicit_body: bytes) -> bytes:
+    """The whole first DER element inside an [0] EXPLICIT wrapper (its tag and length too)."""
+    tag, s, e = rec._der_tlv(explicit_body, 0)
+    return explicit_body[:e]
+
+
+def _der_key_items(path: str, data: bytes) -> List[Item]:
+    """A key saved in binary (DER) form: its algorithm, read without keeping the key."""
+    from cryptography.hazmat.primitives import serialization
+    desc, kind = "", ""
+    try:
+        desc, kind = _key_desc(serialization.load_der_public_key(data)), "public"
+    except Exception:
+        try:
+            desc, kind = _key_desc(serialization.load_der_private_key(data, password=None)), "private"
+        except Exception:
+            found = rec.key_algorithm_from_der(data)
+            if found:
+                desc, kind = found
+    if not desc:
+        return []
+    if kind == "private":
+        return [Item("related-crypto-material", f"Private key committed to the repository: {desc}", path,
+                     f"private key: {desc}",
+                     comment=f"{path}: private key (its algorithm read; the key itself not copied)")]
+    return [Item("related-crypto-material", f"Public key: {desc}", path, f"public key: {desc}",
+                 comment=f"{path}: public key")]
 
 
 def _key_desc(key) -> str:
@@ -356,7 +503,12 @@ def _key_desc(key) -> str:
         return "Ed448"
     if isinstance(key, (dsa.DSAPrivateKey, dsa.DSAPublicKey)):
         return f"DSA {key.key_size}"
-    return type(key).__name__
+    from cryptography.hazmat.primitives.asymmetric import x25519, x448
+    if isinstance(key, (x25519.X25519PrivateKey, x25519.X25519PublicKey)):
+        return "X25519"
+    if isinstance(key, (x448.X448PrivateKey, x448.X448PublicKey)):
+        return "X448"
+    return rec.key_name(key) or type(key).__name__
 
 
 # ── Configuration files ───────────────────────────────────────────────────────

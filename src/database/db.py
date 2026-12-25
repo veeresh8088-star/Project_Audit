@@ -909,6 +909,67 @@ class PvPolicyVersion(Base):
     published_at    = Column(DateTime, nullable=True)
 
 
+# ── DPDP data discovery (src/backend/privacy/discovery, api/privacy_discovery.py) ──
+# Where personal data sits. A finding keeps the place, counts and a masked sample:
+# never the personal data itself.
+class PvDataSource(Base):
+    __tablename__ = "pv_data_sources"
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    name        = Column(String(200), nullable=False)
+    kind        = Column(String(20), nullable=False)        # postgres | mysql | mssql | mongodb | sftp | folder
+    host        = Column(String(255), nullable=True)
+    port        = Column(Integer, nullable=True)
+    database    = Column(String(255), nullable=True)
+    path        = Column(String(1000), nullable=True)
+    username    = Column(String(255), nullable=True)
+    secret_enc  = Column(Text, nullable=True)                # Fernet, inventory/secrets.py
+    filter_json = Column(Text, nullable=True)                # what to look for, where, how much
+    owner       = Column(String(200), nullable=True)         # the business owner of the data
+    created_by  = Column(String(100), nullable=True)
+    created_at  = Column(DateTime, default=_utcnow)
+    updated_at  = Column(DateTime, nullable=True)
+    is_deleted  = Column(Boolean, default=False)
+
+
+class PvDataScan(Base):
+    __tablename__ = "pv_data_scans"
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    source_id    = Column(Integer, index=True, nullable=False)
+    status       = Column(String(20), default="running")    # running | done | failed
+    progress     = Column(Integer, default=0)
+    message      = Column(String(500), nullable=True)
+    filter_json  = Column(Text, nullable=True)               # the filter as it was for this scan
+    facts_json   = Column(Text, nullable=True)
+    notes_json   = Column(Text, nullable=True)
+    stats_json   = Column(Text, nullable=True)
+    started_by   = Column(String(100), nullable=True)
+    started_at   = Column(DateTime, default=_utcnow)
+    finished_at  = Column(DateTime, nullable=True)
+
+
+class PvDataFinding(Base):
+    __tablename__ = "pv_data_findings"
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    scan_id      = Column(Integer, index=True, nullable=False)
+    source_id    = Column(Integer, index=True, nullable=False)
+    container    = Column(String(500), nullable=True)         # table, collection, file (+ sheet)
+    field        = Column(String(300), nullable=True)         # column, field path, page / lines
+    kind         = Column(String(30), nullable=True)          # Structured | Semi-structured | Unstructured | Image
+    data_type    = Column(String(60), nullable=True)
+    label        = Column(String(120), nullable=True)
+    category     = Column(String(60), nullable=True)
+    high         = Column(Boolean, default=False)
+    method       = Column(String(60), nullable=True)
+    matched      = Column(Integer, nullable=True)
+    sampled      = Column(Integer, nullable=True)
+    rows         = Column(Integer, nullable=True)
+    estimated    = Column(Integer, nullable=True)
+    confidence   = Column(String(20), nullable=True)
+    protection   = Column(String(120), nullable=True)
+    sample       = Column(String(60), nullable=True)          # masked
+    extra_json   = Column(Text, nullable=True)                # access, oldest, minors, public, note
+
+
 def _log_db_event(event_type: str, meta: dict = None, severity: str = "ERROR"):
     """
     Write a SystemEvent directly using the master engine.
