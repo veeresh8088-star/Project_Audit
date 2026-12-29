@@ -1,4 +1,4 @@
-// ── Real-time inventory (PQC) ─────────────────────────────────────────────────
+// ── Real-time inventory (PQC and DPDP) ─────────────────────────────────────────────────
 // The evidence card's header gets a toggle: Upload Inventory (the offline upload,
 // unchanged) or Real-time Inventory (assets the appliance reads crypto details
 // from: On-Demand or Scheduled discovery). Discovered assets are evidence files of
@@ -7,6 +7,8 @@
 // Locks (the server enforces both; the page says so before you click):
 //   - while assets are discovered you can still add assets; Run Audit Scan waits
 //   - while the audit runs, adding assets and discovery wait for it
+// PQC reads cryptography; DPDP reads where personal data is kept, through a filter set on
+// the asset (inventory/dpdp.py). The switch, the assets, the locks and the schedule are one code.
 // Server: src/backend/api/inventory.py, src/backend/inventory/.
 
 (function () {
@@ -46,7 +48,14 @@
         const el = document.getElementById("framework-select");
         return el ? String(el.value || "") : "";
     }
-    function isPqc() { return frameworkValue().toUpperCase().includes("PQC"); }
+    // Which discovery the picked framework has: "PQC", "DPDP", or "" (no switch, upload only).
+    function profile() {
+        const f = frameworkValue().toUpperCase();
+        return f.includes("PQC") ? "PQC" : (f.includes("DPDP") ? "DPDP" : "");
+    }
+    function hasRealtime() { return !!profile(); }
+    function isDpdp() { return profile() === "DPDP"; }
+    const fwq = () => `&framework=${encodeURIComponent(frameworkValue())}`;
     function runLocked() { return !!window._scopeRunLocked || inv.auditRunning; }
 
     function ago(iso) {
@@ -135,6 +144,32 @@
 .inv-link{border:0;background:transparent;padding:0;color:#2563eb;font-weight:700;cursor:pointer;font-size:inherit;text-decoration:underline}
 .inv-danger{border:0;background:transparent;padding:2px 4px;color:#ef4444;font-weight:600;cursor:pointer;font-size:.7rem}
 .inv-link:disabled,.inv-danger:disabled{opacity:.4;cursor:not-allowed;text-decoration:none}
+.inv-switch.part{background:#93b4f5}
+.inv-switch:disabled{opacity:.4;cursor:not-allowed}
+#inv-pd-types{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;align-items:start}
+.inv-pd-cat{border:1px solid var(--border-color);border-radius:10px;padding:8px 10px}
+.inv-pd-row{display:flex;align-items:center;gap:10px}
+.inv-pd-open{flex:1;display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:0;cursor:pointer;color:var(--text-main);font-size:.78rem;text-align:left}
+.inv-pd-open .inv-muted{margin-left:auto}
+.inv-pd-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.inv-pd-chip{padding:4px 10px;font-size:.72rem;font-weight:600;border-radius:999px;border:1px solid var(--border-color);background:transparent;color:var(--text-muted);cursor:pointer}
+.inv-pd-chip.on{border-color:#2563eb;color:#2563eb;background:rgba(37,99,235,.1)}
+.inv-pd-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;font-size:.74rem}
+#inv-pd-pick{display:flex;flex-direction:column;gap:8px}
+#inv-pd-tags{display:flex;flex-wrap:wrap;gap:6px;max-height:92px;overflow-y:auto}
+#inv-pd-tags:empty{display:none}
+.inv-pd-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 6px 3px 10px;border-radius:999px;font-size:.72rem;font-weight:600;color:#2563eb;background:rgba(37,99,235,.1)}
+.inv-pd-tag.gone{color:#b45309;background:rgba(217,119,6,.12)}
+.inv-pd-tag button{border:0;background:transparent;color:inherit;cursor:pointer;font-size:.7rem;padding:2px 4px}
+#inv-pd-list{display:flex;flex-direction:column;gap:6px}
+#inv-pd-items{max-height:230px;overflow-y:auto;border:1px solid var(--border-color);border-radius:10px}
+.inv-pd-item{display:flex;align-items:center;gap:10px;padding:7px 10px;font-size:.76rem;border-bottom:1px solid var(--border-color)}
+.inv-pd-item:last-child{border-bottom:0}
+.inv-pd-item.on{background:rgba(37,99,235,.06)}
+.inv-pd-item .n{flex:1;overflow-wrap:anywhere}
+.inv-pd-lock{display:flex;gap:8px;border:1px dashed var(--border-color);border-radius:10px;padding:12px;font-size:.76rem;color:var(--text-muted)}
+#inv-pd-more summary{cursor:pointer;font-size:.74rem;font-weight:700;color:var(--text-muted)}
+#inv-pd-sum{font-size:.76rem;border-radius:10px;padding:9px 12px;background:rgba(37,99,235,.07)}
 .inv-modal-back{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;justify-content:center;align-items:flex-start;padding:40px 16px;z-index:9999;overflow-y:auto}
 .inv-modal{width:100%;max-width:640px;background:var(--bg-card);border:1px solid var(--border-color);border-radius:16px;box-shadow:0 24px 60px rgba(15,23,42,.35);color:var(--text-main);backdrop-filter:blur(12px)}
 body:not(.light-theme) .inv-modal{background:#0f172a}
@@ -177,7 +212,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     function modeKey() { return `inv_mode_${inv.sessionId || "none"}`; }
 
     window.invSetMode = function (mode) {
-        if (mode === "realtime" && !isPqc()) mode = "upload";
+        if (mode === "realtime" && !hasRealtime()) mode = "upload";
         inv.mode = mode;
         try { localStorage.setItem(modeKey(), mode); } catch (e) { /* per-viewer convenience only */ }
         render();
@@ -195,13 +230,18 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     }
 
     // ── Loading ──────────────────────────────────────────────────────────────
-    async function loadCatalog() {
-        if (inv.catalog) return inv.catalog;
-        const res = await api("/catalog");
+    // The asset types offered: every type for PQC (and the admin's client-wide assets), for DPDP
+    // the databases and servers personal data is read from.
+    async function loadCatalog(scope) {
+        const want = scope !== "org" && isDpdp() ? "DPDP" : "PQC";
+        if (inv.catalog && inv.catalogFor === want) return inv.catalog;
+        inv.catalog = null;
+        const res = await api(want === "DPDP" ? "/catalog?framework=DPDP" : "/catalog");
         if (!res.ok) { inv.serverGap = gapMessage(res.status); return null; }
         const d = await res.json();
         inv.serverGap = "";
         inv.catalog = d.categories || [];
+        inv.catalogFor = want;
         return inv.catalog;
     }
 
@@ -223,10 +263,18 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             try { saved = localStorage.getItem(modeKey()) || "upload"; } catch (e) { /* ignore */ }
             inv.mode = saved;
         }
-        if (!isPqc()) { inv.mode = "upload"; render(); return; }
+        if (!hasRealtime()) { inv.mode = "upload"; render(); return; }
+        const prof = profile();
+        if (inv.profile !== prof) {             // PQC and DPDP list their own assets and records
+            inv.profile = prof;
+            inv.assets = [];
+            inv.viewAssetId = null;
+            inv.records = null;
+        }
+        if (prof === "DPDP") loadPdMeta();
         try {
-            const res = await api(`/assets?session_id=${encodeURIComponent(sid)}`);
-            if (sid !== activeSessionId) return;
+            const res = await api(`/assets?session_id=${encodeURIComponent(sid)}${fwq()}`);
+            if (sid !== activeSessionId || prof !== profile()) return;
             if (!res.ok) {
                 inv.serverGap = gapMessage(res.status);
                 render();
@@ -260,7 +308,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         const sid = inv.sessionId;
         if (!sid || sid !== activeSessionId) { stopPolling(); return; }
         try {
-            const res = await api(`/status?session_id=${encodeURIComponent(sid)}`);
+            const res = await api(`/status?session_id=${encodeURIComponent(sid)}${fwq()}`);
             if (!res.ok) return;
             const d = await res.json();
             const byId = {};
@@ -296,7 +344,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     function render() {
         injectStyles();
         ensureHeader();
-        const pqc = isPqc();
+        const pqc = hasRealtime();
         const rt = pqc && inv.mode === "realtime";
         const show = (id, on, disp) => { const el = document.getElementById(id); if (el) el.style.display = on ? (disp || "") : "none"; };
         show("inv-header-controls", pqc, "inline-flex");
@@ -338,7 +386,8 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         if (d.status === "done") {
             return (d.readiness ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.7rem;">${readyPill(d.readiness)}<span class="inv-muted">${esc(d.readiness.line || "")}</span></div>` : "")
                 + `<div style="font-size:.72rem;color:var(--text-main);"><b style="color:#10b981;">✓ Discovered ${esc(ago(d.finished_at))}</b>
-                    · ${plural(d.records || 0, "record", "records")} · ${d.vulnerable || 0} vulnerable · ${d.weak || 0} weak
+                    · ${isDpdp() ? `${plural(d.records || 0, "place", "places")} with personal data · <span${d.vulnerable ? ' style="color:#ef4444;font-weight:700;"' : ""}>${d.vulnerable || 0} sensitive in clear text</span>`
+                        : `${plural(d.records || 0, "record", "records")} · ${d.vulnerable || 0} vulnerable · ${d.weak || 0} weak`}
                     · <button type="button" class="inv-link" data-run-lock-exempt="1" onclick="invViewRecords(${a.id})">${inv.viewAssetId === a.id ? "Hide records" : "View records"}</button></div>`
                 + ((d.notes || []).length ? `<div class="inv-muted" style="color:#d97706;">⚠ ${esc(d.notes.join(" "))}</div>` : "");
         }
@@ -411,13 +460,18 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         html += `<div class="inv-card" style="flex:1;">
           <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;">
             <span class="inv-h">Connected assets</span>
-            <span class="inv-muted">Client-wide assets come from the Admin portal ·
+            ${isDpdp() ? `<span class="inv-muted">Keep personal data at most
+              <input type="number" id="inv-pd-years" min="1" max="50" value="${esc((inv.pdMeta || {}).retention_years || 5)}" onchange="invPdRetention(this.value)" ${locked ? "disabled" : ""}
+                style="width:56px;padding:3px 6px;font-size:.72rem;border-radius:7px;"> years ·
+              <button type="button" class="inv-link" id="inv-pd-types-link" onclick="invPdTypes()">Personal data types</button></span>`
+            : `<span class="inv-muted">Client-wide assets come from the Admin portal ·
               <button type="button" class="inv-link" id="inv-import-link" onclick="invOpenImport('session')" ${locked ? "disabled" : ""}>Import from Excel</button> ·
-              <button type="button" class="inv-link" id="inv-cbom-link" data-run-lock-exempt="1" onclick="invOpenCbom()">Crypto inventory (CBOM)</button></span>
+              <button type="button" class="inv-link" id="inv-cbom-link" data-run-lock-exempt="1" onclick="invOpenCbom()">Crypto inventory (CBOM)</button></span>`}
           </div>`;
         if (!inv.assets.length) {
             html += `<div style="border:1.5px dashed var(--border-color);border-radius:10px;padding:22px 14px;text-align:center;" class="inv-muted">
-                No assets yet. Press <b>+ Add asset</b> to add any asset: a repository, a database, a firewall or other device, a server, an HSM, a cloud account, or anything else.</div>`;
+                ${isDpdp() ? "No assets yet. Press <b>+ Add asset</b> to add a database or a server folder, and choose which personal data to look for (Aadhaar, PAN, mobile ...)."
+                    : "No assets yet. Press <b>+ Add asset</b> to add any asset: a repository, a database, a firewall or other device, a server, an HSM, a cloud account, or anything else."}</div>`;
         }
         inv.assets.forEach(a => {
             const d = a.discovery || { status: "new" };
@@ -439,7 +493,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                   <span style="font-size:.82rem;font-weight:700;">${esc(a.name)}</span>
                   <span class="inv-pill">${esc(a.source_label)}</span>
                   <span class="inv-pill ${a.scope === "org" ? "org" : ""}">${a.scope === "org" ? "Admin portal" : "This session"}</span>
-                  ${migrationPill(a)}
+                  ${isDpdp() ? pdPill(a) : migrationPill(a)}
                 </div>
                 <span class="inv-mono">${esc(a.location)}</span>
                 ${noReader ? `<div class="inv-muted">📋 Kept as inventory · no automatic reader for this type yet: upload its configuration or a scan as evidence (Upload Inventory) and the audit reads it.</div>` : discoveryLine(a)}
@@ -463,14 +517,15 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                 <button type="button" class="inv-link" style="font-size:.74rem;" data-run-lock-exempt="1" onclick="invViewRecords(null)">Hide</button>
               </div>
               <div id="inv-records-scroll" style="overflow-x:auto;max-height:320px;overflow-y:auto;">
-                <table class="inv-table"><colgroup><col style="width:15%"><col style="width:39%"><col style="width:25%"><col style="width:21%"></colgroup>
-                <thead><tr><th>CBOM type</th><th>What was found</th><th>Where</th><th>Status</th></tr></thead><tbody>
+                <table class="inv-table"><colgroup>${(isDpdp() ? [18, 34, 25, 23] : [15, 39, 25, 21]).map(w => `<col style="width:${w}%">`).join("")}</colgroup>
+                <thead><tr><th>${isDpdp() ? "Kind" : "CBOM type"}</th><th>What was found</th><th>Where</th><th>${isDpdp() ? "Protection" : "Status"}</th></tr></thead><tbody>
                 ${(r.records || []).map(x => `<tr><td>${esc(x.type)}</td><td>${esc(x.what)}</td><td class="inv-mono">${esc(x.where)}</td>
-                  <td><span class="inv-st ${esc(x.status)}">${esc(STATUS_WORD[x.status] || x.status)}</span>${x.severity && x.severity !== "INFO" ? `<div class="inv-muted" style="font-size:.62rem;">${esc(x.severity)}</div>` : ""}</td></tr>`).join("")}
+                  <td><span class="inv-st ${esc(x.status)}"${x.word ? ' style="white-space:normal;border-radius:8px;"' : ""}>${esc(x.word || STATUS_WORD[x.status] || x.status)}</span>${x.severity && x.severity !== "INFO" ? `<div class="inv-muted" style="font-size:.62rem;">${esc(x.severity)}</div>` : ""}</td></tr>`).join("")}
                 </tbody></table>
               </div>
               ${(r.notes || []).length ? `<div class="inv-warn">${(r.notes || []).map(esc).join("<br>")}</div>` : ""}
-              <div class="inv-muted">The audit judges these records with the same PQC rules as uploaded files. Discovery only reads; nothing on the asset is changed.</div>
+              ${isDpdp() ? pdControls(r.controls) + `<div class="inv-muted">These come from a sample of each table or file. Only counts, places and masked samples are kept. Run Audit Scan reads them as evidence with your uploaded files; policies, consent and contracts still need uploading.</div>`
+                : `<div class="inv-muted">The audit judges these records with the same PQC rules as uploaded files. Discovery only reads; nothing on the asset is changed.</div>`}
             </div>`;
         }
         // Redrawn every poll during a discovery: reading another asset's records
@@ -485,9 +540,9 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     // A scheduled discovery starts without this page asking for it: notice it, so
     // its progress shows and Run Audit Scan waits (the server refuses it anyway).
     setInterval(async () => {
-        if (inv.pollTimer || !inv.sessionId || document.hidden || !isPqc() || inv.sessionId !== activeSessionId) return;
+        if (inv.pollTimer || !inv.sessionId || document.hidden || !hasRealtime() || inv.sessionId !== activeSessionId) return;
         try {
-            const res = await api(`/status?session_id=${encodeURIComponent(inv.sessionId)}`);
+            const res = await api(`/status?session_id=${encodeURIComponent(inv.sessionId)}${fwq()}`);
             if (res.ok && (await res.json()).discovering) refresh();
         } catch (e) { /* the next look tries again */ }
     }, 30000);
@@ -497,7 +552,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         const btn = document.getElementById("run-analysis-btn");
         const note = document.getElementById("inv-run-note");
         const running = inv.assets.filter(a => a.discovery && a.discovery.status === "running").length;
-        const block = isPqc() && inv.discovering && !window._scopeRunLocked;
+        const block = hasRealtime() && inv.discovering && !window._scopeRunLocked;
         if (btn) {
             if (block && !inv.runBlocked) {
                 inv.runBlocked = true;
@@ -517,7 +572,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
 
     // Called first thing by triggerAuditAnalysis (app.js).
     window.invBlockRun = function () {
-        if (isPqc() && inv.discovering) {
+        if (hasRealtime() && inv.discovering) {
             if (typeof showToast === "function") showToast("Asset discovery is still running. Run Audit Scan when it finishes.", "warning");
             return true;
         }
@@ -526,13 +581,13 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     // Called by _setRunLockedInputs (app.js) when an audit starts or ends.
     window.invOnRunLock = function (locked) {
         inv.auditRunning = !!locked;
-        if (isPqc()) render();
-        if (!locked && isPqc()) refresh();
+        if (hasRealtime()) render();
+        if (!locked && hasRealtime()) refresh();
     };
     window.invOnFrameworkChange = function () {
-        if (!isPqc()) inv.mode = "upload";
+        if (!hasRealtime()) inv.mode = "upload";
         render();
-        if (isPqc()) refresh();
+        if (hasRealtime()) refresh();
     };
 
     // Discovered files in "Already attached files": say which asset wrote them.
@@ -579,7 +634,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     };
     async function loadRecords(id) {
         try {
-            const res = await api(`/records?session_id=${encodeURIComponent(inv.sessionId)}&asset_id=${id}`);
+            const res = await api(`/records?session_id=${encodeURIComponent(inv.sessionId)}&asset_id=${id}${fwq()}`);
             if (!res.ok) return;
             inv.records = await res.json();
             render();
@@ -607,6 +662,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             session_id: inv.sessionId, mode,
             frequency: f ? f.value : sch.frequency, weekday: w ? Number(w.value) : Number(sch.weekday || 0),
             time: t && t.value ? t.value : (sch.time || "02:00"), tz_offset: -new Date().getTimezoneOffset(),
+            current_framework: frameworkValue(),
         };
         const res = await api("/schedule", jsonOpts("PUT", body));
         if (!res.ok) { alert(await readError(res)); return; }
@@ -635,14 +691,16 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         return null;
     }
     function emptyForm(scope) {
-        return { id: null, scope: scope || "session", category: "source_code", source: "github", name: "", url: "", branch: "",
+        return { id: null, scope: scope || "session", category: "source_code", source: "github", name: "", url: "", branch: "", pd: null,
                  host: "", port: "", database: "", username: "", secret: "", mfa_disabled: false, has_secret: false,
                  path: "", type_label: "", details: {} };
     }
 
     window.invOpenAddAsset = async function (assetId, scope) {
         inv.imp = null;
-        await loadCatalog();
+        await loadCatalog(scope);
+        const pd = scope !== "org" && isDpdp();
+        if (pd) await loadPdMeta();
         const list = scope === "org" ? inv.adminAssets : inv.assets;
         const a = assetId ? list.find(x => x.id === assetId) : null;
         inv.form = a ? Object.assign(emptyForm(a.scope), {
@@ -651,8 +709,15 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             username: a.username || "", mfa_disabled: !!a.mfa_disabled, has_secret: a.has_secret,
             path: a.path || "", type_label: a.type_label || "", details: Object.assign({}, a.details || {}),
         }) : emptyForm(scope);
+        if (pd) {
+            if (!a) { inv.form.category = "database"; inv.form.source = "postgresql"; }
+            inv.form.pd = Object.assign({}, (inv.pdMeta || {}).defaults, (a && a.pd_filter) || {});
+            inv.form.pdPicks = (inv.form.pd.include || []).slice();
+            inv.form.pdMode = inv.form.pdPicks.length ? "some" : "all";
+        }
         inv.form.test = null;
         renderModal();
+        if (pd && a) { readForm(); inv.form.savedSig = pdSig(inv.form); pdDraw(); }
     };
 
     function sourcesFor(category) {
@@ -667,7 +732,9 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             back = document.createElement("div");
             back.id = "inv-modal-back";
             back.className = "inv-modal-back";
-            back.addEventListener("click", (e) => { if (e.target === back) invCloseModal(); });
+            back.addEventListener("click", (e) => { if (e.target === back) invCloseModal(); else pdClick(e); });
+            // A changed address or login needs its own test; the search box filters as it is typed in.
+            back.addEventListener("input", () => { if (inv.form && inv.form.pd) { readForm(); pdDraw(); } });
             document.body.appendChild(back);
         }
         if (inv.imp) { renderImport(back); return; }
@@ -694,7 +761,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
           <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;gap:12px;">
             <div><h2 id="inv-modal-title" style="margin:0;font-size:1.02rem;font-weight:800;">${editing ? "Edit asset" : "Add asset"}</h2>
               <p class="inv-muted" style="margin:4px 0 0;">${f.scope === "org" ? "A client-wide asset: offered in every PQC session." : "Added to this session only. A client admin adds assets for every session in the Admin portal."}</p>
-              ${editing ? "" : `<p class="inv-muted" style="margin:4px 0 0;">Many assets? <button type="button" class="inv-link" id="inv-open-import" onclick="invOpenImport('${f.scope}')">Import from Excel</button></p>`}</div>
+              ${editing || f.pd ? "" : `<p class="inv-muted" style="margin:4px 0 0;">Many assets? <button type="button" class="inv-link" id="inv-open-import" onclick="invOpenImport('${f.scope}')">Import from Excel</button></p>`}</div>
             <button type="button" onclick="invCloseModal()" aria-label="Close" style="border:0;background:transparent;font-size:1.1rem;cursor:pointer;color:var(--text-main);">✕</button>
           </div>
           <div style="padding:14px 20px;display:flex;flex-direction:column;gap:14px;">
@@ -709,7 +776,8 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
               <div style="display:flex;flex-wrap:wrap;gap:8px;">
                 ${sourcesFor(f.category).map(s => `<button type="button" class="inv-src ${f.source === s.code ? "on" : ""}" data-src="${s.code}" onclick="invFormSet('source','${s.code}')" ${s.enabled && !editing ? "" : "disabled"}>${esc(s.label)}${s.reader ? " ⚡" : ""}</button>`).join("")}
               </div>
-              <div class="inv-muted">⚡ = read automatically: anything with an address is read from the network without a login (the TLS, SSH and IPSec it offers); a login, where the type takes one, reads more. A type without ⚡ is kept as inventory: upload its configuration or an export as evidence. Not listed? Pick the "Other …" type and say what it is.</div></fieldset>
+              <div class="inv-muted">${f.pd ? "Personal data is read from these with a read-only login. For anything else, upload an export (Excel, CSV, PDF ...) as evidence."
+                : `⚡ = read automatically: anything with an address is read from the network without a login (the TLS, SSH and IPSec it offers); a login, where the type takes one, reads more. A type without ⚡ is kept as inventory: upload its configuration or an export as evidence. Not listed? Pick the "Other …" type and say what it is.`}</div></fieldset>
             <fieldset><legend>3 · Asset path</legend>
               <div class="inv-fields">
                 <label class="wide"><span>Asset name <b style="color:#ef4444;">*</b></span><input type="text" id="inv-f-name" maxlength="120" value="${esc(f.name)}" placeholder="e.g. ${f.category === "source_code" ? "payments-api" : (f.category === "network" ? "dc-perimeter-fw" : "core-banking-db")}"></label>
@@ -721,7 +789,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
                 ${!reader ? `<div style="margin-top:4px;color:#b45309;">No automatic reader for this type yet: the login is optional and, if given, stored encrypted for when one exists.</div>`
                   : (src.network ? `<div id="inv-f-netnote" style="margin-top:4px;color:#047857;">⚡ No login is needed to start: what its address offers (TLS, SSH, IPSec) is read from the network.${src.secret_label ? (src.login_reads ? " A login reads more." : " A login is stored encrypted, for when this type's own reader comes.") : ""}</div>` : "")}</div>
               ${src.secret_label ? `<div class="inv-grid2">
-                ${src.user_label ? `<label>${esc(src.user_label)}<input type="text" id="inv-f-user" value="${esc(f.username)}" autocomplete="off" placeholder="svc_pqc_audit"></label>` : ""}
+                ${src.user_label ? `<label>${esc(src.user_label)}<input type="text" id="inv-f-user" value="${esc(f.username)}" autocomplete="off" placeholder="${f.pd ? "svc_dpdp_audit" : "svc_pqc_audit"}"></label>` : ""}
                 <label class="${src.user_label ? "" : "wide"}">${esc(src.secret_label || "Password")}${f.has_secret ? " (stored; blank keeps it)" : ""}
                   ${src.secret_label && /private key|JSON key/i.test(src.secret_label)
                     ? `<textarea id="inv-f-secret" rows="2" autocomplete="off" spellcheck="false" style="font-family:monospace;font-size:.72rem;-webkit-text-security:disc;" placeholder="${f.has_secret ? "••••••••" : ""}"></textarea>`
@@ -736,6 +804,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
               ${testSteps(t)}
               <div class="inv-muted">🔒 Stored encrypted on this appliance. Never shown again, never written to logs or reports.</div>
             </fieldset>
+            ${f.pd ? pdFields(f) : ""}
             <div id="inv-f-error" class="inv-warn" style="display:${f.error ? "block" : "none"};">${esc(f.error || "")}</div>
           </div>
           <div style="padding:12px 20px;border-top:1px solid var(--border-color);display:flex;justify-content:flex-end;gap:10px;">
@@ -749,6 +818,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         if (sec && f.secret) sec.value = f.secret;
         const first = document.getElementById("inv-f-name");
         if (first && !editing && !f.name) first.focus();
+        if (f.pd) pdDraw();
     }
 
     function readForm() {
@@ -764,6 +834,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         if (v("inv-f-secret") !== undefined) f.secret = v("inv-f-secret");
         const mfa = document.getElementById("inv-f-mfa");
         if (mfa) f.mfa_disabled = mfa.checked;
+        if (f.pd && document.getElementById("inv-pd-box")) readPd(f);
         return f;
     }
 
@@ -774,6 +845,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             url: f.url || null, branch: f.branch || null, host: f.host || null, port: f.port ? Number(f.port) : null,
             database: f.database || null, username: f.username || null, secret: f.secret || null, mfa_disabled: !!f.mfa_disabled,
             path: f.path || null, type_label: f.type_label || null, details: f.details || {},
+            framework: f.pd ? "DPDP" : null, pd_filter: f.pd ? pdOut(f) : null,
         };
     }
 
@@ -791,6 +863,8 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             f.port = s && s.default_port ? s.default_port : "";
         }
         f.test = null;
+        f.pdList = null;
+        if (f.pd) { f.pdPicks = []; f.pdMode = "all"; f.pdFind = ""; f.pd.exclude = []; }
         renderModal();
     };
 
@@ -808,6 +882,8 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     window.invTestConnection = async function () {
         const body = Object.assign(formBody(), { asset_id: inv.form.id });
         if (!body.name) body.name = "connection test";
+        const f = inv.form;
+        f.testSig = f.pd ? pdSig(f) : "";
         inv.form.test = { ok: null, message: "Connecting…" };
         renderModal();
         try {
@@ -816,11 +892,17 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
             inv.form.test = { ok: d.ok, message: d.message, step: d.step, fix: d.fix, steps: d.steps, warn: !!d.warn };
         } catch (e) { inv.form.test = { ok: false, message: String(e) }; }
         renderModal();
+        if (f.pd && inv.form === f && pdTested(f)) {
+            document.getElementById("inv-pd-box").scrollIntoView({ block: "start", behavior: "smooth" });
+            pdLoadList(f);
+        }
     };
 
     window.invSaveAsset = async function () {
         const body = formBody();
         const f = inv.form;
+        const why = f.pd ? pdBlock(f) : "";
+        if (why) { f.error = why; renderModal(); return; }
         const res = f.id ? await api(`/assets/${f.id}`, jsonOpts("PUT", body)) : await api("/assets", jsonOpts("POST", body));
         if (!res.ok) { f.error = await readError(res); renderModal(); return; }
         const scope = f.scope;
@@ -829,12 +911,244 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         if (scope === "org") loadAdmin(); else await refresh();
         if (typeof showToast === "function") {
             showToast(scope === "org" ? "Asset saved. Auditors now see it in every PQC session's Real-time Inventory."
-                : "Asset saved. Discover it to pull its records.", "success");
+                : (isDpdp() ? "Asset saved. Press Discover to look for personal data in it." : "Asset saved. Discover it to pull its records."), "success");
         }
     };
 
     window.invCloseModal = function () { inv.form = null; inv.imp = null; inv.cbom = null; renderModal(); };
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (inv.form || inv.imp || inv.cbom)) invCloseModal(); });
+
+    // ── DPDP: which personal data, where, how much ────────────────────────────
+    async function loadPdMeta() {
+        if (inv.pdMeta) return inv.pdMeta;
+        try {
+            const res = await authFetch(`${API_BASE}/privacy/discovery/kinds`);
+            if (res.ok) { inv.pdMeta = await res.json(); if (isDpdp()) render(); }
+        } catch (e) { /* the form says the list is missing */ }
+        return inv.pdMeta;
+    }
+    function pdLabels(keys) {
+        const by = {};
+        ((inv.pdMeta || {}).types || []).forEach(t => { by[t.key] = t.label; });
+        return (keys || []).map(k => by[k] || k);
+    }
+    function pdPill(a) {
+        const all = ((inv.pdMeta || {}).types || []).length;
+        const names = a.pd_filter ? pdLabels(a.pd_filter.types) : [];
+        const txt = !names.length || (all && names.length >= all) ? "all personal data"
+            : (names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2} more`);
+        const inc = (a.pd_filter || {}).include || [];
+        return `<span class="inv-pill inv-pd-pill" title="${esc(names.join(", ") + (inc.length ? " | in: " + inc.join(", ") : ""))}">Looks for: ${esc(txt)}${inc.length ? ` · in ${esc(inc.length === 1 ? inc[0] : `${inc.length} selected`)}` : ""}</span>`;
+    }
+    const PD_STATE = { "Not met": "VULNERABLE", "Partly met": "WEAK", "Needs review": "WEAK", "Met": "SAFE" };
+    function pdControls(list) {
+        if (!list || !list.length) return "";
+        return `<div id="inv-pd-controls" style="display:flex;flex-direction:column;gap:5px;"><span class="inv-h">What this tells about the DPDP controls</span>
+            ${list.map(c => `<div style="font-size:.72rem;"><span class="inv-st ${PD_STATE[c.state] || "INFO"}">${esc(c.state)}</span> <b>${esc(c.control)} ${esc(c.title)}</b> <span class="inv-muted">${esc(c.summary)}</span></div>`).join("")}</div>`;
+    }
+    // The filter opens once Test connection has passed: the test signs in and the list of
+    // table names is read, no record. inv.form holds all of it (pd.types, pdMode, pdPicks);
+    // only the "More options" boxes are read back from the page (readPd).
+    const PD_SHOWN = 200;
+    const pdSwitch = (state, attrs, label) => `<button type="button" role="switch" class="inv-switch ${state === "off" ? "" : "on"} ${state === "part" ? "part" : ""}" aria-checked="${state === "part" ? "mixed" : state === "on"}" aria-label="${esc(label)}" ${attrs}><span></span></button>`;
+    const pdUnit = (f) => f.source === "linux_server" ? ["folder", "folders"] : (f.source === "mongodb" ? ["collection", "collections"] : ["table", "tables"]);
+    const pdItems = (f) => (f.pdList && f.pdList.items) || [];
+    function pdCats() {
+        const cats = {};
+        ((inv.pdMeta || {}).types || []).forEach(t => { (cats[t.category || "Other"] = cats[t.category || "Other"] || []).push(t); });
+        return Object.entries(cats);
+    }
+    // As the scan matches a name (privacy/discovery/sources.py, Filter.wanted).
+    function pdHit(name, pattern) {
+        const n = name.toLowerCase(), p = pattern.toLowerCase();
+        if (n === p) return true;
+        const re = new RegExp("^" + p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$");
+        return re.test(n) || re.test(n.split(".").pop()) || n.startsWith(p.replace(/[/*]+$/, "") + "/") || (p.endsWith("/*") && n === p.slice(0, -2));
+    }
+    function pdWanted(f) {
+        const leave = f.pd.exclude || [];
+        return pdItems(f).filter(i => (f.pdMode === "all" || f.pdPicks.some(p => pdHit(i.name, p))) && !leave.some(p => pdHit(i.name, p)));
+    }
+    // What the connection is: change any of it and the test no longer speaks for it.
+    function pdSig(f) {
+        return JSON.stringify([f.source, f.host, String(f.port || ""), f.database, f.username, f.path, f.url, f.secret || "", f.details || {}].map(x => x || ""));
+    }
+    const pdTested = (f) => !!(f.test && f.test.ok === true && f.testSig === pdSig(f));
+    // Why it cannot be saved yet, or "". An asset already saved keeps its filter while its connection is unchanged.
+    function pdBlock(f) {
+        if (!pdTested(f)) return f.id && f.savedSig === pdSig(f) ? "" : "Test the connection first: the filter opens when it passes.";
+        if (((inv.pdMeta || {}).types || []).length && !(f.pd.types || []).length) return "Turn on at least one kind of personal data.";
+        const [one, many] = pdUnit(f);
+        if (f.pdMode === "some" && !f.pdPicks.length) return `Pick at least one ${one}, or choose All ${many}.`;
+        if (f.pdList && f.pdList.items && f.pdList.items.length && !pdWanted(f).length) return `Your choice leaves no ${one} to read.`;
+        return "";
+    }
+    function pdSummary(f) {
+        const why = pdBlock(f);
+        if (why) return `<span style="color:#d97706;">${esc(why)}</span>`;
+        const [one, many] = pdUnit(f), all = pdItems(f).length, n = (f.pd.types || []).length;
+        const where = !all ? (f.pdMode === "all" ? `all ${many}` : `the ${many} you named`)
+            : `${pdWanted(f).length.toLocaleString()} of ${plural(all.toLocaleString(), one, many).replace(/^1 .*/, `1 ${one}`)}`;
+        return `Will look for <b>${plural(n, "data type", "data types")}</b> in <b>${esc(where)}</b>. Nothing is read until you save and discover.`;
+    }
+    function pdTypesHtml(f) {
+        const on = new Set(f.pd.types || []);
+        return pdCats().map(([c, ts]) => {
+            const n = ts.filter(t => on.has(t.key)).length, open = (f.pdOpen || []).includes(c);
+            return `<div class="inv-pd-cat" data-cat="${esc(c)}"><div class="inv-pd-row">
+                ${pdSwitch(!n ? "off" : (n === ts.length ? "on" : "part"), `data-pd="cat" data-v="${esc(c)}"`, `${c}: all on or off`)}
+                <button type="button" class="inv-pd-open" data-pd="open" data-v="${esc(c)}" aria-expanded="${open}"><b>${esc(c)}</b><span class="inv-muted">${n} of ${ts.length} on</span><span aria-hidden="true">${open ? "▴" : "▾"}</span></button></div>
+                ${open ? `<div class="inv-pd-chips">${ts.map(t => `<button type="button" class="inv-pd-chip ${on.has(t.key) ? "on" : ""}" data-pd="type" data-v="${esc(t.key)}" aria-pressed="${on.has(t.key)}">${on.has(t.key) ? "✓ " : ""}${esc(t.label)}</button>`).join("")}</div>` : ""}</div>`;
+        }).join("");
+    }
+    function pdTagsHtml(f) {
+        const items = pdItems(f);
+        return f.pdPicks.map(p => {
+            const gone = items.length && !items.some(i => pdHit(i.name, p));
+            return `<span class="inv-pd-tag ${gone ? "gone" : ""}" title="${gone ? "Not found in this asset" : ""}">${esc(p)}${gone ? " (not found)" : ""}<button type="button" data-pd="drop" data-v="${esc(p)}" aria-label="Remove ${esc(p)}">✕</button></span>`;
+        }).join("");
+    }
+    function pdMatches(f) {
+        const q = (f.pdFind || "").trim().toLowerCase();
+        return pdItems(f).filter(i => !q || (/[*?]/.test(q) ? pdHit(i.name, q) : i.name.toLowerCase().includes(q)));
+    }
+    function pdListHtml(f) {
+        const l = f.pdList, [one, many] = pdUnit(f);
+        if (!l || l.loading) return `<div class="inv-muted">Reading the list of ${many}…</div>`;
+        if (l.error) return `<div class="inv-warn">${esc(l.error)} <button type="button" class="inv-link" data-pd="relist">Try again</button></div>`;
+        const got = pdMatches(f), q = (f.pdFind || "").trim();
+        const free = got.filter(i => i.readable !== false && !f.pdPicks.some(p => pdHit(i.name, p))).length;
+        return `<div class="inv-pd-bar"><span class="inv-muted">${got.length > PD_SHOWN ? `First ${PD_SHOWN} of ${got.length.toLocaleString()} shown: type to narrow` : plural(got.length, one, many)}${l.total > l.items.length ? ` (the first ${l.items.length.toLocaleString()} of ${l.total.toLocaleString()} are listed)` : ""}</span>
+              ${q && free ? `<button type="button" class="inv-link" data-pd="found">Turn on ${free === 1 ? "this 1" : `these ${free.toLocaleString()}`}</button>` : ""}
+              ${f.pdPicks.length ? `<button type="button" class="inv-link" data-pd="clear">Clear all</button>` : ""}</div>
+            <div id="inv-pd-items">${got.slice(0, PD_SHOWN).map(i => {
+                const on = f.pdPicks.some(p => pdHit(i.name, p)), no = i.readable === false;
+                const rows = i.rows === null || i.rows === undefined ? "" : (f.source === "linux_server" ? plural(Number(i.rows).toLocaleString(), "file", "files").replace(/^1 .*/, "1 file") : `about ${Number(i.rows).toLocaleString()} rows`);
+                return `<div class="inv-pd-item ${on ? "on" : ""}">${pdSwitch(on ? "on" : "off", `data-pd="item" data-v="${esc(i.name)}" ${no && !on ? "disabled" : ""}`, i.name)}<span class="n">${esc(i.name)}</span><span class="inv-muted">${no ? "this login may not read it" : rows}</span></div>`;
+            }).join("") || `<div class="inv-muted" style="padding:8px;">${q ? "Nothing matches." : "Nothing found."}</div>`}</div>`;
+    }
+    function pdFields(f) {
+        const [one, many] = pdUnit(f), files = f.source === "linux_server", types = (inv.pdMeta || {}).types || [];
+        const txt = (id, label, v, ph) => `<label>${label}<input type="text" id="${id}" value="${esc(v)}" placeholder="${esc(ph)}"></label>`;
+        return `<fieldset id="inv-pd-locked"><legend>5 · What to look for</legend>
+              <div class="inv-pd-lock">🔒 <span>${f.id ? `<b>Test the connection</b> to change what it looks for. Now: ${esc(pdLabels(f.pd.types).join(", ") || "all personal data")}, in ${f.pdMode === "all" ? `all ${many}` : esc(f.pdPicks.join(", "))}.`
+                : `<b>Test the connection first.</b> When it passes, choose the data and the ${many} here. The test reads only the names of the ${many}, no records.`}</span></div></fieldset>
+            <fieldset id="inv-pd-box"><legend>5 · What to look for</legend>
+              ${types.length ? "" : `<div class="inv-warn">The list of personal data types could not be loaded. Close this and try again.</div>`}
+              <div class="inv-pd-bar"><span class="inv-h">Personal data</span>
+                <span><button type="button" class="inv-link" id="inv-pd-all" data-pd="types-all">All on</button> · <button type="button" class="inv-link" id="inv-pd-none" data-pd="types-none">All off</button></span></div>
+              <div id="inv-pd-types"></div>
+              <div class="inv-h" style="margin-top:6px;">Where to look</div>
+              <div class="inv-seg" id="inv-pd-mode">
+                <button type="button" data-pd="mode" data-v="all">All ${many}</button><button type="button" data-pd="mode" data-v="some">Only selected ${many}</button></div>
+              <div id="inv-pd-pick"><div id="inv-pd-tags"></div>
+                <input type="text" id="inv-pd-find" aria-label="Search ${many}" value="${esc(f.pdFind || "")}" placeholder="Search ${many}, e.g. ${files ? "kyc" : "cust"}" autocomplete="off">
+                <div id="inv-pd-list"></div></div>
+              <details id="inv-pd-more" ${f.pdMore ? "open" : ""}><summary>More options</summary>
+                <div class="inv-grid2" style="margin-top:8px;">${txt("inv-pd-exclude", `Leave out these ${many}`, (f.pd.exclude || []).join(", "), files ? "e.g. archive/*" : "e.g. *_log")}
+                ${txt("inv-pd-rows", files ? "Rows read per file (sample)" : `Rows read per ${one} (sample)`, f.pd.sample_rows || 1000, "1000")}
+                ${files ? txt("inv-pd-files", "Most files to read", f.pd.max_files || 2000, "2000") : ""}</div>
+                ${files ? `<label style="flex-direction:row;align-items:center;gap:6px;font-weight:500;color:var(--text-main);margin-top:8px;"><input type="checkbox" id="inv-pd-ocr" ${f.pd.ocr ? "checked" : ""}><span>Read images too (slow)</span></label>` : ""}</details>
+              <div id="inv-pd-sum" role="status"></div>
+            </fieldset>`;
+    }
+    // Draws the parts that change, so the search box keeps its cursor and the lists their place.
+    function pdDraw() {
+        const f = inv.form, box = document.getElementById("inv-pd-box");
+        if (!f || !f.pd || !box) return;
+        const open = pdTested(f), $ = (id) => document.getElementById(id);
+        box.style.display = open ? "" : "none";
+        $("inv-pd-locked").style.display = open ? "none" : "";
+        if (open) {
+            const top = $("inv-pd-items") ? $("inv-pd-items").scrollTop : 0;
+            $("inv-pd-types").innerHTML = pdTypesHtml(f);
+            document.querySelectorAll("#inv-pd-mode button").forEach(b => { b.classList.toggle("on", b.dataset.v === f.pdMode); b.setAttribute("aria-pressed", b.dataset.v === f.pdMode); });
+            $("inv-pd-pick").style.display = f.pdMode === "some" ? "" : "none";
+            $("inv-pd-tags").innerHTML = pdTagsHtml(f);
+            $("inv-pd-list").innerHTML = pdListHtml(f);
+            if ($("inv-pd-items")) $("inv-pd-items").scrollTop = top;
+            $("inv-pd-sum").innerHTML = pdSummary(f);
+        }
+        const save = $("inv-f-save"), why = pdBlock(f);
+        if (save) { save.disabled = !!why || !(inv.catalog || []).length; save.title = why; }
+        const msg = $("inv-f-test-msg");
+        if (msg && f.test && f.test.ok === true) msg.style.opacity = open ? "1" : ".4";
+    }
+    function pdClick(e) {
+        const b = e.target.closest("[data-pd]"), f = inv.form;
+        if (!b || !f || !f.pd) return;
+        const what = b.dataset.pd, v = b.dataset.v;
+        const all = ((inv.pdMeta || {}).types || []).map(t => t.key), on = new Set(f.pd.types || []);
+        const keep = (set) => { f.pd.types = all.filter(k => set.has(k)); };
+        readForm();
+        if (what === "types-all") keep(new Set(all));
+        else if (what === "types-none") keep(new Set());
+        else if (what === "type") { on.has(v) ? on.delete(v) : on.add(v); keep(on); }
+        else if (what === "cat") {
+            const keys = (pdCats().find(([c]) => c === v) || [v, []])[1].map(t => t.key), full = keys.every(k => on.has(k));
+            keys.forEach(k => full ? on.delete(k) : on.add(k)); keep(on);
+        } else if (what === "open") f.pdOpen = (f.pdOpen || []).includes(v) ? f.pdOpen.filter(c => c !== v) : (f.pdOpen || []).concat(v);
+        else if (what === "mode") f.pdMode = v;
+        else if (what === "drop") f.pdPicks = f.pdPicks.filter(p => p !== v);
+        else if (what === "clear") f.pdPicks = [];
+        else if (what === "item") {
+            // Turned on by a pattern (kyc_*)? Turning one off keeps the pattern's other matches, by name.
+            const by = f.pdPicks.filter(p => pdHit(v, p));
+            if (!by.length) f.pdPicks = f.pdPicks.concat(v);
+            else {
+                const rest = pdItems(f).map(i => i.name).filter(n => n !== v && by.some(p => pdHit(n, p)));
+                f.pdPicks = f.pdPicks.filter(p => !by.includes(p));
+                rest.forEach(n => { if (!f.pdPicks.some(p => pdHit(n, p))) f.pdPicks.push(n); });
+            }
+        } else if (what === "found") {
+            const q = (f.pdFind || "").trim();
+            if (/[*?]/.test(q)) f.pdPicks = f.pdPicks.concat(q);
+            else pdMatches(f).forEach(i => { if (i.readable !== false && !f.pdPicks.some(p => pdHit(i.name, p))) f.pdPicks.push(i.name); });
+        } else if (what === "relist") { pdLoadList(f); return; }
+        const id = `[data-pd="${what}"]` + (v === undefined ? "" : `[data-v="${CSS.escape(v)}"]`);
+        pdDraw();
+        const again = document.querySelector("#inv-pd-box " + id);
+        if (again) again.focus({ preventScroll: true });
+    }
+    function readPd(f) {
+        const el = (id) => document.getElementById(id);
+        f.pd = Object.assign({}, f.pd, { exclude: el("inv-pd-exclude").value.split(",").map(x => x.trim()).filter(Boolean),
+            sample_rows: el("inv-pd-rows").value.trim() || 1000 });
+        f.pdFind = el("inv-pd-find").value;
+        f.pdMore = el("inv-pd-more").open;
+        if (el("inv-pd-files")) f.pd.max_files = el("inv-pd-files").value.trim() || 2000;
+        if (el("inv-pd-ocr")) f.pd.ocr = el("inv-pd-ocr").checked;
+    }
+    // What is sent: "all" reads every table (the server's own ceiling is 5,000), not the first 500.
+    function pdOut(f) {
+        return Object.assign({}, f.pd, { include: f.pdMode === "some" ? f.pdPicks : [], max_tables: 5000 });
+    }
+    async function pdLoadList(f) {
+        const body = Object.assign(formBody(), { asset_id: f.id });
+        const sig = f.testSig;
+        if (!body.name) body.name = "list";
+        f.pdList = { loading: true, items: [], total: 0 };
+        pdDraw();
+        let got;
+        try {
+            const res = await api("/personal-data/containers", jsonOpts("POST", body));
+            if (res.ok) { const d = await res.json(); got = { items: d.items || [], total: d.total || 0 }; }
+            else got = { error: await readError(res) };
+        } catch (e) { got = { error: "The server did not answer." }; }
+        if (inv.form !== f || f.testSig !== sig) return;
+        f.pdList = got;
+        pdDraw();
+    }
+    window.invPdRetention = async function (v) {
+        const years = Math.max(1, Math.min(50, Number(v) || 5));
+        const res = await authFetch(`${API_BASE}/privacy/discovery/settings`, jsonOpts("PUT", { retention_years: years }));
+        if (!res.ok) { alert(await readError(res)); return; }
+        if (inv.pdMeta) inv.pdMeta.retention_years = years;
+        if (typeof showToast === "function") showToast(`Saved: ${years} years. Discover again to apply it.`, "success");
+    };
+    window.invPdTypes = function () {
+        if (typeof pvOpenDataTypes === "function") pvOpenDataTypes(() => { inv.pdMeta = null; loadPdMeta(); });
+    };
 
     // ── Crypto inventory (CBOM) ──────────────────────────────────────────────
     // One row per algorithm per asset, from the last Run Audit Scan (vapt/pqc_cbom.py);
@@ -922,7 +1236,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
     };
 
     window.invOpenImport = async function (scope) {
-        await loadCatalog();                  // each row's fields and login come from it
+        await loadCatalog(scope);             // each row's fields and login come from it
         inv.form = null;
         inv.imp = { scope: scope === "org" ? "org" : "session", token: "", rows: [], counts: {}, sel: new Set(),
                     upd: new Set(), mfa: false, busy: "", error: "", fixId: null, fileName: "" };
@@ -1162,7 +1476,7 @@ body:not(.light-theme) #inv-time{color-scheme:dark}
         const root = document.getElementById("inv-admin-root");
         if (!root) return;
         injectStyles();
-        await loadCatalog();
+        await loadCatalog("org");
         const res = await api("/assets?scope=org");
         if (!res.ok) { root.innerHTML = `<div class="inv-warn">${esc(await readError(res))}</div>`; return; }
         inv.adminAssets = (await res.json()).assets || [];

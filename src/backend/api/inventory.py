@@ -9,8 +9,8 @@ A token or password is accepted on create/update/test and never returned.
 
 The brief's locks: no asset added or discovered while the session's audit runs
 (409, the same check uploads use); an audit refused while discovery runs is in
-api/audit.py's /start. Discovery is framework-selective: only a PQC session can
-discover (inventory/profiles.py).
+api/audit.py's /start. Discovery is framework-selective: a PQC session reads
+cryptography, a DPDP session personal data (inventory/profiles.py, dpdp.py).
 """
 import json
 import logging
@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from src.backend.api.login import _require_auth
 from src.backend.inventory import catalog as cat
-from src.backend.inventory import asset_types, importer, jobs, secrets
+from src.backend.inventory import asset_types, dpdp, importer, jobs, secrets
 from src.backend.inventory.collectors import CollectorError, for_source
 from src.backend.inventory.collectors.base import failure as collector_failure, passed as collector_steps_passed
 from src.backend.inventory.profiles import profile_for
@@ -81,20 +81,31 @@ def _not_while_audit(session_id: str, action: str):
     _assert_session_not_running(session_id, action)
 
 
-def _visible_assets(db, session_id: Optional[str]) -> List[InventoryAsset]:
+def _profile(report, framework: Optional[str]) -> str:
+    """What this session's discovery reads: the framework picked on the page, else the session's own."""
+    return profile_for(framework or report.framework) or ""
+
+
+def _visible_assets(db, session_id: Optional[str], profile: str = "") -> List[InventoryAsset]:
     q = db.query(InventoryAsset).filter((InventoryAsset.is_deleted == False) | (InventoryAsset.is_deleted.is_(None)))  # noqa: E712
     if session_id:
         q = q.filter((InventoryAsset.scope == "org") | (InventoryAsset.session_id == session_id))
     else:
         q = q.filter(InventoryAsset.scope == "org")
-    return q.order_by(InventoryAsset.scope.desc(), InventoryAsset.id).all()
+    rows = q.order_by(InventoryAsset.scope.desc(), InventoryAsset.id).all()
+    if profile == dpdp.PROFILE:             # only what personal data can be read from, with a login
+        codes = {s.id: s.code for s in db.query(InventorySource).all()}
+        rows = [a for a in rows if a.secret_enc and dpdp.supports(codes.get(a.source_id, ""))]
+    return rows
 
 
 def _details(a) -> Dict[str, str]:
     try:
-        return json.loads(getattr(a, "details_json", None) or "{}") or {}
+        d = json.loads(getattr(a, "details_json", None) or "{}") or {}
     except ValueError:
         return {}
+    d.pop(dpdp.FILTER_KEY, None)            # its own field in the view
+    return d
 
 
 def _location(a, source_code: str) -> str:
@@ -116,6 +127,7 @@ def _asset_view(db, a, sources: dict, cats: dict, discovery: dict, user: dict) -
         "network": bool(src and asset_types.reads_network(src.code)),
         "url": a.url, "branch": a.branch, "host": a.host, "port": a.port, "database": a.database_name,
         "username": a.username, "has_secret": bool(a.secret_enc), "mfa_disabled": bool(a.mfa_disabled),
+        "pd_filter": dpdp.filter_of(getattr(a, "details_json", None)),
         "location": _location(a, src.code if src else ""), "created_by": a.created_by,
         "created_at": _iso(a.created_at), "can_edit": owner_ok, "discovery": discovery,
     }
@@ -131,13 +143,15 @@ def _lookups(db):
 # ── Catalog ───────────────────────────────────────────────────────────────────
 
 @router.get("/catalog")
-def api_catalog(request: Request):
+def api_catalog(request: Request, framework: Optional[str] = None):
     _auth(request)
     db = SessionLocal()
     try:
         with force_master():
-            return {"success": True, "categories": cat.catalog(db),
-                    "frameworks": ["PQC"]}
+            cats = cat.catalog(db)
+            if profile_for(framework or "") == dpdp.PROFILE:
+                cats = dpdp.catalog(cats)
+            return {"success": True, "categories": cats, "frameworks": ["PQC", "DPDP"]}
     finally:
         db.close()
 
@@ -160,6 +174,8 @@ class AssetIn(BaseModel):
     path: Optional[str] = None
     type_label: Optional[str] = None
     details: Optional[Dict[str, Optional[str]]] = None         # vendor, model, version, ... (asset_types)
+    framework: Optional[str] = None                            # the page's; DPDP asks for a login and takes a filter
+    pd_filter: Optional[dict] = None                           # DPDP: which personal data, where, how much
 
 
 def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
@@ -260,7 +276,13 @@ def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
             need(k, v)
             if v:
                 details[k] = v
-    fields["details_json"] = json.dumps(details) if details else None
+    # The DPDP filter stays when another form (PQC's, the import's) saves the asset without one.
+    try:
+        flt = dpdp.clean_filter(body.pd_filter) if body.pd_filter is not None else \
+            dpdp.filter_of(getattr(existing, "details_json", None))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    fields["details_json"] = dpdp.with_filter(json.dumps(details), flt)
 
     # A login is optional: without one, an asset with an address is read from the
     # network. Given, the user ID and its password go together.
@@ -280,11 +302,16 @@ def _validate(db, body: AssetIn, existing=None, for_test: bool = False):
     elif asset_types.needs_mfa_tick(src.code, has_secret) and not body.mfa_disabled and not for_test:
         raise HTTPException(status_code=400, detail="Use a service account with MFA disabled (tick the box): "
                                                     "discovery runs unattended and cannot answer an MFA prompt.")
+    if profile_for(body.framework or "") == dpdp.PROFILE:
+        need_more = dpdp.missing(src.code, fields, has_secret)
+        if need_more:
+            raise HTTPException(status_code=400, detail=need_more)
     return src, fields
 
 
 @router.get("/assets")
-def api_list_assets(request: Request, session_id: Optional[str] = None, scope: Optional[str] = None):
+def api_list_assets(request: Request, session_id: Optional[str] = None, scope: Optional[str] = None,
+                    framework: Optional[str] = None):
     user = _auth(request)
     db = SessionLocal()
     try:
@@ -299,14 +326,15 @@ def api_list_assets(request: Request, session_id: Optional[str] = None, scope: O
                     _asset_view(db, a, sources, cats, jobs.discovery_view(latest.get(a.id), None), user)
                     for a in assets]}
             report = _session_report(db, session_id, user)
-            assets = _visible_assets(db, session_id)
-            latest = jobs.latest_discoveries(db, session_id, [a.id for a in assets])
+            profile = _profile(report, framework)
+            assets = _visible_assets(db, session_id, profile)
+            latest = jobs.latest_discoveries(db, session_id, [a.id for a in assets], profile)
             attached = jobs.active_evidence_ids(db, latest.values())
             live = jobs.progress_of(session_id)
             sch = db.query(InventorySchedule).filter(InventorySchedule.session_id == session_id).first()
             return {
                 "success": True,
-                "framework_supported": bool(profile_for(report.framework)),
+                "framework_supported": bool(profile),
                 "assets": [_asset_view(db, a, sources, cats,
                                        jobs.discovery_view(latest.get(a.id), live.get(a.id), attached), user)
                            for a in assets],
@@ -425,7 +453,7 @@ def api_update_asset(asset_id: int, body: AssetIn, request: Request):
             a.updated_at = _now()
             db.commit()
             sources, cats = _lookups(db)
-            latest = jobs.latest_discoveries(db, a.session_id, [a.id])
+            latest = jobs.latest_discoveries(db, a.session_id, [a.id], profile_for(body.framework or "") or "PQC")
             return {"success": True, "asset": _asset_view(db, a, sources, cats,
                                                           jobs.discovery_view(latest.get(a.id), None), user)}
     finally:
@@ -507,7 +535,8 @@ def api_test_connection(body: TestIn, request: Request):
             elif body.session_id:
                 _session_report(db, body.session_id, user)
             src, fields = _validate(db, body, existing=existing, for_test=True)
-            if for_source(src.code) is None:
+            personal = profile_for(body.framework or "") == dpdp.PROFILE
+            if not personal and for_source(src.code) is None:
                 return {"success": True, "ok": None, "reader": False, "message": _NO_READER.format(src.label)}
             if existing is not None:
                 _refuse_retarget(existing, fields, body.secret)
@@ -516,7 +545,7 @@ def api_test_connection(body: TestIn, request: Request):
         raise HTTPException(status_code=400, detail=str(exc))
     finally:
         db.close()
-    collector = for_source(src.code)
+    collector = dpdp if personal else for_source(src.code)
     asset = _reader_asset(src, fields, body.asset_id or 0)
     try:
         return {"success": True, "ok": True, **_test_view(collector.test_connection(asset, secret))}
@@ -524,6 +553,36 @@ def api_test_connection(body: TestIn, request: Request):
         return {"success": True, **collector_failure(exc)}
     except Exception as exc:
         return {"success": True, "ok": False, "message": f"The test failed: {type(exc).__name__}: {str(exc)[:200]}"}
+
+
+@router.post("/personal-data/containers")
+def api_personal_data_containers(body: TestIn, request: Request):
+    """What a DPDP asset holds (tables, collections, folders), so its filter can be set before the discovery."""
+    user = _auth(request)
+    body.framework = dpdp.PROFILE
+    db = SessionLocal()
+    try:
+        with force_master():
+            existing = None
+            if body.asset_id:
+                existing = _own_asset(db, body.asset_id, user, body.session_id)
+            else:
+                _session_report(db, body.session_id or "", user)
+            src, fields = _validate(db, body, existing=existing, for_test=True)
+            if existing is not None:
+                _refuse_retarget(existing, fields, body.secret)
+            secret = body.secret or (secrets.decrypt(existing.secret_enc) if existing is not None and existing.secret_enc else "")
+    except secrets.SecretUnreadable as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        db.close()
+    try:
+        items = dpdp.containers(_reader_asset(src, fields, body.asset_id or 0), secret)
+    except CollectorError as exc:
+        raise HTTPException(status_code=400, detail=str(exc) + (f" {exc.fix}" if exc.fix else ""))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not list it: {type(exc).__name__}: {str(exc)[:200]}")
+    return {"success": True, "items": items[:5000], "total": len(items)}
 
 
 # ── Discovery ─────────────────────────────────────────────────────────────────
@@ -544,13 +603,15 @@ def api_discover(body: DiscoverIn, request: Request):
             framework = body.current_framework or report.framework
             if not profile_for(framework):
                 raise HTTPException(status_code=400, detail=(
-                    "Real-time inventory pulls what the selected framework needs, and only PQC has a "
-                    "discovery profile so far. Select PQC, or upload evidence files for this framework."))
+                    "Real-time inventory pulls what the selected framework needs, and only PQC and DPDP have a "
+                    "discovery profile so far. Select one of them, or upload evidence files for this framework."))
             _not_while_audit(body.session_id, "discover assets")
             sources, _cats = _lookups(db)
-            assets = _visible_assets(db, body.session_id)
+            profile = profile_for(framework)
+            assets = _visible_assets(db, body.session_id, profile)
             visible = {a.id for a in assets}
-            readable = {a.id for a in assets if a.source_id in sources and for_source(sources[a.source_id].code)}
+            readable = visible if profile == dpdp.PROFILE else \
+                {a.id for a in assets if a.source_id in sources and for_source(sources[a.source_id].code)}
             wanted = [i for i in (body.asset_ids if body.asset_ids is not None else sorted(visible)) if i in visible]
             if not wanted:
                 raise HTTPException(status_code=400, detail="No asset to discover. Add an asset first.")
@@ -571,14 +632,14 @@ def api_discover(body: DiscoverIn, request: Request):
 
 
 @router.get("/status")
-def api_status(session_id: str, request: Request):
+def api_status(session_id: str, request: Request, framework: Optional[str] = None):
     user = _auth(request)
     db = SessionLocal()
     try:
         with force_master():
-            _session_report(db, session_id, user)
-            assets = _visible_assets(db, session_id)
-            latest = jobs.latest_discoveries(db, session_id, [a.id for a in assets])
+            profile = _profile(_session_report(db, session_id, user), framework)
+            assets = _visible_assets(db, session_id, profile)
+            latest = jobs.latest_discoveries(db, session_id, [a.id for a in assets], profile)
             attached = jobs.active_evidence_ids(db, latest.values())
             live = jobs.progress_of(session_id)
             views = {a.id: jobs.discovery_view(latest.get(a.id), live.get(a.id), attached) for a in assets}
@@ -591,23 +652,27 @@ def api_status(session_id: str, request: Request):
 
 
 @router.get("/records")
-def api_records(session_id: str, asset_id: int, request: Request):
+def api_records(session_id: str, asset_id: int, request: Request, framework: Optional[str] = None):
     user = _auth(request)
     db = SessionLocal()
     try:
         with force_master():
-            _session_report(db, session_id, user)
+            profile = _profile(_session_report(db, session_id, user), framework)
             a = db.query(InventoryAsset).filter(InventoryAsset.id == asset_id).first()
             if a is None or (a.scope == "session" and a.session_id != session_id):
                 raise HTTPException(status_code=404, detail="Asset not found.")
             d = (db.query(InventoryDiscovery).filter(InventoryDiscovery.session_id == session_id,
-                                                     InventoryDiscovery.asset_id == asset_id,
+                                                     InventoryDiscovery.asset_id == asset_id, jobs._of(profile),
                                                      InventoryDiscovery.status == "done")
                  .order_by(InventoryDiscovery.id.desc()).first())
             if d is None:
                 return {"success": True, "asset": a.name, "records": [], "discovered_at": None}
             summary = json.loads(d.summary_json or "{}")
             records = json.loads(d.records_json or "[]")
+            if profile == dpdp.PROFILE:
+                return {"success": True, "asset": a.name, "records": records, "discovered_at": _iso(d.finished_at),
+                        "notes": summary.get("notes", []), "meta": summary.get("meta", {}),
+                        "controls": summary.get("controls", [])}
             from src.backend.vapt.pqc_readiness import readiness
             return {"success": True, "asset": a.name, "records": records,
                     "discovered_at": _iso(d.finished_at), "notes": summary.get("notes", []),
@@ -680,6 +745,7 @@ class ScheduleIn(BaseModel):
     weekday: int = Field(0, ge=0, le=6)
     time: str = "02:00"
     tz_offset: int = Field(0, ge=-14 * 60, le=14 * 60)
+    current_framework: Optional[str] = None
 
 
 @router.put("/schedule")
@@ -692,7 +758,13 @@ def api_set_schedule(body: ScheduleIn, request: Request):
     db = SessionLocal()
     try:
         with force_master():
-            _session_report(db, body.session_id, user)
+            report = _session_report(db, body.session_id, user)
+            # The schedule reads the session's framework, which only an audit start updates:
+            # a DPDP session scheduled before its first audit would never run.
+            page = profile_for(body.current_framework or "")
+            own = profile_for(report.framework)
+            if body.mode == "schedule" and page and page != own and dpdp.PROFILE in (page, own):
+                report.framework = body.current_framework
             sch = db.query(InventorySchedule).filter(InventorySchedule.session_id == body.session_id).first()
             if sch is None:
                 sch = InventorySchedule(session_id=body.session_id)
@@ -1126,5 +1198,6 @@ def realtime_evidence(db, report_id: int, session_id: str) -> dict:
         for ev_id in json.loads(d.evidence_ids or "[]"):
             out[ev_id] = {"asset_id": a.id, "asset": a.name, "source": src.label if src else "",
                           "records": summary.get("records", 0), "vulnerable": summary.get("vulnerable", 0),
-                          "weak": summary.get("weak", 0), "discovered_at": _iso(d.finished_at)}
+                          "weak": summary.get("weak", 0), "profile": d.framework or "PQC",
+                          "discovered_at": _iso(d.finished_at)}
     return out

@@ -37,6 +37,9 @@ _TS_HINTS = ("created", "createdat", "createdon", "creationdate", "inserted", "i
              "registered", "registeredon", "accountopened", "txndate", "transactiondate", "date")
 
 
+TOP_FOLDER = "(top folder)"
+
+
 @dataclass
 class Filter:
     types: List[str] = field(default_factory=lambda: list(det.BUILTIN_KEYS))
@@ -70,6 +73,11 @@ class Filter:
         short = low.split(".")[-1]
         def hit(p):
             p = p.lower()
+            if p == TOP_FOLDER:                 # the files that lie in no sub-folder, as the list calls them
+                return "/" not in low
+            if low == p:
+                return True
+            p = p.replace("[", "[[]")           # a name's own bracket: only * and ? are wildcards here
             return fnmatch.fnmatch(low, p) or fnmatch.fnmatch(short, p) or low.startswith(p.rstrip("/*") + "/")
         if self.include and not any(hit(p) for p in self.include):
             return False
@@ -787,7 +795,7 @@ def _fs_containers(src, secret) -> List[dict]:
     try:
         folders: Dict[str, int] = {}
         for i, (rel, _size, _m, _mode) in enumerate(fs.walk()):
-            top = rel.split("/")[0] if "/" in rel else "(top folder)"
+            top = rel.split("/")[0] if "/" in rel else TOP_FOLDER
             folders[top] = folders.get(top, 0) + 1
             if i >= 20000:
                 break

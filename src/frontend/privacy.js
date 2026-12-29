@@ -320,6 +320,9 @@ ${inp}{width:auto;background-color:rgba(15,23,42,.55);border:1px solid var(--bor
         await render();
     }
     window.pvOpen = open;
+    // The organisation's own personal data types, opened from the evidence card's Real-time
+    // Inventory (inventory.js) while the Privacy tab is hidden.
+    window.pvOpenDataTypes = (saved) => { injectStyle(); pv.onTypesSaved = saved || null; run(() => A.pdTypes()); };
 
     function parentView() {
         if (pv.view === "assessment") return pv.staff ? (pv.current && pv.current.kind === "dpia" ? "dpia" : "dashboard") : "mine";
@@ -1899,6 +1902,7 @@ ${inp}{width:auto;background-color:rgba(15,23,42,.55);border:1px solid var(--bor
         pv.pdMeta = null;
         closeModal();
         toast("Personal data types saved");
-        if (pv.view === "discovery") renderView();
+        if (pv.onTypesSaved) pv.onTypesSaved();
+        else if (pv.view === "discovery") renderView();
     };
 })();

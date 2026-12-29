@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 from src.backend.jobs.running import _bg_lock, _bg_running
+from src.backend.inventory import dpdp
 from src.backend.inventory import records as rec
 from src.backend.inventory import secrets
 from src.backend.inventory.collectors import CollectorError, for_source
@@ -96,8 +97,8 @@ def start(session_id: str, report_id: int, asset_ids: List[int], framework: str,
     from src.database.db import SessionLocal, force_master, InventoryDiscovery
     profile = profile_for(framework)
     if not profile:
-        raise ValueError("Real-time inventory pulls what the PQC framework needs; this session's framework "
-                         "has no discovery profile.")
+        raise ValueError("Real-time inventory works for PQC and DPDP; this session's framework has no "
+                         "discovery profile.")
     started, skipped = [], []
     with _bg_lock:
         if audit_running_locked(session_id):
@@ -168,12 +169,12 @@ def _write_evidence(db, report_id: int, filename: str, text: str) -> int:
     return row.id
 
 
-def _retire_old_evidence(db, session_id: str, asset_id: int, keep: List[int]) -> None:
+def _retire_old_evidence(db, session_id: str, asset_id: int, keep: List[int], profile: str = "PQC") -> None:
     """Evidence an earlier discovery of this asset wrote that this one did not: no longer on the asset."""
     from src.database.db import EvidenceFile, InventoryDiscovery
     old_ids = set()
     for d in db.query(InventoryDiscovery).filter(InventoryDiscovery.session_id == session_id,
-                                                 InventoryDiscovery.asset_id == asset_id,
+                                                 InventoryDiscovery.asset_id == asset_id, _of(profile),
                                                  InventoryDiscovery.status == "done").all():
         old_ids.update(json.loads(d.evidence_ids or "[]"))
     stale = old_ids - set(keep)
@@ -209,28 +210,35 @@ def _run_one(session_id: str, report_id: int, asset_id: int, discovery_id: int, 
     try:
         asset, src_code, src_label, secret_enc = _load(session_id, asset_id)
         name = asset["name"]
-        collector = for_source(src_code)
-        if collector is None:
+        collector = None if profile == dpdp.PROFILE else for_source(src_code)
+        if collector is None and profile != dpdp.PROFILE:
             raise CollectorError(f"{src_label} cannot be discovered yet.")
         # No database transaction is open while the asset is read: a large
         # repository takes minutes, and an open transaction would hold its
         # snapshot (and a pooled connection) all that time.
-        result = collector.collect(asset, secrets.decrypt(secret_enc) if secret_enc else "", profile,
-                                   lambda pct, step: _set_progress(session_id, asset_id, pct, step))
-        _set_progress(session_id, asset_id, 95, "Classifying the records")
-        docs = [(doc, rec.doc_text(doc), rec.records_for(doc)) for doc in result.docs]
+        secret = secrets.decrypt(secret_enc) if secret_enc else ""
+        say = lambda pct, step: _set_progress(session_id, asset_id, pct, step)          # noqa: E731
+        if profile == dpdp.PROFILE:
+            got = dpdp.collect(asset, secret, say)
+            docs = [(got["filename"], got["text"], got["records"])]
+            summary_extra = got["summary"]
+        else:
+            result = collector.collect(asset, secret, profile, say)
+            _set_progress(session_id, asset_id, 95, "Classifying the records")
+            docs = [(doc.filename, rec.doc_text(doc), rec.records_for(doc)) for doc in result.docs]
         db = SessionLocal()
         try:
             with force_master():
-                for doc, text, doc_records in docs:
-                    evidence_ids.append(_write_evidence(db, report_id, doc.filename, text))
+                for filename, text, doc_records in docs:
+                    evidence_ids.append(_write_evidence(db, report_id, filename, text))
                     records.extend(doc_records)
-                _retire_old_evidence(db, session_id, asset_id, evidence_ids)
+                _retire_old_evidence(db, session_id, asset_id, evidence_ids, profile)
         finally:
             db.close()
         records = records[:rec.MAX_RECORDS]
-        summary_extra = {"notes": result.notes, "meta": result.meta, "files": len(evidence_ids),
-                         "readiness": readiness(records)}
+        if profile != dpdp.PROFILE:
+            summary_extra = {"notes": result.notes, "meta": result.meta, "readiness": readiness(records)}
+        summary_extra["files"] = len(evidence_ids)
         status = "done"
     except (CollectorError, secrets.SecretUnreadable) as exc:
         error = str(exc) + (f" Fix: {exc.fix}" if getattr(exc, "fix", None) else "")
@@ -255,11 +263,11 @@ def _run_one(session_id: str, report_id: int, asset_id: int, discovery_id: int, 
                     # A daily schedule must not grow this table for ever: the page
                     # reads only the newest, and older runs' files were retired.
                     keep = [r[0] for r in db.query(InventoryDiscovery.id).filter(
-                        InventoryDiscovery.session_id == session_id, InventoryDiscovery.asset_id == asset_id
-                    ).order_by(InventoryDiscovery.id.desc()).limit(KEEP_RUNS).all()]
+                        InventoryDiscovery.session_id == session_id, InventoryDiscovery.asset_id == asset_id,
+                        _of(profile)).order_by(InventoryDiscovery.id.desc()).limit(KEEP_RUNS).all()]
                     db.query(InventoryDiscovery).filter(
                         InventoryDiscovery.session_id == session_id, InventoryDiscovery.asset_id == asset_id,
-                        InventoryDiscovery.id.notin_(keep)).delete(synchronize_session=False)
+                        _of(profile), InventoryDiscovery.id.notin_(keep)).delete(synchronize_session=False)
                     db.commit()
         except Exception:
             db.rollback()
@@ -273,10 +281,12 @@ def _run_one(session_id: str, report_id: int, asset_id: int, discovery_id: int, 
                     del _active[session_id]
     try:
         if status == "done":
-            s = rec.summary(records)
+            s = {**rec.summary(records), **summary_extra}
+            said = (f"{s['records']} places with personal data ({s['vulnerable']} sensitive in clear text)"
+                    if profile == dpdp.PROFILE else
+                    f"{s['records']} records ({s['vulnerable']} vulnerable, {s['weak']} weak)")
             log_system_event("INVENTORY_DISCOVERY", "INFO",
-                             f"Discovered '{name}': {s['records']} records ({s['vulnerable']} vulnerable, "
-                             f"{s['weak']} weak), {len(evidence_ids)} evidence file(s)", session_id=session_id)
+                             f"Discovered '{name}': {said}, {len(evidence_ids)} evidence file(s)", session_id=session_id)
         else:
             log_system_event("INVENTORY_DISCOVERY_FAILED", "WARNING", f"Discovery of '{name}' failed: {error}",
                              session_id=session_id)
@@ -286,10 +296,19 @@ def _run_one(session_id: str, report_id: int, asset_id: int, discovery_id: int, 
 
 # ── What the page shows ───────────────────────────────────────────────────────
 
-def latest_discoveries(db, session_id: Optional[str], asset_ids: List[int]) -> Dict[int, object]:
+def _of(profile: str):
+    """Discoveries of one profile: what was read for DPDP is not what a PQC session shows, nor the reverse."""
+    from sqlalchemy import or_
+    from src.database.db import InventoryDiscovery as D
+    if profile == dpdp.PROFILE:
+        return D.framework == dpdp.PROFILE
+    return or_(D.framework.is_(None), D.framework != dpdp.PROFILE)
+
+
+def latest_discoveries(db, session_id: Optional[str], asset_ids: List[int], profile: str = "PQC") -> Dict[int, object]:
     """The newest discovery of each asset (in this session, or in any session when None)."""
     from src.database.db import InventoryDiscovery
-    q = db.query(InventoryDiscovery).filter(InventoryDiscovery.asset_id.in_(asset_ids or [-1]))
+    q = db.query(InventoryDiscovery).filter(InventoryDiscovery.asset_id.in_(asset_ids or [-1]), _of(profile))
     if session_id:
         q = q.filter(InventoryDiscovery.session_id == session_id)
     out: Dict[int, object] = {}
@@ -335,12 +354,13 @@ def discovery_view(d, live: Optional[dict], attached: Optional[set] = None) -> d
         if written and not any(i in attached for i in written):
             return {"status": "removed", "finished_at": d.finished_at.isoformat() + "Z" if d.finished_at else None}
     ready = summary.get("readiness")
-    if status == "done" and not ready:                      # discovered before readiness was kept
+    if status == "done" and not ready and summary.get("profile") != dpdp.PROFILE:                      # discovered before readiness was kept
         ready = readiness(json.loads(d.records_json or "[]"))
     return {"status": status, "progress": d.progress or 0, "error": error, "readiness": ready,
             "finished_at": d.finished_at.isoformat() + "Z" if d.finished_at else None,
             "records": summary.get("records", 0), "vulnerable": summary.get("vulnerable", 0),
             "weak": summary.get("weak", 0), "safe": summary.get("safe", 0), "info": summary.get("info", 0),
+            "controls": summary.get("controls", []),
             "notes": summary.get("notes", []), "meta": summary.get("meta", {}), "discovery_id": d.id}
 
 
@@ -369,13 +389,15 @@ def next_run(frequency: str, weekday: int, time_hhmm: str, tz_offset: int, after
     return cand - off
 
 
-def session_asset_ids(db, session_id: str) -> List[int]:
+def session_asset_ids(db, session_id: str, profile: str = "PQC") -> List[int]:
     """The session's assets a reader can discover: one kept only as inventory has none to run."""
     from src.database.db import InventoryAsset, InventorySource
     rows = db.query(InventoryAsset).filter(
         (InventoryAsset.is_deleted == False) | (InventoryAsset.is_deleted.is_(None)),  # noqa: E712
         ((InventoryAsset.scope == "org") | (InventoryAsset.session_id == session_id))).all()
     codes = {s.id: s.code for s in db.query(InventorySource).all()}
+    if profile == dpdp.PROFILE:
+        return [r.id for r in rows if dpdp.supports(codes.get(r.source_id, "")) and r.secret_enc]
     return [r.id for r in rows if for_source(codes.get(r.source_id, "")) is not None]
 
 
@@ -405,7 +427,7 @@ def scheduler_tick() -> List[str]:
                 if not claimed or report is None or report.status == "Archived" \
                         or not profile_for(report.framework):
                     continue
-                ids = session_asset_ids(db, sch.session_id)
+                ids = session_asset_ids(db, sch.session_id, profile_for(report.framework))
                 if ids:
                     try:
                         start(sch.session_id, report.id, ids, report.framework, "schedule")

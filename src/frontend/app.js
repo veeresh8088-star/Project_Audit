@@ -470,6 +470,10 @@ async function initializeDashboard(user) {
     }
 }
 
+// The Privacy tab (assessments, DPIA, notices, registers) is hidden: the owner, 2026-12-29,
+// wants DPDP on the evidence card as PQC is. Its code, data and API stay; true shows it again.
+const SHOW_PRIVACY_TAB = false;
+
 function setupTabs(role) {
     const tabsBar = document.getElementById("tabs-bar");
     if (!tabsBar) return;
@@ -506,6 +510,8 @@ function setupTabs(role) {
             { id: "tab-privacy", label: "Privacy (DPDP)" }
         ];
     }
+
+    if (!SHOW_PRIVACY_TAB) tabs = tabs.filter(t => t.id !== "tab-privacy");
 
     tabs.forEach((tab, index) => {
         const btn = document.createElement("button");

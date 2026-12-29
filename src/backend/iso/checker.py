@@ -118,6 +118,9 @@ def _kw(word: str, text: str) -> bool:
     return re.search(r'\b' + re.escape(word.rstrip(':')) + r'\b', text) is not None
 
 
+_PERSONAL_DATA_REPORT = re.compile(r"realtime_a\d+_.*personal-data\.txt")
+
+
 def classify_content_and_modality(content: str, filename: str = "", metadata: dict = None) -> dict:
     """
     Classifies content into fine-grained 16 semantic categories and separates artifact modality.
@@ -140,6 +143,12 @@ def classify_content_and_modality(content: str, filename: str = "", metadata: di
         modality = "SPREADSHEET"
     elif fn.endswith((".pdf", ".docx", ".pptx", ".doc")):
         modality = "DOCUMENT"
+
+    # A DPDP discovery's own report (inventory/dpdp.py) is what was read from the system: never
+    # the customer's policy, whatever words its lines hold ("access", "log", "[gap]").
+    files = [x.strip() for x in fn.split(",") if x.strip()]
+    if files and all(_PERSONAL_DATA_REPORT.fullmatch(x) for x in files):
+        return {"content_type": "SYSTEM_OUTPUT", "artifact_modality": modality}
 
     # 2. Strict operational execution action markers (actual proof of system run)
     op_action_phrases = [
@@ -3020,7 +3029,12 @@ def post_process(finding, document_text, expected_evidence_map=None, db_chunks=N
                 e_item.support_status = "SUPPORTED" if (evidence_status == "FOUND" and evidence_assessment == "COMPLIANT") else "NOT_SUPPORTED"
                 evidence_items.append(e_item)
 
-        if not policy_items and (finding.get("policy_finding") or finding.get("policy_snippet")) and str(finding.get("policy_status") or "").upper() == "FOUND":
+        # Every passage of this session comes from DPDP discovery reports: there is no policy to
+        # find, whatever the model said it found.
+        _names = [str(getattr(c, "filename", "") or "").lower() for c in (db_chunks or [])]
+        _no_policy_file = bool(_names) and all(_PERSONAL_DATA_REPORT.fullmatch(n) for n in _names)
+
+        if not _no_policy_file and not policy_items and (finding.get("policy_finding") or finding.get("policy_snippet")) and str(finding.get("policy_status") or "").upper() == "FOUND":
             pol_text = str(finding.get("policy_finding") or finding.get("policy_snippet")).strip()
             if pol_text and len(pol_text) > 5 and pol_text.upper() != "NOT_FOUND":
                 p_item = EvidenceItem(
