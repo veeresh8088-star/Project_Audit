@@ -154,6 +154,6 @@ requirements.txt
 | **VAPT** | Nessus · Nmap · Burp Suite · Qualys · Trivy · Kali Linux reports |
 | **PQC** | Post-Quantum Cryptography readiness (NIST PQC algorithms) |
 | **NIST CSF** | Partial coverage via control mapping |
-| **SOC 2** | Partial coverage via control mapping |
-| **DPDP / GDPR** | Partial coverage via control mapping |
-| **BCMS** | Partial coverage via control mapping |
+| **ISO/IEC 42001**|   AI Security Audit|
+| **DPDP**|Digital Person Data Protection|
+
